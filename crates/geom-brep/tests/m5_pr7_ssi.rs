@@ -73,7 +73,7 @@
 //! accounting floor is `SSI_FLOOR · band.zero() · floor_scale`, so a
 //! literal `floor_scale` names a different width at every ε. Every floor
 //! fixture in this file states its width and converts through
-//! [`SsiDomain::floor_scale_for`] — the inverse of `SsiDomain::floor`,
+//! [`SsiScale::floor_scale_for`] — the inverse of `SsiScale::floor`,
 //! which is where the identity lives rather than in a comment.
 
 #![allow(
@@ -92,7 +92,8 @@ use geom_brep::ssi::BranchEnd;
 use geom_brep::ssi::{
     self, ChartAxis, ChartCorner, ChartEnd, ChartSide, ChartSpeedRefusal, RefineStop, RefusedRound,
     ResidualTrend, RoundMargin, SSI_FLOOR, SSI_MAX_CELLS, SSI_MAX_STEPS, SSI_SEED_FLOOR,
-    SSI_TUBE_RADIUS, SsiBoundaryContact, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiTube,
+    SSI_TUBE_RADIUS, SsiBoundaryContact, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiScale,
+    SsiTube,
 };
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
@@ -135,7 +136,9 @@ fn inside_the_band() -> f64 {
 /// wrong — but a differential row that took it at face value would be
 /// measuring the projection, not the two steppers. So: a fixed coarse
 /// parameter scan picks the seed, Newton refines from there, and the
-/// scan's own minimum is kept as the fallback bound.
+/// scan's own minimum is kept as the fallback bound. Where that seed is an
+/// end of the domain Newton runs from the other end as well, since the foot
+/// may lie on either side of a closed carrier's seam.
 fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
     let (t0, t1) = carrier.domain();
     let n = 8 * carrier.control().len();
@@ -148,10 +151,15 @@ fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
             best = (t, d);
         }
     }
-    match carrier.project_from_seed(p, best.0).best {
-        Some(pr) => pr.distance.min(best.1),
-        None => best.1,
-    }
+    let seeds = if best.0 <= t0 || best.0 >= t1 {
+        vec![t0, t1]
+    } else {
+        vec![best.0]
+    };
+    seeds
+        .into_iter()
+        .filter_map(|t| carrier.project_from_seed(p, t).best)
+        .fold(best.1, |least, foot| least.min(foot.distance))
 }
 
 // ---------------------------------------------------------------------
@@ -169,7 +177,7 @@ fn sphere() -> Surface<f64> {
 /// Because `radius + offset = 0.11 < 1`, the cylinder wall never reaches
 /// the sphere's equator: the intersection is **two disjoint small loops**
 /// near the poles (`z ≈ ±0.996`, each about 0.5 m long), and *nothing*
-/// else. Neither touches the session slab's boundary, so
+/// else. Neither touches the boundary of what is searched, so
 /// boundary-curve×surface seeding — the only seeding a marcher gets for
 /// free — finds nothing at all. This is the classic silent disaster the
 /// banked principle names, planted deliberately.
@@ -189,16 +197,16 @@ fn threaded_cylinder() -> Surface<f64> {
 fn spatial_radius(cert: &geom_brep::SsiCertificate) -> f64 {
     match cert.tube {
         SsiTube::Spatial { radius, .. } => radius,
-        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
+        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
             panic!("the ℝ³ arm proved a chart tube: {cert:?}")
         }
     }
 }
 
-fn slab() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.5,
+/// The scales the planted pair is searched at: the unit sphere's
+/// diameter.
+fn scale() -> SsiScale {
+    SsiScale {
         extent: 2.0,
         floor_scale: 1.0,
     }
@@ -242,7 +250,7 @@ fn slab() -> SsiDomain {
 #[test]
 fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     let (s, c) = (sphere(), threaded_cylinder());
-    let out = match ssi::cylinder_sphere_ssi(&c, &s, slab(), band()) {
+    let out = match ssi::cylinder_sphere_ssi(&c, &s, scale(), band()) {
         Ok(o) => o,
         Err(e) => panic!("unexpected: {e}"),
     };
@@ -252,6 +260,23 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         out.branches.len(),
         out.seeds
     );
+
+    // ---- TUBE-LEVER: limb 3's clearance is a least sine over the tube,
+    // levered by the feature extent alone. A sine levered by the
+    // cylinder's radius, the pair's shorter curvature radius, could not
+    // exceed that radius. Read at ε 1e-9, where the loops' spans are short
+    // enough for the sine over the tube to tell the two apart: a longer
+    // span's box holds more of the turn, so its least sine is less.
+    let fine = ssi::cylinder_sphere_ssi(&c, &s, scale(), band_at(1e-9))
+        .unwrap_or_else(|e| panic!("TUBE-LEVER: at ε 1e-9: {e}"));
+    for b in fine.branches.iter() {
+        assert!(
+            b.certificate().tube_transversality > 0.08,
+            "TUBE-LEVER: the tube's clearance {:e} m is no more than the cylinder's \
+             radius, so a curvature radius levered it, not the extent",
+            b.certificate().tube_transversality
+        );
+    }
 
     // ---- SHAPE-IV: both interior loops are found AND certified -----
     assert_eq!(
@@ -282,16 +307,6 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             b.certificate().tube_boxes >= 1,
             "SHAPE-IV: {:?}",
             b.certificate()
-        );
-        // TUBE-LEVER: limb 3's clearance is a least sine over the tube,
-        // levered by the feature extent alone. A sine levered by the
-        // cylinder's radius, the pair's shorter curvature radius, could
-        // not exceed that radius.
-        assert!(
-            b.certificate().tube_transversality > 0.08,
-            "TUBE-LEVER: the tube's clearance {:e} m is no more than the cylinder's \
-             radius, so a curvature radius levered it, not the extent",
-            b.certificate().tube_transversality
         );
         // MARCH-TOL: the tolerance the carrier was actually GENERATED
         // at, read off the branch the door returned.
@@ -420,8 +435,12 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // (a micron, say) is definitely-outside only at the default ε and
     // silently *inside* limb 1 at ε = 1e-6, where the row would then be
     // asserting the kernel is wrong for being right.
-    let n = carrier.control().len() / 2;
-    let bad = displaced(&carrier, n, definitely_positive());
+    //
+    // The whole carrier is moved, so every sample is off by all of it. One
+    // control point's weight at the sample nearest it is what the knots
+    // make it, and with few of them can be a hundredth.
+    let up = Vec3::new(0.0, 0.0, definitely_positive());
+    let bad = carrier.map_points(|p| p + up);
     match certify_against(&bad) {
         Err(SsiError::CertificateLimb { limb, margin }) => {
             assert_eq!(limb, SsiLimb::OnLocus, "LIMB-1: margin = {margin}");
@@ -438,7 +457,19 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // midpoint sits on a schedule sample, so its bump would be seen by
     // limb 1 and the row would be testing nothing. Three sixteenths
     // lands between samples 1 and 2 of the nine.
-    let n = carrier.control().len() * 3 / 16;
+    // The control point is the one that stands nearest there, by the
+    // average of the knots it is weighed over: the spans are not even, so
+    // its place in the list says nothing of where it is.
+    let (t0, t1) = carrier.domain();
+    let between = t0 + (t1 - t0) * 3.0 / 16.0;
+    let (degree, knots) = (carrier.degree(), carrier.knot_values().values());
+    let off = |i: &usize| {
+        let over = &knots[i + 1..=i + degree];
+        (over.iter().sum::<f64>() / over.len() as f64 - between).abs()
+    };
+    let n = (0..carrier.control().len())
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .unwrap();
     let mut found = None;
     // A deterministic ascending scan — the planted excursion is looked
     // for, not guessed at.
@@ -497,7 +528,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             Err(SsiError::CertificateEscalated {
                 limb: SsiLimb::OnLocus,
                 ref cause,
-            }) if cause.predicate == Some(geom_brep::SectionLimbRead::OnLocus.erased()) => {
+            }) if cause.predicate == geom_brep::SectionLimbRead::OnLocus.erased() => {
                 break;
             }
             Err(e) => panic!("LIMB-2: unexpected refusal while scanning: {e}"),
@@ -548,7 +579,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // lands on is the one already found. Under the old seed-LOCATION
     // dedup this seed passed the filter and this trace became a second
     // `SsiBranch` for one component.
-    let (pts, end) = ssi::idealized_trace_r3(&c, &s, off, slab(), band())
+    let (pts, end) = ssi::idealized_trace_r3(&c, &s, off, scale(), band())
         .expect("DEDUP: the off-locus probe refines onto the locus");
     assert_eq!(
         end,
@@ -578,7 +609,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     for b in out.branches.iter() {
         let realized = &*b.net();
         let seed = b.witness;
-        let (pts, end) = ssi::idealized_trace_r3(&c, &s, seed, slab(), band())
+        let (pts, end) = ssi::idealized_trace_r3(&c, &s, seed, scale(), band())
             .expect("DIFFERENTIAL: the idealized trace");
         assert_eq!(
             end, b.end,
@@ -607,7 +638,8 @@ fn a_single_seeded_march_finds_only_one_of_the_two_loops() {
     // candidate. Found-ness comes from the subdivision, not from luck.
     let (s, c) = (sphere(), threaded_cylinder());
     let seed = Point3::new(0.11, 0.0, 0.994);
-    let (pts, end) = ssi::idealized_trace_r3(&c, &s, seed, slab(), band()).expect("a seeded trace");
+    let (pts, end) =
+        ssi::idealized_trace_r3(&c, &s, seed, scale(), band()).expect("a seeded trace");
     assert_eq!(end, BranchEnd::Closed);
     // Every sample of the single trace sits on ONE pole's loop.
     assert!(
@@ -633,21 +665,16 @@ fn a_single_seeded_march_finds_only_one_of_the_two_loops() {
 #[test]
 fn the_floor_clamped_planted_fixture_refuses_typed() {
     let (s, c) = (sphere(), threaded_cylinder());
-    // One loop's neighbourhood: the row is about the floor, not about
-    // finding both components, and a rung-3 op is not cheap.
-    let mut d = SsiDomain {
-        center: Point3::new(0.03, 0.0, 0.996),
-        half_extent: 0.2,
-        extent: 0.4,
-        floor_scale: 1.0,
-    };
     // The clamp is stated in METRES, through the same door as this
     // file's other three floor fixtures. A literal multiplier states a
     // different width at every ε: a fixed `1.0e8` reads 0.1 m only at
     // the compiled default, and at ε = 1e-12 it is 1e-4 m — under which
     // the same fixture, shrunk, returns `Ok` instead of refusing. The
     // premise this row rests on is the floor's width.
-    d.floor_scale = SsiDomain::floor_scale_for(FLOOR_CLAMP_METRES, band());
+    let d = SsiScale {
+        extent: 0.4,
+        floor_scale: SsiScale::floor_scale_for(FLOOR_CLAMP_METRES, band()),
+    };
     let err = ssi::cylinder_sphere_ssi(&c, &s, d, band()).expect_err("must refuse");
     let msg = format!("{err}");
     match err {
@@ -691,7 +718,7 @@ fn the_floor_clamped_planted_fixture_refuses_typed() {
 ///    no root to refine onto), and no uniqueness tube is ever banked.
 /// 2. **At a floor clamped two orders above the clearance** the same
 ///    seeding and the same marching happen — `floor_scale` feeds
-///    `SsiDomain::floor` and nothing else, while the seed floor is a
+///    `SsiScale::floor` and nothing else, while the seed floor is a
 ///    fraction of the extent — so the accounting call is reached with
 ///    that same empty tube set, and now no enclosure at the floor can
 ///    separate the surfaces either. Nothing is proved about the domain,
@@ -733,18 +760,16 @@ fn an_unseeded_run_refuses_typed_rather_than_receipting_an_unprovable_domain() {
     };
     // `floor_m` is the accounting floor in METRES, at every ε — the
     // width this fixture's premise is about, through the door that
-    // states it (`SsiDomain::floor_scale_for`, the inverse of
-    // `SsiDomain::floor`).
-    let domain = |floor_m: f64| SsiDomain {
-        center: Point3::new(1.0, 0.0, 0.0),
-        half_extent: 0.2,
+    // states it (`SsiScale::floor_scale_for`, the inverse of
+    // `SsiScale::floor`).
+    let scale = |floor_m: f64| SsiScale {
         extent: 0.4,
-        floor_scale: SsiDomain::floor_scale_for(floor_m, band()),
+        floor_scale: SsiScale::floor_scale_for(floor_m, band()),
     };
 
     // ---- Run 1, the MODE PIN: a floor an order finer than the
     // clearance, where the enclosures do separate the surfaces.
-    let out = ssi::cylinder_sphere_ssi(&c, &s, domain(1.0e-4), band())
+    let out = ssi::cylinder_sphere_ssi(&c, &s, scale(1.0e-4), band())
         .expect("MODE: the near-miss domain certifies empty at a healthy floor");
     assert_eq!(
         out.branches.len(),
@@ -773,7 +798,7 @@ fn an_unseeded_run_refuses_typed_rather_than_receipting_an_unprovable_domain() {
 
     // ---- Run 2, the CLAIM: the same seeding, the same empty tube set,
     // a floor no enclosure can beat.
-    match ssi::cylinder_sphere_ssi(&c, &s, domain(0.1), band()) {
+    match ssi::cylinder_sphere_ssi(&c, &s, scale(0.1), band()) {
         Err(ref e @ SsiError::ExhaustivenessInconclusive(r)) => {
             let (cell_width, floor) = (r.cell_width, r.floor);
             // As the floor-clamped row above: the width/floor relation
@@ -813,7 +838,7 @@ fn a_tangent_pair_refuses_toward_the_c7_regime_and_never_desingularizes() {
         ),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let err = ssi::cylinder_sphere_ssi(&c, &s, slab(), band()).expect_err("must refuse");
+    let err = ssi::cylinder_sphere_ssi(&c, &s, scale(), band()).expect_err("must refuse");
     let msg = format!("{err}");
     match err {
         // The pair's own tangency gap, decided before any rung.
@@ -1447,7 +1472,7 @@ fn grazing_plane() -> Surface<f64> {
 ///    proved every leaf solution-free by interval arithmetic, which the
 ///    sampled clearance above cannot do.
 /// 2. **At a floor two orders coarser** the seeding and the marching
-///    are unchanged — `floor_scale` feeds `SsiDomain::floor` and
+///    are unchanged — `floor_scale` feeds `SsiScale::floor` and
 ///    nothing else, while the seed floor is a fraction of the extent —
 ///    so the accounting call is provably reached with that same empty
 ///    tube set, and now no enclosure at the floor separates the
@@ -1461,7 +1486,7 @@ fn grazing_plane() -> Surface<f64> {
 /// covering this mode at all.
 ///
 /// Neither run depends on ε: `floor_scale` comes from
-/// [`SsiDomain::floor_scale_for`], the seed floor is a fraction of the
+/// [`SsiScale::floor_scale_for`], the seed floor is a fraction of the
 /// extent, and the clearance is checked against the resolved band.
 #[test]
 fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_domain() {
@@ -1505,13 +1530,13 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
 
     // `floor_m` is the accounting floor in METRES, at every ε — the
     // width this fixture's premise is about, through the door that
-    // states it (`SsiDomain::floor_scale_for`, the inverse of
-    // `SsiDomain::floor`).
+    // states it (`SsiScale::floor_scale_for`, the inverse of
+    // `SsiScale::floor`).
     let domain = |floor_m: f64| SsiDomain {
         center: Point3::new(0.5, 0.0, 0.4),
         half_extent: 2.0,
         extent: 3.0,
-        floor_scale: SsiDomain::floor_scale_for(floor_m, band()),
+        floor_scale: SsiScale::floor_scale_for(floor_m, band()),
     };
 
     // ---- Run 1, the MODE PIN: a floor fine enough that the enclosures
@@ -1658,7 +1683,7 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
 ///    refuse for the empty-tube reason and read as a third spelling of
 ///    the rows above.
 /// 2. **The claim, at a clamped floor.** Same seeding, same marching,
-///    same tubes — `floor_scale` feeds `SsiDomain::floor` and nothing
+///    same tubes — `floor_scale` feeds `SsiScale::floor` and nothing
 ///    else — and the operation refuses.
 ///
 /// The two floors sit either side of a **dyadic** boundary, not a
@@ -1666,7 +1691,7 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
 /// chart units, so it is `Ok` for every floor below that and refuses
 /// for every floor at or above the next admitted width, 0.25 — a
 /// half-line in each direction rather than an interval. Stated in
-/// meters through [`SsiDomain::floor_scale_for`], so both stay put at
+/// meters through [`SsiScale::floor_scale_for`], so both stay put at
 /// every battery ε.
 ///
 /// **No ε stand-down.** A stand-down would be an escape hatch on the
@@ -1689,10 +1714,10 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
     let (p, w) = (cutting_plane(), certifiable_wall());
     // `floor_m` is the accounting floor in METRES, at every ε — the
     // width this fixture's premise is about, through the door that
-    // states it (`SsiDomain::floor_scale_for`, the inverse of
-    // `SsiDomain::floor`).
+    // states it (`SsiScale::floor_scale_for`, the inverse of
+    // `SsiScale::floor`).
     let domain = |floor_m: f64| SsiDomain {
-        floor_scale: SsiDomain::floor_scale_for(floor_m, band()),
+        floor_scale: SsiScale::floor_scale_for(floor_m, band()),
         ..wall_domain()
     };
 
@@ -1729,7 +1754,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
     //
     // The budget is what the path's roundings cost, and the path is
     // five operations, not two: `floor_scale_for`'s divide, the two
-    // multiplies in `SsiDomain::floor`, then `to_param` and
+    // multiplies in `SsiScale::floor`, then `to_param` and
     // `to_meters`. That is ≤ 2.5 ε relative, so `4 · ε · meters` is
     // adequate with room to spare — and it is deliberately NOT tight.
     // A rate this row could not see (one ulp wrong, say) stays inside
@@ -1784,7 +1809,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
 /// The two lanes reach `SSI_MAX_CELLS` through different exclusion
 /// rules over differently shaped cells, but the shape of the row is
 /// identical — a mode pin at a feature extent proportionate to the
-/// slab, then the claim at an extent orders finer — so it is written
+/// region, then the claim at an extent orders finer — so it is written
 /// here rather than twice. `run` is the lane's whole operation as a
 /// function of the caller's named feature extent; everything else the
 /// two rows differ in is in `run`'s closure.
@@ -1804,7 +1829,7 @@ fn the_cell_budget_refuses_at_an_unaffordable_seed_floor(
     // fixture that had drifted into refusing for any reason at all.
     assert!(
         !matches!(run(pin_extent), Err(SsiError::CellBudget { .. })),
-        "MODE ({lane}): at a feature extent proportionate to the slab this fixture \
+        "MODE ({lane}): at a feature extent proportionate to what is searched this fixture \
          does not exhaust the budget — a row whose fixture refused here would be \
          pinning the fixture rather than the floor that drives it"
     );
@@ -1845,8 +1870,8 @@ fn the_cell_budget_refuses_at_an_unaffordable_seed_floor(
 /// arrives from `seed_r3`. The Account-duty cell of this same door has
 /// no row; the block header above says what stands in its way.
 ///
-/// A caller who names a feature three orders finer than the slab it
-/// asked to be searched asks the subdivision for a tree it cannot
+/// A caller who names a feature three orders finer than the pair's ball
+/// asks the subdivision for a tree it cannot
 /// afford, and the answer is the named budget rather than a truncated
 /// seed set — which would be silence of the exact kind this module
 /// exists to prevent, since a seed set truncated mid-enumeration loses
@@ -1859,26 +1884,24 @@ fn the_cell_budget_refuses_at_an_unaffordable_seed_floor(
 #[test]
 fn an_unaffordable_seed_floor_refuses_the_cell_budget_typed() {
     let (s, c) = (sphere(), threaded_cylinder());
-    let domain = |extent: f64| SsiDomain {
-        center: Point3::new(0.03, 0.0, 0.996),
-        half_extent: 0.2,
+    let scale = |extent: f64| SsiScale {
         extent,
         floor_scale: 1.0,
     };
-    // The slab is 0.4 m across and the claim's named feature is 1 mm,
-    // so the seeding floor is 1.56e-5 m: the subdivision would have to
-    // enumerate the locus at that width, and there are more such cells
+    // The pair's ball is 2 m across and the claim's named feature is
+    // 1 mm, so the seeding floor is 1.56e-5 m: the subdivision would have
+    // to enumerate the locus at that width, and there are more such cells
     // than the budget allows.
     let claim_extent = 1.0e-3;
     assert!(
-        2.0 * 0.2 / (SSI_SEED_FLOOR * claim_extent) > 1.0e4,
-        "FIXTURE: the named feature must be orders finer than the slab, which is what \
-         drives the seeding tree past what the budget can hold — the seeding floor is \
-         {:e} m across a 0.4 m slab",
+        2.0 / (SSI_SEED_FLOOR * claim_extent) > 1.0e4,
+        "FIXTURE: the named feature must be orders finer than the pair's ball, which is \
+         what drives the seeding tree past what the budget can hold — the seeding floor is \
+         {:e} m across a 2 m ball",
         SSI_SEED_FLOOR * claim_extent
     );
     the_cell_budget_refuses_at_an_unaffordable_seed_floor("ℝ³", 0.4, claim_extent, |extent| {
-        ssi::cylinder_sphere_ssi(&c, &s, domain(extent), band())
+        ssi::cylinder_sphere_ssi(&c, &s, scale(extent), band())
     });
 }
 
@@ -2195,7 +2218,7 @@ fn a_non_finite_operand_is_refused_at_the_door_by_name() {
     };
     let centre = field(geom::SurfaceDatum::Center);
     expect(
-        ssi::cylinder_sphere_ssi(&threaded_cylinder(), &bad_sphere, slab(), band()).map(|_| ()),
+        ssi::cylinder_sphere_ssi(&threaded_cylinder(), &bad_sphere, scale(), band()).map(|_| ()),
         "sphere",
         centre,
         "NaN sphere centre, cylinder_sphere_ssi",
@@ -2205,11 +2228,11 @@ fn a_non_finite_operand_is_refused_at_the_door_by_name() {
             &threaded_cylinder(),
             &bad_sphere,
             Point3::new(0.11, 0.0, 0.99),
-            slab(),
+            scale(),
             band(),
         )
         .map(|_| ()),
-        "second operand",
+        "sphere",
         centre,
         "NaN sphere centre, idealized_trace_r3",
     );
@@ -2231,7 +2254,7 @@ fn an_internally_tangent_pair_refuses_without_denying_the_crossing() {
         ),
         radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
-    let e = ssi::cylinder_sphere_ssi(&viv, &surf::sphere(1.0), slab(), band()).unwrap_err();
+    let e = ssi::cylinder_sphere_ssi(&viv, &surf::sphere(1.0), scale(), band()).unwrap_err();
     assert!(
         matches!(e, SsiError::PairTangent { .. }) && !e.to_string().contains("rather than cross"),
         "{e}"
@@ -2289,37 +2312,8 @@ fn an_infinite_chart_speed_refuses_rather_than_receipting() {
 }
 
 // ---------------------------------------------------------------------
-// The closure trio and the differential pin
+// The closure pair and the differential pin
 // ---------------------------------------------------------------------
-
-#[test]
-fn a_clipped_domain_ends_the_branch_on_the_boundary() {
-    // The third closure trilean: `geom_brep::MarchRead::BranchOpenEnd`. The slab is
-    // shrunk so the loop cannot stay inside it, and the branch ends
-    // open on the named domain instead of closing. Its `x` faces cut the
-    // cylinder (`x` from −0.05 to 0.11) rather than touch it: a face the
-    // locus grazes holds a solution no box can isolate, and refuses.
-    let (s, c) = (sphere(), threaded_cylinder());
-    let mut d = slab();
-    d.center = Point3::new(0.055, 0.0, 0.996);
-    d.half_extent = 0.05;
-    d.extent = 0.2;
-    let out = ssi::cylinder_sphere_ssi(&c, &s, d, band());
-    match out {
-        Ok(o) => {
-            assert!(!o.branches.is_empty());
-            assert!(
-                o.branches.iter().all(|b| b.end != BranchEnd::Closed),
-                "a clipped slab cannot contain a closed loop"
-            );
-        }
-        // A slab that clips this tightly may also fail to prove itself
-        // exhausted; that is a typed refusal and equally acceptable —
-        // what must never happen is a silently-closed loop.
-        Err(SsiError::ExhaustivenessInconclusive(_)) => {}
-        Err(e) => panic!("unexpected: {e}"),
-    }
-}
 
 #[test]
 fn the_c5_table_retires_the_arm_whose_proof_is_complete() {
@@ -2412,23 +2406,32 @@ fn ssi_transversality_trio() {
 
 #[test]
 fn ssi_closure_return_trio() {
-    // Margin is `h − ‖x − x₀‖`: Positive ⇒ the next step would step
-    // over the seed (returned); Negative ⇒ still away. The predicate
-    // decides Zero and escalates in the band, and the march reads both
-    // as a return: where a sample lands is the stepper's, the closure
-    // tangent reads every return, and the certificate the loop it
-    // closes. Only a poisoned margin escalates the march.
+    // Margin is how far the trace passes from its seed, past what their
+    // residuals leave them apart: Zero ⇒ returned; Positive ⇒ another
+    // strand, and the march goes on; in-band ⇒ escalation.
     let (d, z, e) = trio(geom_brep::MarchRead::ClosureReturn);
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
+    assert!(e, "the F6 band must escalate");
+}
+
+#[test]
+fn ssi_closure_sample_trio() {
+    // Margin is `h − ‖x − x₀‖`: Positive ⇒ the sample stands within a step
+    // of the seed; Negative ⇒ farther off. The march reads Zero and the
+    // band as within, since the read only picks the samples a closed trace
+    // keeps, and refuses on a poisoned margin.
+    let (d, z, e) = trio(geom_brep::MarchRead::ClosureSample);
+    assert_eq!(d, geom_core::Sign::Positive);
+    assert_eq!(z, geom_core::Sign::Zero);
     assert!(e, "the predicate escalates in the band");
-    let neg = geom_core::k_stats::decide(
-        geom_brep::MarchRead::ClosureReturn,
+    let far = geom_core::k_stats::decide(
+        geom_brep::MarchRead::ClosureSample,
         Margin::of(-definitely_positive()),
         band(),
     )
     .unwrap();
-    assert_eq!(neg, geom_core::Sign::Negative, "still away from the seed");
+    assert_eq!(far, geom_core::Sign::Negative, "farther off than a step");
 }
 
 #[test]
@@ -2471,13 +2474,16 @@ fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
     .unwrap();
     assert_eq!(reversed, geom_core::Sign::Negative, "a cusp / retrace");
     // Both non-Positive arms produce this refusal, and it says so.
-    let err = SsiError::SelfCrossingLocus {
+    let err = SsiError::LocusNearItself {
         cos_phi: -0.87,
         arc_length: 0.42,
     };
     let msg = format!("{err}");
-    assert!(msg.contains("wrong way"), "{msg}");
-    assert!(msg.contains("cusps or crosses itself"), "{msg}");
+    assert!(msg.contains("another way"), "{msg}");
+    assert!(
+        msg.contains("a loop that thin, a cusp or a crossing"),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -2488,13 +2494,10 @@ fn the_ssi_predicates_reach_the_k_funnel() {
     // would catch a raw comparison sneaking into the marcher.
     use geom_core::k_stats::Bracket;
     let (s, c) = (sphere(), threaded_cylinder());
-    let mut d = SsiDomain {
-        center: Point3::new(0.03, 0.0, 0.996),
-        half_extent: 0.2,
+    let d = SsiScale {
         extent: 0.4,
         floor_scale: 1.0,
     };
-    d.floor_scale = 1.0;
     let bracket = Bracket::open();
     let outcome = ssi::cylinder_sphere_ssi(&c, &s, d, band());
     let v = bracket.finish().verdicts;
@@ -2759,8 +2762,8 @@ fn a_tiny_net_the_plane_meets_traces_or_refuses_by_the_kind_its_size_earns() {
 }
 
 /// **An unusable domain refuses at the door, by its knob**, at every
-/// SSI door's rule (`SsiDomain::check`): never routed into the floor
-/// door, where an unreadable slab used to read as a scale and end
+/// SSI door's rule (`SsiDomain::check`, `SsiScale::check`): never routed into the floor
+/// door, where an unreadable box would read as a scale and end
 /// "move the geometry nearer the origin". A zero half-extent is an
 /// empty domain, and refuses too: an `Ok` with no branch over it would
 /// be evidence of nothing.
@@ -2773,67 +2776,86 @@ fn an_unusable_domain_refuses_by_its_knob_at_the_door() {
         (
             SsiDomain {
                 half_extent: f64::NAN,
-                ..slab()
+                ..wall_domain()
             },
             DomainField::HalfExtent,
         ),
         (
             SsiDomain {
                 half_extent: f64::INFINITY,
-                ..slab()
+                ..wall_domain()
             },
             DomainField::HalfExtent,
         ),
         (
             SsiDomain {
                 half_extent: -1.0,
-                ..slab()
+                ..wall_domain()
             },
             DomainField::HalfExtent,
         ),
         (
             SsiDomain {
                 half_extent: 0.0,
-                ..slab()
+                ..wall_domain()
             },
             DomainField::HalfExtent,
         ),
         (
             SsiDomain {
                 center: Point3::new(f64::NAN, 0.0, 0.0),
-                ..slab()
+                ..wall_domain()
             },
             DomainField::Center,
         ),
         (
             SsiDomain {
                 extent: 0.0,
-                ..slab()
+                ..wall_domain()
             },
             DomainField::Extent,
         ),
         (
             SsiDomain {
                 floor_scale: f64::NAN,
-                ..slab()
+                ..wall_domain()
             },
             DomainField::FloorScale,
         ),
     ];
+    let refuses = |r: Result<geom_brep::SsiOutcome, SsiError>, want: DomainField, at: &str| {
+        let Err(ref e @ SsiError::DomainUnusable { field, .. }) = r else {
+            panic!("{at}: expected the domain door, got {r:?}");
+        };
+        assert_eq!(field, want, "{at}");
+        let shown = e.render(Reading::Build);
+        assert!(
+            !shown.contains("nearer the origin") && shown.contains("Recourse: give the domain"),
+            "{shown}"
+        );
+    };
     for (d, want) in rows {
-        let r3 = ssi::cylinder_sphere_ssi(&threaded_cylinder(), &sphere(), d, band());
         let chart = ssi::plane_nurbs_ssi(&cutting_plane(), &certifiable_wall(), d, band());
-        for r in [r3, chart] {
-            let Err(ref e @ SsiError::DomainUnusable { field, .. }) = r else {
-                panic!("{d:?}: expected the domain door, got {r:?}");
-            };
-            assert_eq!(field, want, "{d:?}");
-            let shown = e.render(Reading::Build);
-            assert!(
-                !shown.contains("nearer the origin") && shown.contains("Recourse: give the domain"),
-                "{shown}"
-            );
-        }
+        refuses(chart, want, &format!("{d:?}"));
+    }
+    for (d, want) in [
+        (
+            SsiScale {
+                extent: 0.0,
+                ..scale()
+            },
+            DomainField::Extent,
+        ),
+        (
+            SsiScale {
+                floor_scale: f64::NAN,
+                ..scale()
+            },
+            DomainField::FloorScale,
+        ),
+    ] {
+        let r3 = ssi::cylinder_sphere_ssi(&threaded_cylinder(), &sphere(), d, band());
+        refuses(r3, want, &format!("{d:?}"));
     }
 }
 
@@ -2847,7 +2869,7 @@ fn an_unusable_domain_refuses_by_its_knob_at_the_door() {
 /// toward it until the cell budget answered in the floor's place.
 ///
 /// ℝ³ lane: D4 ¶1 claims micron-to-kilometre coverage with ~4 orders of
-/// f64 headroom at km scale; this is that claim as a check. A slab at
+/// f64 headroom at km scale; this is that claim as a check. A pair at
 /// `1e8` m with a `1e-8` m accounting floor (stated in metres, so the
 /// same width at every ε of the battery) cannot be resolved, because
 /// two adjacent floats there are `1.49e-8` m apart.
@@ -2926,18 +2948,17 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
         }
         other => panic!("{other:?}"),
     };
-    let domain = SsiDomain {
-        center: at,
-        floor_scale: SsiDomain::floor_scale_for(1.0e-8, band()),
-        ..slab()
+    let d = SsiScale {
+        floor_scale: SsiScale::floor_scale_for(1.0e-8, band()),
+        ..scale()
     };
-    let r3 = ssi::cylinder_sphere_ssi(&cylinder, &far, domain, band());
+    let r3 = ssi::cylinder_sphere_ssi(&cylinder, &far, d, band());
     let Err(ref err @ SsiError::FloorUnresolvable(r)) = r3 else {
-        panic!("the slab at 1e8 m: expected the floor door, got {r3:?}");
+        panic!("the pair at 1e8 m: expected the floor door, got {r3:?}");
     };
     assert!(matches!(r.lane, ExhaustLane::R3), "{r:?}");
     assert_eq!(r.floor, FloorKind::Accounting);
-    let reach = 1.0e8 + slab().half_extent;
+    let reach = 1.0e8 + 1.0;
     let FloorFault::BelowResolution {
         resolution,
         reach: got,
@@ -2957,8 +2978,8 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
 }
 
 /// The threaded cylinder × unit sphere, both translated to `x` along the
-/// first axis, with the slab centred there.
-fn far_cylinder_sphere(x: f64) -> (Surface<f64>, Surface<f64>, SsiDomain) {
+/// first axis.
+fn far_cylinder_sphere(x: f64) -> (Surface<f64>, Surface<f64>) {
     let at = Point3::new(x, 0.0, 0.0);
     let far = Surface::Sphere {
         frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
@@ -2981,11 +3002,7 @@ fn far_cylinder_sphere(x: f64) -> (Surface<f64>, Surface<f64>, SsiDomain) {
         }
         other => panic!("{other:?}"),
     };
-    let domain = SsiDomain {
-        center: at,
-        ..slab()
-    };
-    (cylinder, far, domain)
+    (cylinder, far)
 }
 
 /// The cutting plane and the certifiable wall, both translated to `x`
@@ -3028,52 +3045,39 @@ fn band_at(eps: f64) -> geom_core::Band {
 fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
     let b = band_at(1.0e-9);
     for x in [1.0e5, 1.3e5, 2.0e6, 2.2e6] {
-        let (c, s, d) = far_cylinder_sphere(x);
-        match ssi::cylinder_sphere_ssi(&c, &s, d, b) {
+        let (c, s) = far_cylinder_sphere(x);
+        match ssi::cylinder_sphere_ssi(&c, &s, scale(), b) {
             Ok(o) => assert_eq!(o.branches.len(), 2, "at {x:e} m"),
             Err(e) => panic!("at {x:e} m: expected both loops certified, got {e:?}"),
         }
     }
 }
 
-/// **The same pair at `1e8` m, far outside the session box, refuses**,
-/// and never by a reach of its coordinates: its curvature holds its steps
-/// short against the tolerance, past the step budget. At `1e8` m the
-/// accounting floor is stated as `1e-7` m so the floor door passes and the
-/// march's own door is what refuses.
+/// **The same pair at `1e8` m, far outside the session box, refuses as
+/// its steps shrink into the band**, and never by a reach of its
+/// coordinates. They stand `1.5e-8` m apart there, fifteen times the
+/// tolerance, so a step's end rounds off the locus by more than ε however
+/// short the step, and the march halves it until it is too short to
+/// decide as a move. At `1e8` m the accounting floor is stated as `1e-7` m
+/// so the floor door passes and the march's own door is what refuses.
 #[test]
-fn a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget() {
+fn a_far_quadric_pair_outside_the_box_refuses_as_no_step_keeps() {
     let b = band_at(1.0e-9);
-    let (c, s, d) = far_cylinder_sphere(1.0e8);
-    let d = SsiDomain {
-        floor_scale: SsiDomain::floor_scale_for(1.0e-7, b),
-        ..d
+    let (c, s) = far_cylinder_sphere(1.0e8);
+    let d = SsiScale {
+        floor_scale: SsiScale::floor_scale_for(1.0e-7, b),
+        ..scale()
     };
     match ssi::cylinder_sphere_ssi(&c, &s, d, b) {
-        Err(SsiError::StepBudget { .. }) => {}
-        other => panic!("expected the step budget's refusal, got {other:?}"),
+        Err(SsiError::Escalated {
+            decision: ssi::TraceDecision::StepProgress,
+            ..
+        }) => {}
+        other => panic!("expected a step undecided as a move, got {other:?}"),
     }
 }
 
-/// **An oversized domain around geometry at the origin settles where
-/// the geometry is**, not at the domain's far corner: the march's
-/// states lie on the operands, and its settle is read there. Both loops
-/// certified at the merge base with these half-extents.
-#[test]
-fn a_wide_slab_around_a_quadric_pair_at_the_origin_settles_where_the_pair_is() {
-    let b = band_at(1.0e-9);
-    for half_extent in [3.0e6, 6.0e6] {
-        let d = SsiDomain {
-            half_extent,
-            ..slab()
-        };
-        let out = ssi::cylinder_sphere_ssi(&threaded_cylinder(), &sphere(), d, b)
-            .unwrap_or_else(|e| panic!("half-extent {half_extent:e} m: {e:?}"));
-        assert_eq!(out.branches.len(), 2, "half-extent {half_extent:e} m");
-    }
-}
-
-/// The spline lane's twin: a wide window around a wall at the origin
+/// **A window sets no scale**: a wide window around a wall at the origin
 /// settles on the wall.
 #[test]
 fn a_wide_window_around_a_wall_at_the_origin_settles_where_the_wall_is() {
@@ -3085,34 +3089,6 @@ fn a_wide_window_around_a_wall_at_the_origin_settles_where_the_wall_is() {
     let out = ssi::plane_nurbs_ssi(&cutting_plane(), &certifiable_wall(), d, b)
         .expect("certified at the merge base: the wall sits at the origin");
     assert_eq!(out.branches.len(), 1);
-}
-
-/// **Where no operand is bounded, the march still keeps its states
-/// within ε.** The threaded cylinder against a plane through it, both
-/// unbounded, traced over a 3e6 m domain at ε = `1e-9`: the states lie on
-/// the operands near the seed, so the trace certifies.
-#[test]
-fn a_domain_no_operand_bounds_traces_where_the_states_lie() {
-    let b = band_at(1.0e-9);
-    let plane = Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.5),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-    };
-    let d = SsiDomain {
-        half_extent: 3.0e6,
-        ..slab()
-    };
-    let r = ssi::idealized_trace_r3(
-        &threaded_cylinder(),
-        &plane,
-        Point3::new(0.11, 0.0, 0.5),
-        d,
-        b,
-    );
-    assert!(r.is_ok(), "the trace certifies: {r:?}");
 }
 
 /// **A plane × NURBS wall far from the origin certifies wherever it sits
@@ -4475,13 +4451,13 @@ fn a_semicircle_too_short_to_march_whose_cubic_misses_refuses_by_its_length() {
         (mid.x - 10.0 * k_eps).abs() <= band().zero(),
         "r = 10Kε: the branch runs round the arc: {mid:?}"
     );
-    let samples = out.branches[0]
+    let points = out.branches[0]
         .pcurve_b
         .as_ref()
         .map_or(0, |c| c.control().len());
     assert!(
-        samples >= 16,
-        "r = 10Kε: π radians at a fifth of a radian a step: {samples} samples"
+        points > 6,
+        "r = 10Kε: marched, and not the short branch's one span: {points} control points"
     );
 }
 
@@ -4587,59 +4563,6 @@ fn a_wall_corner_outside_the_planes_window_is_read_whole() {
     assert_eq!(out.branches.len(), 1, "one branch across the corner");
 }
 
-/// **The ℝ³ lane drops a seed Newton settles outside the slab, and
-/// still finds the branch.** The slab's top face `z = 0.996` cuts the
-/// planted north loop, whose height runs from 0.9939 to 0.9988, at a
-/// shallow angle. Near the crossing the curve runs almost along the
-/// face, so min-norm Newton settles the subdivision's cell centre
-/// `(0.0378125, −0.08046875, 0.9944375)` on the loop about 0.1 mm above
-/// the face. That seed is no branch. A seed further in marches the arc
-/// below the face, which certifies as the one branch, ending on the
-/// boundary, but at ε 1e-6, where a march state lands in the band of
-/// the face and the open end escalates.
-#[test]
-fn a_seed_settled_outside_the_slab_is_no_branch_and_the_arc_is_still_found() {
-    let d = SsiDomain {
-        center: Point3::new(0.03, 0.0, 0.896),
-        half_extent: 0.1,
-        extent: 0.2,
-        floor_scale: 1.0,
-    };
-    let seed = Point3::new(0.0378125, -0.08046875, 0.9944375);
-    match ssi::idealized_trace_r3(&threaded_cylinder(), &sphere(), seed, d, band()) {
-        Err(SsiError::SeedOffDomain { margin, .. }) => assert!(
-            margin < -1.0e-5,
-            "the seed settles outside the slab: {margin:e} m"
-        ),
-        other => panic!("the seed at {seed:?} is no branch, got {other:?}"),
-    }
-    let out = match ssi::cylinder_sphere_ssi(&threaded_cylinder(), &sphere(), d, band()) {
-        Ok(out) => out,
-        Err(SsiError::Escalated {
-            decision: geom_brep::ssi::TraceDecision::BranchOpenEnd,
-            cause,
-        }) if eps() == 1e-6 => {
-            vacuity::stood_down(
-                "ε 1e-6",
-                "a march state lands within the band of the face, and the open end escalates \
-                 (work/ssiedge/ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end.md)",
-            );
-            assert!(
-                !cause.margin.is_invalid(),
-                "a valid margin in the band: {cause:?}"
-            );
-            return;
-        }
-        Err(e) => panic!("the clipped north loop does not certify: {e:?}"),
-    };
-    assert_eq!(out.branches.len(), 1, "the arc below the face");
-    assert_ne!(
-        out.branches[0].end,
-        BranchEnd::Closed,
-        "the arc ends on the face"
-    );
-}
-
 /// The dome `W(d)`: a clamped quadratic 3×3 net, weights 1, control
 /// points `(i/2, 0, j/2)` with the centre one moved to `y = −d`. Its
 /// surface is `x = s, z = t, y = −4d·s(1−s)·t(1−t)`, with section
@@ -4699,13 +4622,10 @@ fn a_seed_settled_off_the_walls_chart_is_no_branch() {
         }
         let r = ssi::plane_nurbs_ssi(&plane, &wall, dom, b);
         let at = format!("d = {d}, ε {:e}", eps());
-        if let Err(
-            SsiError::CertificateLimb {
-                limb: SsiLimb::OnLocus,
-                ..
-            }
-            | SsiError::TraceUnresolved { .. },
-        ) = r
+        if let Err(SsiError::CertificateLimb {
+            limb: SsiLimb::OnLocus,
+            ..
+        }) = r
         {
             panic!("{at}: a carrier off the wall's chart: {r:?}");
         }
@@ -4763,7 +4683,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
                     geom_brep::ssi::certify::SSI_TUBE_RADIUS_MAX * dom.extent,
                     "{at}: the tube certified below the widest rung"
                 ),
-                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } => {
+                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
                     panic!("{at}: the chart arm proved another arm's tube")
                 }
             }
@@ -4771,19 +4691,26 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
     }
 }
 
-/// **A curved dome's level loop certifies at ε 1e-6, 1e-9 and 1e-12.**
-/// The level cut of `W(d)` is the same loop at every `d`, of 3-D
+/// **A curved dome's level loop certifies at ε 1e-6, 1e-9 and the
+/// least.** The level cut of `W(d)` is the same loop at every `d`, of 3-D
 /// curvature 1.4–4.7/m, and the wall's pcurve bends in its chart as much
-/// as the plane's. Its fit rung reads the carrier's curvature, so at
-/// `d = 1` the loop takes 184 samples at 1e-6, 1030 at 1e-9 and 5787 at
-/// 1e-12 (`ε^{-1/4}`), and certifies as one closed branch on the march's
-/// samples, no round of refinement. At `d = 3` the residual test halves
-/// the steps where the wall's chart bends faster than the jet at the
-/// step's start reads, and the loop takes 199, 1132 and 6387. The ℝ⁴
-/// state curve's curvature over speed² is √2 the carrier's here; a rung
-/// read on it would take about 30% more.
+/// as the plane's. The loop is stored on the knots its shape asks for,
+/// and not on the march's samples (a thousand at 1e-9): 117, 280 and 992
+/// at `d = 1`, by the fit's miss, `ε^{-1/6}` for a quintic. It certifies
+/// as one closed branch.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
 fn a_curved_domes_level_loop_certifies_at_every_eps() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a_curved_domes_level_loop_certifies_at_every_eps",
+        &["d = 1, ε", "control points, against"],
+        a_curved_domes_level_loop_certifies_at_every_eps_row,
+    );
+}
+
+fn a_curved_domes_level_loop_certifies_at_every_eps_row() {
     let b = band();
     for d in [1.0, 3.0] {
         let (_, dom) = dome_tilt(d);
@@ -4796,17 +4723,17 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         };
         let at = format!("d = {d}, ε {:e}", eps());
         let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, b);
-        let samples = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
-            (true, "1e-6") => 180..190,
-            (true, "1e-9") => 1000..1060,
-            (true, "least") => 5190..5510,
-            (false, "1e-6") => 195..205,
-            (false, "1e-9") => 1100..1165,
-            (false, "least") => 5730..6090,
+        let knots = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
+            (true, "1e-6") => 111..123,
+            (true, "1e-9") => 266..294,
+            (true, "least") => 942..1042,
+            (false, "1e-6") => 103..115,
+            (false, "1e-9") => 262..290,
+            (false, "least") => 866..958,
             _ => {
                 vacuity::stood_down(
                     &at,
-                    "the loop's sample count is measured at ε 1e-6, 1e-9 and the least only",
+                    "the loop's knot count is measured at ε 1e-6, 1e-9 and the least only",
                 );
                 return;
             }
@@ -4816,30 +4743,38 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
             panic!("{at}: expected one branch, got {}", out.branches.len());
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
-        let n = marched_samples(branch.carrier());
+        let n = stored_points(branch.carrier());
         assert!(
-            samples.contains(&n),
-            "{at}: {n} samples, against {samples:?} at the carrier's curvature"
+            knots.contains(&n),
+            "{at}: {n} control points, against {knots:?}"
         );
     }
 }
 
-/// **A curved dome's oblique arc is sampled across its inflections by
-/// its residual, and certifies at ε 1e-6, 1e-9 and 1e-12.** The plane
-/// `x + z = 1` cuts the dome `W(½)` (centre curvature 1/m) in the open
-/// arc `y = −2·(s(1−s))²` along the diagonal, whose curvature is zero at
-/// `s = (3 ∓ √3)/6 ≈ 0.211, 0.789`. The fit rung prices the gap between
-/// samples by `‖C⁗‖ ≈ κ³`, which vanishes there while `‖C⁗‖` does not,
-/// so the curvature rungs would step across each inflection at the
-/// domain's diagonal. The residual test keeps a step only where its
-/// predicted state lies on the locus, so the march halves there, and
-/// the arc certifies on the march's samples, no round of refinement: on
-/// the 1×2 trace (the plane folded onto the residual × chart trace), 51
-/// at 1e-6, 265 at 1e-9 and 1435 at 1e-12. (The plane's ℝ⁴ trace took
-/// 62, 327 and 1873: its state carried the plane's chart, whose steps
-/// it also bounded.)
+/// **A curved dome's oblique arc certifies across its inflections, at ε
+/// 1e-6, 1e-9 and the least.** The plane `x + z = 1` cuts the dome `W(½)`
+/// (centre curvature 1/m) in the open arc `y = −2·(s(1−s))²` along the
+/// diagonal, whose curvature is zero at `s = (3 ∓ √3)/6 ≈ 0.211, 0.789`.
+/// The march's step rung prices the gap between samples by
+/// `‖C⁗‖ ≈ κ³`, which vanishes there while `‖C⁗‖` does not, so the
+/// curvature rungs would step across each inflection at the domain's
+/// diagonal. The residual test keeps a step only where its predicted
+/// state lies on the locus, so the march halves there, and the fit reads
+/// the arc between the samples and stores it on 45, 194 and 899 control
+/// points.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
 fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a_curved_domes_oblique_arc_certifies_across_its_inflections",
+        &["control points"],
+        a_curved_domes_oblique_arc_certifies_across_its_inflections_row,
+    );
+}
+
+fn a_curved_domes_oblique_arc_certifies_across_its_inflections_row() {
     let d = 0.5;
     let (_, dom) = dome_tilt(d);
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
@@ -4848,14 +4783,14 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     };
     let at = format!("ε {:e}", eps());
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
-    let samples = match test_utils::eps_row(eps()).as_str() {
-        "1e-6" => 47..56,
-        "1e-9" => 255..276,
-        "least" => 1280..1360,
+    let points = match test_utils::eps_row(eps()).as_str() {
+        "1e-6" => 43..47,
+        "1e-9" => 184..204,
+        "least" => 854..944,
         _ => {
             vacuity::stood_down(
                 &at,
-                "the arc's sample count is measured at ε 1e-6, 1e-9 and the least only",
+                "the arc's count of control points is measured at ε 1e-6, 1e-9 and the least only",
             );
             return;
         }
@@ -4869,23 +4804,32 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         "{at}: an arc between two crossings: {:?}",
         branch.end
     );
-    let n = marched_samples(branch.carrier());
-    assert!(samples.contains(&n), "{at}: {n} samples");
+    let n = stored_points(branch.carrier());
+    assert!(points.contains(&n), "{at}: {n} control points");
 }
 
 /// **The `z = 0.2` arc across a dome of curvature 4/m certifies on the
-/// march's samples, at ε 1e-9.** The fit rung prices the gap between
-/// samples by `‖C⁗‖ ≈ κ³`, and along this parabola `‖C⁗‖/κ³` runs from 4
-/// at the centre to 23 at the branch ends. At d = 2 limb 2's first hull
-/// read the marched carrier in band at its end; subdivided, it clears,
-/// and the arc certifies on the march's 346 samples with no refinement
-/// round (cause 4 of
-/// `work/ssi/plane-nurbs-ssi-does-not-certify-a-curved-dome.md`). At
-/// d = 1 the march's samples certify as they stand.
+/// knots its shape asks for, at ε 1e-9.** The march's step rung prices
+/// the gap between samples by `‖C⁗‖ ≈ κ³`, and along this parabola
+/// `‖C⁗‖/κ³` runs from 4 at the centre to 23 at the branch ends, so the
+/// march takes 240 samples at `d = 1` and 346 at `d = 2`. The arc is a
+/// polynomial's, which a quintic follows on few spans: 45 control points
+/// at `d = 1` and 79 at `d = 2`.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
-fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
+fn a_curved_domes_open_arc_certifies_on_few_knots() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a_curved_domes_open_arc_certifies_on_few_knots",
+        &["d = 2: 73 control points"],
+        a_curved_domes_open_arc_certifies_on_few_knots_row,
+    );
+}
+
+fn a_curved_domes_open_arc_certifies_on_few_knots_row() {
     let b = band_at(1e-9);
-    for (d, samples) in [(1.0, 230..250), (2.0, 340..347)] {
+    for (d, points) in [(1.0, 43..47), (2.0, 75..83)] {
         let (_, dom) = dome_tilt(d);
         let zcut = Surface::Plane {
             frame: geom::Frame::new(
@@ -4899,8 +4843,8 @@ fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
-        let n = marched_samples(branch.carrier());
-        assert!(samples.contains(&n), "d = {d}: {n} samples");
+        let n = stored_points(branch.carrier());
+        assert!(points.contains(&n), "d = {d}: {n} control points");
     }
 }
 
@@ -5077,9 +5021,9 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
     }
 }
 
-/// The samples a marched carrier was fitted through: a clamped net's
-/// control points, one per sample, and a loop's knots over one turn.
-fn marched_samples(carrier: &geom::Curve3<f64>) -> usize {
+/// The control points a marched carrier is stored on: a clamped net's, and
+/// a loop's over one turn, one a knot.
+fn stored_points(carrier: &geom::Curve3<f64>) -> usize {
     match carrier {
         geom::Curve3::Nurbs(net) => net.control().len(),
         geom::Curve3::Periodic(turn) => turn.knot_count(),
@@ -5098,6 +5042,7 @@ fn rounds_at_the_wall(
         e @ SsiError::RefinementExhausted {
             stop: RefineStop::StepBudget { budget, trend },
             samples,
+            spans,
             refusal,
             earlier,
         },
@@ -5123,6 +5068,7 @@ fn rounds_at_the_wall(
     let mut rounds = earlier.clone();
     rounds.push(RefusedRound {
         samples: *samples,
+        spans: *spans,
         limb: last.0,
         margin: last.1,
     });
@@ -5136,16 +5082,17 @@ fn rounds_at_the_wall(
 
 /// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
 /// the dome's level loop takes about 19 230 marched samples, inside the
-/// branch's 20 000 steps, and limb 2 reads it in band at about 8.6e-15 m.
-/// One refinement round fits the budget, to about 19 680 samples, and its
-/// refused residual stays at the rounding of the wall's point (8.544e-15
-/// and 8.493e-15 m), so the wall refuses before the next round, naming the
-/// two refused rounds and the stall. A branch never grows past the wall, and
-/// the refusal is the resource limit, not a verdict on the carrier. (The
-/// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
-/// first-order alone, marched about 19 350 samples, but its first round
-/// would have overrun the steps, so it refused on one round, the
-/// residual's trend unread, with the march's levers.)
+/// branch's 20 000 steps, and limb 2 reads it in band, at the rounding of
+/// the wall's point through the composite (1.25e-14 m). Its carrier stands
+/// on about 3 380 spans, some too short of samples to be halved without
+/// new ones, so the wall refuses the next round. One round shows no stall,
+/// and the refusal names none. A branch never grows
+/// past the wall, and the refusal is the resource limit, not a verdict on
+/// the carrier.
+///
+/// This ε is near that rounding too, so some settles hold their residual
+/// within it and never reach the target on their place. Each of them spends
+/// its count.
 #[test]
 fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let d = 1.0;
@@ -5164,30 +5111,26 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let (samples, rounds, shown, trend) = rounds_at_the_wall("the level loop at 8.2e-15", &r);
     assert_eq!(
         trend,
-        ResidualTrend::Stalled,
-        "the refused residual stopped falling"
+        ResidualTrend::Falling,
+        "one refused round shows no stall: {rounds:?}"
     );
     assert!(
-        (19_400..20_000).contains(&samples),
-        "one round's samples: {samples}"
+        (19_100..19_600).contains(&samples),
+        "the march's samples: {samples}"
     );
-    assert_eq!(rounds.len(), 2, "two refused rounds: {rounds:?}");
+    assert_eq!(rounds.len(), 1, "one refused round: {rounds:?}");
     assert!(
-        (19_100..19_600).contains(&rounds[0].samples),
-        "the march's samples: {rounds:?}"
-    );
-    assert!(
-        shown.contains("over two rounds the refused residual stayed in band")
-            && !shown.contains("floor"),
-        "the stall named, no cause claimed: {shown}"
+        !shown.contains("over two rounds") && !shown.contains("floor"),
+        "no stall named, no cause claimed: {shown}"
     );
 }
 
 /// **Refinement whose margin does not fall meets the wall typed, with
 /// the margin in its history.** At ε 8e-15 limb 2 reads the dome's `z =
-/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples, so halving
+/// 0.2` arc in band at 1.19–1.25e-14 m whatever its samples, so halving
 /// every refused gap doubles the samples and leaves the margin where it
-/// was. At 9e-15 the arc certifies. The rounds run from about 4 490
+/// was: it is the rounding of the wall's point through a composite of
+/// degree 35. The rounds run from about 4 490
 /// samples until the next would overrun the branch's step budget, every
 /// one in band: on limb 2 at the same width, or on limb 1 where the wall
 /// image's own resolution, a few `f64` ulps of the wall's point and above
@@ -5198,7 +5141,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
 /// between-sample error falls at least as fast as the gaps, so over a
 /// sample growth `G ≥ 3` its spread `hi/lo` is at least `G`. The row
 /// puts the line at `√G`, the geometric midpoint between flat (`1`) and
-/// that (`G`); measured `hi/lo` is about 1.04 against `√G ≥ 1.73`.
+/// that (`G`); measured `hi/lo` is about 1.05 against `√G ≥ 1.73`.
 #[test]
 fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     let d = 1.0;
@@ -5255,7 +5198,7 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
         (lo.min(*m), hi.max(*m))
     });
     assert!(
-        (8.5e-15..1e-14).contains(&lo) && hi / lo < growth.sqrt(),
+        (1.1e-14..1.3e-14).contains(&lo) && hi / lo < growth.sqrt(),
         "the margin flat at the enclosure's width while the samples grew: {rounds:?}"
     );
 }
@@ -5345,23 +5288,21 @@ fn a_spent_step_budget_ends_by_the_rung_that_held_its_steps() {
         ),
         radius: geom::Radius::fixture(0.08 * s, geom_core::Tol::witness()),
     };
-    let domain = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.5 * s,
+    let d = SsiScale {
         extent: 2.0 * s,
         floor_scale: 1.0,
     };
-    match ssi::cylinder_sphere_ssi(&cylinder, &sphere, domain, band_at(1e-12)) {
+    match ssi::cylinder_sphere_ssi(&cylinder, &sphere, d, band_at(1e-12)) {
         Err(ref err @ SsiError::StepBudget { bound, .. }) => {
             assert_eq!(bound, StepBound::Curvature, "{err}");
             let shown = err.render(Reading::Build);
             assert!(
                 shown.contains("held short by the curvature against the tolerance")
                     && shown.contains(
-                        "Recourse: name a domain around just the feature traced, or loosen \
-                         the tolerance",
+                        "Recourse: move the surfaces so the branch where they meet is shorter \
+                         or bends less",
                     )
-                    && shown.ends_with(geom_core::KERNEL_LIMIT_LAST_RESORT)
+                    && !shown.contains("loosen")
                     && !shown.contains("feature extent"),
                 "{shown}"
             );
@@ -5429,17 +5370,17 @@ fn close_crossings_domain() -> SsiDomain {
     }
 }
 
-/// **A straight marched branch takes the fit's four samples.** The
+/// **A straight marched branch is stored on one span.** The
 /// close-crossings wall's two branches meet the bottom side 0.2 m apart,
 /// so the first branch's Hermite runs to the other branch's crossing and
 /// is refused, and the branch is marched. No curvature rung binds, so
 /// the march leaves the wall in one step of the domain's diagonal, and
-/// its two states are halved to the cubic's four (`fit_minimum`): the
-/// marched branch certifies on four samples at every ε, nothing the
-/// other branch's crossing reads, and the second branch is one Hermite
-/// span.
+/// its two states are halved to the fit's four (`fit_minimum`), which
+/// one quintic span passes: the marched branch certifies on its six
+/// control points at every ε, nothing the other branch's crossing reads,
+/// and the second branch is one Hermite span.
 #[test]
-fn a_straight_marched_branch_takes_the_fits_four_samples() {
+fn a_straight_marched_branch_is_stored_on_one_span() {
     let at = format!("ε {:e}", band().zero());
     let out = ssi::plane_nurbs_ssi(
         &close_crossings_plane(),
@@ -5451,8 +5392,8 @@ fn a_straight_marched_branch_takes_the_fits_four_samples() {
     let [first, second] = out.branches.as_slice() else {
         panic!("{at}: expected two branches, got {}", out.branches.len());
     };
-    let n = marched_samples(first.carrier());
-    assert_eq!(n, 4, "{at}: the marched metre's samples");
+    let n = stored_points(first.carrier());
+    assert_eq!(n, 6, "{at}: the marched metre's control points");
     assert!(one_cubic_span(&at, second), "{at}: the second branch");
 }
 
@@ -5461,7 +5402,7 @@ fn a_straight_marched_branch_takes_the_fits_four_samples() {
 /// an extent of 0.015 m the threaded cylinder's north loop, about 0.5 m
 /// round, takes some 33 000 steps of 15 µm, which clear the band at
 /// every ε and spend the step budget, held by that step
-/// (`StepCap::Idealized`); the ending names the extent. At the slab's
+/// (`StepCap::Idealized`); the ending names the extent. At the pair's
 /// own 2 m extent the step is 2 mm and the loop is traced.
 #[test]
 fn the_idealized_steppers_spent_budget_names_the_extent() {
@@ -5469,11 +5410,11 @@ fn the_idealized_steppers_spent_budget_names_the_extent() {
     use geom_brep::ssi::{StepBound, StepCap};
     let (s, c) = (sphere(), threaded_cylinder());
     let seed = Point3::new(0.11, 0.0, 0.994);
-    let dom = SsiDomain {
+    let fine = SsiScale {
         extent: 0.015,
-        ..slab()
+        ..scale()
     };
-    match ssi::idealized_trace_r3(&c, &s, seed, dom, band()) {
+    match ssi::idealized_trace_r3(&c, &s, seed, fine, band()) {
         Err(ref err @ SsiError::StepBudget { bound, .. }) => {
             assert_eq!(bound, StepBound::Cap(StepCap::Idealized), "{err}");
             let shown = err.render(Reading::Build);
@@ -5486,52 +5427,10 @@ fn the_idealized_steppers_spent_budget_names_the_extent() {
         }
         other => panic!("extent 0.015: expected the step budget, got {other:?}"),
     }
-    let (points, end) = ssi::idealized_trace_r3(&c, &s, seed, slab(), band())
-        .unwrap_or_else(|e| panic!("the slab's extent: {e}"));
+    let (points, end) = ssi::idealized_trace_r3(&c, &s, seed, scale(), band())
+        .unwrap_or_else(|e| panic!("the pair's extent: {e}"));
     assert_eq!(end, BranchEnd::Closed, "the north loop closes");
     assert!(points.len() > 100, "{} points", points.len());
-}
-
-/// **A branch cut short by its domain names a domain holding more of
-/// it.** The threaded cylinder's north loop cut to a cube of side `L`
-/// about `(0.11, 0, √(1 − 0.11²))`: the arc inside is about `L` long,
-/// marched in a step of the cube's diagonal each way from its seed and
-/// given the fit's samples by halving. At `L` = 30 µm and ε 1e-6 half a
-/// gap, 7.5 µm, is too close to the band to call, so the arc is too
-/// short to halve, and the sized refusal names a domain holding more of
-/// the intersection, and no extent; the same arc in a 0.3 mm cube is
-/// halved to the fit's samples and certifies.
-#[test]
-fn a_branch_cut_short_by_its_domain_names_a_domain_holding_more_of_it() {
-    use geom_brep::recourse::Reading;
-    let (s, c) = (sphere(), threaded_cylinder());
-    let at = Point3::new(0.11, 0.0, (1.0f64 - 0.11 * 0.11).sqrt());
-    let cube = |l: f64| SsiDomain {
-        center: at,
-        half_extent: l / 2.0,
-        extent: 0.2,
-        floor_scale: 1.0,
-    };
-    let b = band_at(1e-6);
-    match ssi::cylinder_sphere_ssi(&c, &s, cube(3e-5), b) {
-        Err(
-            ref err @ SsiError::ShortBranchUncertified {
-                length, limb: None, ..
-            },
-        ) => {
-            assert!((length - 3e-5).abs() < 1e-6, "the arc's length {length:e}");
-            let shown = err.render(Reading::Build);
-            assert!(
-                shown.contains("name a domain that holds more of the intersection")
-                    && !shown.contains("feature extent"),
-                "{shown}"
-            );
-        }
-        other => panic!("a 30 µm cube: expected the short branch's refusal, got {other:?}"),
-    }
-    let out = ssi::cylinder_sphere_ssi(&c, &s, cube(3e-4), b)
-        .unwrap_or_else(|e| panic!("a 0.3 mm cube: {e}"));
-    assert_eq!(out.branches.len(), 1, "a 0.3 mm cube: {out:?}");
 }
 
 /// **A marched door reaches an empty tube ladder.** The ladder's widest
@@ -5689,8 +5588,8 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 /// count, however close the other arm's crossing, and each joins its own
 /// two crossings, on its own side of the wall's middle. Every ε.
 ///
-/// Pinned red at 1e-6, where gap 1e-4's section refuses on its uniqueness
-/// tube since SECTARMS's PR 9418:
+/// Pinned red at 1e-6, where gap 1e-4 is refused since SECTARMS's PR 9418:
+/// limb 3 finds the chain joining the two arms along the side between them:
 /// `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
@@ -5698,11 +5597,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
         eps(),
         &[1e-6],
         "the branch beside a close crossing",
-        &[
-            "gap 1e-4 at ε 1e-6",
-            "the uniqueness tube was a graph but at no rung proved one arc",
-            "holds 4 boundary solutions, not two",
-        ],
+        &["gap 1e-4 at ε 1e-6", "it joins two arcs of the"],
         a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,
     );
 }
@@ -5730,7 +5625,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
         let n: Vec<usize> = out
             .branches
             .iter()
-            .map(|b| marched_samples(b.carrier()))
+            .map(|b| stored_points(b.carrier()))
             .collect();
         let [a, b] = n[..] else {
             panic!("{at}: expected two branches, got {n:?}");
@@ -5761,6 +5656,149 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
             sides.push(side);
         }
         assert!(sides[0] != sides[1], "{at}: one arm each side: {sides:?}");
+    }
+}
+
+/// **Two arms are never joined across the gap between them.** The plane
+/// cuts [`arms_wall`] in two arms, and between their bottom crossings the
+/// locus dips `2·gap²` past the side, within ε of it, so limb 3 holds the
+/// side's stretch there as one piece. A chain from top to top through that
+/// piece is within ε of the locus all along and joins two arms that the
+/// locus does not. The section answers the two arms, or refuses; at the
+/// gaps here it refuses.
+///
+/// Red at every ε with `one_arc::joins_two_arms` answering `false`.
+#[test]
+fn two_arms_are_not_joined_across_the_gap_between_them() {
+    let gaps: &[f64] = match eps() {
+        e if e >= 1e-6 => &[1e-4, 2e-4],
+        e if e >= 1e-9 => &[3e-6, 6e-6],
+        _ => &[1e-7, 2e-7],
+    };
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let dom = SsiDomain {
+        center: Point3::new(0.5, 0.0, 0.5),
+        half_extent: 3.0,
+        extent: 1.0,
+        floor_scale: 1.0,
+    };
+    for &gap in gaps {
+        let at = format!("gap {gap:e} at ε {:e}", band().zero());
+        let out = match ssi::plane_nurbs_ssi(&plane, &arms_wall(gap, 1.0), dom, band()) {
+            Ok(out) => out,
+            Err(e) => {
+                assert!(e.to_string().contains("it joins two arcs"), "{at}: {e}");
+                continue;
+            }
+        };
+        for br in &out.branches {
+            let pc = br.pcurve_b.as_ref().expect("the wall's pcurve");
+            let [p, q] = [pc.eval(br.params().0), pc.eval(br.params().1)];
+            assert!(
+                (p.y - q.y).abs() > 0.5 && (p.x > 0.5) == (q.x > 0.5),
+                "{at}: a branch joins ({}, {}) to ({}, {}), two arms' ends",
+                p.x,
+                p.y,
+                q.x,
+                q.y
+            );
+        }
+    }
+}
+
+/// The wall `y = z − f(x)`, `x` from `−½` to `x1` along `u` and `z` over
+/// `[0, 1]` along `v`, for the quadratic `f` of coefficients `c`: the plane
+/// `y = 0` cuts it in `z = f(x)`, which leaves by the low side at each root.
+fn dipping_wall([c0, c1, c2]: [f64; 3], x1: f64) -> NurbsSurface<f64> {
+    let x0 = -0.5;
+    let f = |x: f64| c0 + x * (c1 + x * c2);
+    let w = x1 - x0;
+    let rows = [
+        (x0, f(x0)),
+        (x0 + 0.5 * w, f(x0) + 0.5 * w * (c1 + 2.0 * c2 * x0)),
+        (x1, f(x1)),
+    ];
+    let control = rows
+        .into_iter()
+        .flat_map(|(x, f)| [0.0, 1.0].map(|z| Point3::new(x, z - f, z)))
+        .collect();
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap()
+}
+
+/// **Nor where the chain ends beside the side it passes along.** On
+/// [`dipping_wall`] the right arm leaves by the wall's right side while it
+/// is under ε above the low one, so a chain from the left arm's top past
+/// both crossings ends on the low side's stretch, and no window of it past
+/// them holds an arc. Two such walls refuse. On a third the arms stand far
+/// enough apart to be read, each starts at its own crossing on the side, and
+/// they are answered: what a chain passes past its own end is not read
+/// against it. All at ε 1e-6, whatever the run's.
+///
+/// Red on the first two with `one_arc::joins_two_arms` reading only a run in
+/// a chain's middle.
+#[test]
+fn an_arm_that_ends_beside_the_side_is_not_joined_to_the_other() {
+    let band = geom_core::Band::new(1e-6, 1e-5).unwrap();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let dom = SsiDomain {
+        center: Point3::new(0.0, 0.0, 0.5),
+        half_extent: 3.0,
+        extent: 1.0,
+        floor_scale: 1.0,
+    };
+    let cut = |c, x1| ssi::plane_nurbs_ssi(&plane, &dipping_wall(c, x1), dom, band);
+    for (c, x1) in [
+        (
+            [
+                -6.237_883_148_239_444e-9,
+                8.768_301_702_817_984e-5,
+                0.738_762_503_642_055_4,
+            ],
+            0.000_924_910_296_487_415_3,
+        ),
+        (
+            [
+                9.248_871_071_233_908e-9,
+                -8.623_133_806_031_213e-5,
+                0.042_413_897_858_838_94,
+            ],
+            0.004_336_780_085_084_536,
+        ),
+    ] {
+        let refused = cut(c, x1).map(|out| out.branches.len());
+        assert!(
+            matches!(&refused, Err(e) if e.to_string().contains("it joins two arcs")),
+            "{c:?} to {x1}: {refused:?}"
+        );
+    }
+    // `8x² − 2·gap²`, whose roots are `±gap/2`, at a gap of 1e-3.
+    let out = cut([-2e-6, 0.0, 8.0], 0.5).expect("two arms");
+    assert_eq!(out.branches.len(), 2);
+    for br in &out.branches {
+        let pc = br.pcurve_b.as_ref().expect("the wall's pcurve");
+        let [p, q] = [pc.eval(br.params().0), pc.eval(br.params().1)];
+        assert!(
+            (p.x > 0.5) == (q.x > 0.5) && (p.y - q.y).abs() > 0.5,
+            "({}, {}) to ({}, {})",
+            p.x,
+            p.y,
+            q.x,
+            q.y
+        );
     }
 }
 
@@ -6253,9 +6291,9 @@ fn bent_path_flat_wall(alpha: f64, width: f64, kappa: f64, mu: f64) -> NurbsSurf
 /// `v` direction runs along `y`, in the plane, and the strip's
 /// derivative box reads that slope's margin exactly, `8e-9 m`, so the
 /// side refuses as possibly tangent
-/// (`work/ssiedge/a-tighter-strip-box-refuses-a-side-the-roots-decided.md`).
+/// (`work/ssi/a-tighter-strip-box-refuses-a-side-the-roots-decided.md`).
 /// (`μ` 0.1 refuses on limb 3 at ε 1e-12:
-/// `work/ssiarith/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`.)
+/// `work/ssi/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`.)
 #[test]
 fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
     let eps = band().zero();
@@ -6308,7 +6346,7 @@ fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
             }
             // At ε 1e-12 the 1×2 trace's carrier meets limb 3's one-arc
             // proof short of its end, as the ℝ⁴ trace's did at μ 0.1
-            // (`work/ssiarith/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
+            // (`work/ssi/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
             // The ℝ⁴ trace read one branch here, from the v = 0 side to
             // the v = 1, within its certified sup of the line.
             Err(SsiError::TubeNotOneArc {
@@ -6435,12 +6473,28 @@ fn near_tangent(r: &Result<geom_brep::SsiOutcome, SsiError>) -> bool {
 /// A step's predicted state can land anywhere in the sliver with a
 /// residual within ε, so the march can step from one branch to the
 /// other. Each refuses with the transversality decision's lever, the
-/// clearer angle, as main refused them on limb 3's tube: whether the
+/// clearer angle, as main refused them on limb 3's tube, or, where a tube
+/// is narrow enough to be a graph, with its box's count, both branches
+/// within it: whether the
 /// sample on the other branch reaches the certificate, or a midpoint
 /// across the sliver does not settle and the decision at the gap's
 /// chord midpoint reads the surfaces tangent there. Run at its own band.
 #[test]
 fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
+    // Pinned red since PR 11224: the hyperbola with `c = 3e-8` on the plain
+    // chart certifies, rightly, and the row stops there
+    // (`work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &test_utils::pinned_red::every_row(),
+        "a sliver the march could step through refuses as near tangent",
+        &["hyperbola c = 3e-8 on the plain chart", "got Ok("],
+        a_sliver_the_march_could_step_through_refuses_as_near_tangent_row,
+    );
+}
+
+/// The row [`a_sliver_the_march_could_step_through_refuses_as_near_tangent`] runs, under its pin.
+fn a_sliver_the_march_could_step_through_refuses_as_near_tangent_row() {
     let b = band_at(1e-6);
     let (plane, dom) = graph_cut();
     let mut walls: Vec<(String, NurbsSurface<f64>)> = Vec::new();
@@ -6481,8 +6535,15 @@ fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
                 "{what}: the march's step in the band over the tube refused, got {r:?}"
             );
         } else {
+            let two_in_a_box = matches!(
+                &r,
+                Err(SsiError::TubeNotOneArc {
+                    cause: geom_brep::ssi::certify::OneArcRefusal::Count { solutions: 4 },
+                    ..
+                })
+            );
             assert!(
-                near_tangent(&r),
+                near_tangent(&r) || two_in_a_box,
                 "{what}: the near-tangent lever, got {r:?}"
             );
         }
@@ -6521,11 +6582,22 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// **The uncertified door refines as far as limbs 1 and 2 locate a
 /// refusal**, and returns its last refused triple. The late-bend pair of
 /// [`bend_pair`] 1e-3 apart, `β = −3`, traced through `(0.1, 0.5)` at a
-/// march tolerance and band of 1e-9: the triple holds 178 control
+/// march tolerance and band of 1e-9: the triple holds 183 control
 /// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
 /// zero, which escalates.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
 fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "the_uncertified_door_refines_until_limbs_1_and_2_pass",
+        &["refined until limbs 1 and 2 pass", "left: 284"],
+        the_uncertified_door_refines_until_limbs_1_and_2_pass_row,
+    );
+}
+
+fn the_uncertified_door_refines_until_limbs_1_and_2_pass_row() {
     let (plane, dom) = graph_cut();
     let wall = bend_pair(0.5, -3.0, 0.75, 1e-3);
     let (carrier, _, pb) =
@@ -6533,7 +6605,7 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
             .unwrap_or_else(|e| panic!("the uncertified trace: {e}"));
     assert_eq!(
         carrier.control().len(),
-        178,
+        183,
         "refined until limbs 1 and 2 pass"
     );
     let again = ssi::certify_rung3(

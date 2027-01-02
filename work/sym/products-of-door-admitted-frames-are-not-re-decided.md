@@ -2,7 +2,8 @@
 id: products-of-door-admitted-frames-are-not-re-decided
 kind: issue
 title: products of door-admitted rigid motions are not decided again, so a chain of admitted literal frames is rigid only within about one band a factor
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-10-13
 priority: P3
 cost: M
@@ -48,3 +49,12 @@ admits a factor at, so that the product of a chain as long as a
 document builds stays within the band the body door's consumers assume.
 How long a chain is, and so how tight, is the question.
 
+## Closed
+
+Both halves are gone (PR 9007's answer: a stored frame is its rotation). No
+door admits a matrix by a band, so there is no admitted defect to compound:
+a motion is made by a construction. And a product takes one step back to the
+rotation nearest it, so a chain stands within a few roundings of a rotation
+however long it is. `crates/geom-core/README.md`, "A stored frame", is the
+rule, and `every_mint_stores_a_rotation_within_its_bound` with the chain rows
+beside it in `rigid_motion.rs` hold it.

@@ -217,10 +217,10 @@ impl Frame {
         (r.dot(self.e2).atan2(r.dot(self.e1)), t)
     }
     pub(super) fn surface(&self) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(self.apex, self.a, self.e1),
-            slope: self.slope,
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(self.apex, self.a, self.e1),
+            self.slope,
+        ))
     }
 }
 
@@ -401,14 +401,14 @@ fn coaxial_cone_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         .fold(0.0f64, |w, h| w.max(h.abs() / k.sin_cos().1));
     (far < 20.0 * k.scale).then(|| Pose {
         what: format!("coaxial cone d {d} slope {slope2:?}"),
-        partner: Surface::Cone {
-            frame: geom::Frame::new(
+        partner: Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 k.apex + k.a * d,
                 if rng.unit() < 0.5 { k.a } else { -k.a },
                 k.e1,
             ),
-            slope: slope2,
-        },
+            slope2,
+        )),
         window: 1.3 * far,
         count: Count::Parallels(&[2]),
         margin: near_apex.then_some(d),
@@ -492,10 +492,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
         b,
     );
     let m = pose.margin.map_or(f64::INFINITY, f64::abs);
-    let value_read = matches!(
-        pose.partner,
-        Surface::Cylinder { .. } | Surface::Cone { .. }
-    );
+    let value_read = matches!(pose.partner, Surface::Cylinder { .. } | Surface::Cone(_));
     // A witness's distance from each carrier: the classification's own,
     // and, where the section value decided the pose `Zero`, the exact
     // pose's, up to the margin off the carriers.
@@ -776,10 +773,7 @@ fn near_axis_balls_agree_with_the_closed_form() {
             1 => (far + gap, &[Class::Essential, Class::Essential]),
             _ => (near - gap, &[]),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(apex, a, b1),
-            slope,
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(geom::Frame::new(apex, a, b1), slope));
         let ball = Surface::Sphere {
             frame: geom::Frame::new(centre, a, b1),
             radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),

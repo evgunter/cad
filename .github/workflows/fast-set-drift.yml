@@ -11,7 +11,7 @@ name: fast-set drift
 # each sitting.
 #
 # What it cannot see: a test is read only by the PR runs that reach its
-# crate, and at most 350 reports per shard are read (a GITHUB_TOKEN rate
+# crate, and at most 300 reports per shard are read (a GITHUB_TOKEN rate
 # budget), so a test read fewer than 3 times in the window is never a
 # candidate, whatever it costs. Its build env and opt-level-0 wrapper are
 # the test job's (scripts/gates/build-default-env-agrees.sh holds them so).
@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [kernel, app]
+        shard: [kernel, sweep, app]
     # The test job's build env, so this restores the build-default cache and
     # times the binaries the gate runs.
     env:
@@ -67,7 +67,7 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -93,13 +93,13 @@ jobs:
       # rather than a drift timing other binaries than the gate's.
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then

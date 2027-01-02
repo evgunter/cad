@@ -21,3 +21,13 @@ The schema wants the type, so the files do not conform. But the value's
 unit is a length unit, so there is one reading of it. With the value typed
 by hand the Zoo cube imports. Accept it where the unit resolves to a
 length.
+
+## Read 2026-12-26 (nothing run)
+
+The refusal is one pattern: `Resolver::uncertainty_value`
+(`crates/step-import/src/entities.rs`) matches `[Value::Typed(measure, inner), unit_ref, ..]`
+and answers `MalformedRecord` for anything else. The unit check that this row
+asks for is already in the same function, after it: `length_factor` on the
+unit, else `UnsupportedUnit`. So a bare value can take the same path, with
+`as_real` reading it, and a non-length unit still refuses. A value typed as
+another measure is a separate arm and stays refused.

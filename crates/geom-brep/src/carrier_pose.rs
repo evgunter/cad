@@ -516,7 +516,7 @@ mod tests {
         Posed::Cylinder {
             axis: geom::Line {
                 origin,
-                dir: geom_core::UnitVec3::squared(dir),
+                dir: geom_core::UnitVec3::along(dir),
             },
             radius,
             convex,

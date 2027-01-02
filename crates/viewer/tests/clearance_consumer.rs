@@ -411,7 +411,7 @@ fn facing_wall(session: &DocSession, block: RecipeNodeId) -> viewer::session::Fa
         pncad::select::NamePat::of_kind(pncad::select::EntityKind::Face)
             .seg(pncad::select::SegPat::tag(pncad::select::SegTag::Lateral)),
     );
-    pncad::select::select(eval, copy, &sel)
+    editor_core::test_support::selected(eval, copy, &sel)
         .into_iter()
         .find(|name| {
             pncad::select::face_frame(eval, copy, name)

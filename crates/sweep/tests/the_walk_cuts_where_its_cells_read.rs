@@ -212,7 +212,8 @@ fn a_needle_funnel_cut_at_its_apex_is_embedded() {
 /// apex, so the walk cuts it by its metres at its centre, down the
 /// ruling, not by its fraction of the window round its turn.
 ///
-/// At ε `1e-12` spin `0` is pinned at its refusal, `Uncertified` at the
+/// At ε `1e-12` (the least ε until PR 9580 moved it to `1.37e-12`,
+/// where it is `Embedded`) spin `0` is pinned at its refusal, `Uncertified` at the
 /// departure, so a move either way is seen: the cone's cells reach the
 /// depth floor about ten bands across, still unparted from the ellipse's
 /// (`work/embedcone/a-needle-cone-cut-a-hundred-thousand-eps-from-its-apex-is-refused-against-its-cut-ellipse-in-cells-a-few-bands-across.md`).
@@ -234,7 +235,10 @@ fn a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut() {
             .below
             .body()
             .unwrap_or_else(|| panic!("{what}: a body"));
-        if spin == 0.0 && tol().eps() == test_utils::least_eps() {
+        // Keyed on 1e-12, where it refuses, and not on the least ε: since
+        // PR 9580 moved the least ε to 1.37e-12, spin `0` is `Embedded`
+        // there, as at the larger ε.
+        if spin == 0.0 && tol().eps() <= 1e-12 {
             let report = report(below);
             assert!(
                 matches!(

@@ -15,11 +15,8 @@
 //!   the ray is set aside where the edge could be met ([`set_aside`]).
 //!
 //! **Which it is** is one decision, asked as that question
-//! ([`geom_core::k_stats::decide_past`]). A distance known by a lower and
-//! an upper bound asks it of the two together
-//! ([`geom_core::k_stats::decide_past_between`], which states the rule), and
-//! one known by an upper bound alone is met or unplaced
-//! ([`Reach::under`]).
+//! ([`geom_core::k_stats::decide_past`]). A distance known by an upper
+//! bound alone is met or unplaced ([`Reach::under`]).
 //!
 //! **What the types hold.** A [`Gap`] has no constructor outside this
 //! file: an arm gets one only as this file's sorting of that decision
@@ -31,6 +28,7 @@
 //! `near_parallel_rows`, `review_rows`, `topo`'s
 //! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
+use geom_core::SizedPass;
 use geom_core::k_stats::{BandSide, InBandSign, OneSided, one_sided};
 use geom_core::{Band, Decide, Held, Indeterminate, Margin, Sign};
 
@@ -84,18 +82,14 @@ impl Reach {
         }
     }
 
-    /// **A line edge's distance from its enclosure `[near, far]`**: passed
-    /// on the near end, met on the far one
-    /// ([`geom_core::k_stats::decide_past_between`]), one decision under the
-    /// edge's row.
-    pub(super) fn of_line<N: geom_core::decision::Names, T: Decide>(
-        [near, far]: [T; 2],
+    /// **A line edge's distance**, one decision under the edge's row, over a
+    /// box on the distance's own enclosure.
+    pub(super) fn of_gap<N: geom_core::decision::Names, T: Decide>(
+        gap: T,
         rows: RayRows<N>,
         band: Band,
     ) -> Self {
-        let far = Margin::held(Held::bound_read(far)).upper_bound();
-        let near = near.without_tangent();
-        let read = geom_core::k_stats::decide_past_between(rows.edge(), near, far, band);
+        let read = geom_core::k_stats::decide_past(rows.edge(), Margin::of(gap), band);
         Self::of(read.map_err(N::erase))
     }
 
@@ -147,7 +141,8 @@ pub(super) fn set_aside(face: FaceKey, diag: Indeterminate) -> RayFault<PointInS
     RayFault::InBand(PointInSolidError::Escalated { face, diag }).beside_unsettled()
 }
 
-/// Where a passage of the ray lies against its start ([`start`]).
+/// Where a curved edge's passage lies against the ray's start ([`start`]). A
+/// line edge's start is read across the edge ([`off_start`]), at one place.
 #[derive(Debug)]
 pub(super) enum Start {
     /// Wholly behind it, decided: the ray is nearest the edge at its
@@ -162,9 +157,8 @@ pub(super) enum Start {
     /// mark along the passage could lie behind the start and be dropped, or
     /// past where the count turns.
     Straddles,
-    /// Not decided behind at either end, and how far its near end lies past
-    /// the start.
-    Ahead(OneSided),
+    /// Not decided behind at either end.
+    Ahead,
 }
 
 /// **Where the passage spanning `(lo, hi)` along `ray` lies against the
@@ -176,14 +170,18 @@ pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> Start {
     let far = behind(ray, hi, rows, band);
-    if far.shows() == Some(Sign::Negative) {
+    if far.prunes(SizedPass::Negative).is_some() {
         return Start::Behind;
     }
     let near = behind(ray, lo, rows, band);
-    if near.shows() == Some(Sign::Negative) {
+    // No proof is given that a box whose near end is not shown behind reads as
+    // the members that end their ray here. No box was seen to answer otherwise
+    // than its members in
+    // `a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do`.
+    if near.prunes(SizedPass::Negative).is_some() {
         Start::Straddles
     } else {
-        Start::Ahead(near)
+        Start::Ahead
     }
 }
 
@@ -198,11 +196,24 @@ pub(super) fn behind<N: geom_core::decision::Names, T: Decide>(
     rows: RayRows<N>,
     band: Band,
 ) -> OneSided {
+    off_start(ray.past_start(at), rows, band)
+}
+
+/// **[`behind`] of a signed distance `past` the ray's start**: an advance
+/// past it, or how far the start stands off a line that the ray passes
+/// ([`crate::census::RayPass`]).
+pub(super) fn off_start<N: geom_core::decision::Names, T: Decide>(
+    past: T,
+    rows: RayRows<N>,
+    band: Band,
+) -> OneSided {
     one_sided(
         rows.advance(),
-        Margin::of(ray.past_start(at)),
+        Margin::of(past),
         band,
-        "what is not shown behind the start is read as ahead of it",
+        "a proof, but at a curved edge's near end (`start`): what is not shown behind the start, \
+         along the ray or across a line edge, is read as ahead of it, where a crossing is decided \
+         ahead before it counts and a place that waits rests on this",
     )
 }
 
@@ -220,7 +231,7 @@ mod rows {
         Indeterminate {
             margin,
             band: Band::new(ZERO, 10.0 * ZERO).unwrap(),
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver,
         }
     }

@@ -13,6 +13,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::{Frame, NurbsSurface, Surface};
+use geom_core::SizedPass;
 use geom_core::k_stats::{OneSided, Wanting, one_sided};
 use geom_core::period::Period;
 use geom_core::spline::KnotVector;
@@ -28,18 +29,22 @@ use crate::ssi::{ChartAxis, ChartSide};
 /// middle weight is then a half at least.
 const ARC: f64 = PI / 1.5;
 
+/// Why a gap not shown costs no member its answer.
+const AT_A_POINT: &str = "a proof: the patch is read at `f64` alone, which has no other member";
+
 /// An implicit surface's patch over a rectangle of its chart.
 pub(super) struct Patch {
     pub(super) wall: NurbsSurface<f64>,
     /// Whether each side of its rectangle bounds the face, so that no loop
     /// inside the face reaches it: `[about the axis, along the meridian]`,
     /// each `[low, high]`. A pole or an apex is no such side. No loop's
-    /// reading turns on that, though the sides are held to it: a loop round
-    /// one crosses the seam, where the face is held a whole turn, and
-    /// a loop through one runs along a meridian there, so that neither the
-    /// turn, which moves no point there, nor the meridian leaves the
-    /// partner, the cell that holds the place is not regular, and the sweep
-    /// has declined.
+    /// reading turns on that, though the sides are held to it. A loop round
+    /// one takes every azimuth: it crosses the seam of a face held a whole
+    /// turn, and is in no face held on part of one, as a cone's that ends
+    /// within the band of its apex may be. A loop through one runs along a
+    /// meridian there, so that neither the turn, which moves no point there,
+    /// nor the meridian leaves the partner, the cell that holds the place is
+    /// not regular, and the sweep has declined.
     bounds: [[bool; 2]; 2],
     /// The gap that each angle leaves of a whole turn, `[about the axis,
     /// along the meridian]`, the second a torus's alone. It is off the
@@ -121,12 +126,7 @@ impl Patch {
         let whole = Period::<f64>::angle().length();
         let part = |(a, b): (f64, f64), r: f64| {
             let gap = Margin::of((whole - (b - a)) * r);
-            one_sided(
-                ImplicitPatch::Gap,
-                gap,
-                band,
-                "a gap not shown leaves the sides there no edge of the face, and a loop free to cross them",
-            )
+            one_sided(ImplicitPatch::Gap, gap, band, AT_A_POINT)
         };
         let (lo, hi) = (chart.along.0 - slack, chart.along.1 + slack);
         // The meridian as `(distance off the axis, height)`.
@@ -136,8 +136,9 @@ impl Patch {
                 let r = radius.get();
                 (frame, segment([r, lo], [r, hi]), [true; 2])
             }
-            Surface::Cone { frame, slope } => {
-                let slope = slope.get();
+            Surface::Cone(cone) => {
+                let frame = cone.apex_frame();
+                let slope = cone.slope().get();
                 let at = |h: f64| [h * slope, h];
                 // One nappe, ended at the apex where the face's heights
                 // reach it. A finished face meets its apex only at a
@@ -184,7 +185,7 @@ impl Patch {
                     *up *= minor;
                 }
                 let gap = part(chart.along, ring.minor_radius());
-                let shown = gap.shows_positive();
+                let shown = gap.prunes(SizedPass::Positive).is_some();
                 tube = Some(gap);
                 (frame, arc, [shown; 2])
             }
@@ -208,7 +209,7 @@ impl Patch {
         let wall = NurbsSurface::new(turn.knots()?, meridian.knots()?, control, weights).ok()?;
         Some(Self {
             wall,
-            bounds: [[turns.shows_positive(); 2], along],
+            bounds: [[turns.prunes(SizedPass::Positive).is_some(); 2], along],
             gaps: [Some(turns), tube],
         })
     }

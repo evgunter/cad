@@ -15,7 +15,7 @@
 use crate::doc::VarName;
 use crate::expr::{
     AuthoredLeaf, Dimension, DimensionError, Expr, ExprKind, ExprTree, Quantity, Terminal, UnitSym,
-    Unlowered,
+    Unlowered, VarRead, read_kind,
 };
 use crate::var::{VarId, VarKind};
 
@@ -24,28 +24,28 @@ use crate::var::{VarId, VarKind};
 pub type Formula = ExprTree<AuthoredLeaf>;
 
 /// **A name leaf the lowering did not resolve**, the first in
-/// pre-order: the name, the dimension the leaf reads it at, and why it
+/// pre-order: the name, the kind the leaf reads it as, and why it
 /// stayed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameFault {
     /// The name the leaf reads.
     pub name: VarName,
-    /// The dimension the leaf reads it at.
-    pub dim: Dimension,
+    /// The kind the leaf reads it as.
+    pub read: VarKind,
     /// Why it did not lower.
     pub why: Unlowered,
 }
 
 impl core::fmt::Display for NameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { name, dim, why } = self;
+        let Self { name, read, why } = self;
         match why {
             Unlowered::Unheld => write!(f, "no variable is named {name}"),
             Unlowered::Kind { var: _, declared } => write!(
                 f,
-                "the variable named {name} is {} {declared}, read here as {} {dim}",
+                "the variable named {name} is {} {declared}, read here as {} {read}",
                 crate::sentence::article(&declared.to_string()),
-                dim.article()
+                crate::sentence::article(&read.to_string())
             ),
         }
     }
@@ -54,29 +54,29 @@ impl core::fmt::Display for NameFault {
 impl core::error::Error for NameFault {}
 
 /// **A fresh-table read the lowering did not resolve**, the first in
-/// pre-order: the index, the dimension the leaf reads it at, and the
-/// dimension the entry holds, `None` where the table holds no entry
+/// pre-order: the index, the kind the leaf reads it as, and the kind
+/// the entry holds, `None` where the table holds no entry
 /// `index`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FreshFault {
     /// The table index the leaf reads.
     pub index: u16,
-    /// The dimension the leaf reads it at.
-    pub dim: Dimension,
-    /// The dimension the entry holds, if the table holds it.
-    pub held: Option<Dimension>,
+    /// The kind the leaf reads it as.
+    pub read: VarKind,
+    /// The kind the entry holds, if the table holds it.
+    pub held: Option<VarKind>,
 }
 
 impl core::fmt::Display for FreshFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { index, dim, held } = self;
+        let Self { index, read, held } = self;
         match held {
             None => write!(f, "the edit's fresh table holds no entry {index}"),
             Some(held) => write!(
                 f,
-                "fresh entry {index} is {} {held}, read here as {} {dim}",
-                held.article(),
-                dim.article()
+                "fresh entry {index} is {} {held}, read here as {} {read}",
+                crate::sentence::article(&held.to_string()),
+                crate::sentence::article(&read.to_string())
             ),
         }
     }
@@ -434,6 +434,16 @@ impl Formula {
         Self::own_leaf(AuthoredLeaf::Name(name), dim)
     }
 
+    /// The length `which` of the thread's size named `size`
+    /// (`size.pitch`): lowered to a reader of that size as
+    /// [`Self::named`] is.
+    pub fn named_size_length(size: VarName, which: crate::ThreadLength) -> Self {
+        Self::own_leaf(
+            AuthoredLeaf::SizeLength(Box::new(size), which),
+            Dimension::Length,
+        )
+    }
+
     /// Entry `index` of the edit's fresh table, read at `dim`: lowered
     /// to a reader of the variable the edit mints for that entry.
     pub fn fresh(index: u16, dim: Dimension) -> Self {
@@ -461,13 +471,15 @@ impl Formula {
         }
     }
 
-    /// The names this formula reads, with the dimension each is read
-    /// at, in pre-order.
-    pub fn named_reads(&self, out: &mut Vec<(VarName, Dimension)>) {
-        self.visit_leaves(&mut |leaf, dim| {
-            if let AuthoredLeaf::Name(name) = leaf {
-                out.push((name.clone(), dim));
+    /// The names this formula reads, with the kind each is read as, in
+    /// pre-order.
+    pub fn named_reads(&self, out: &mut Vec<(VarName, VarKind)>) {
+        self.visit_leaves(&mut |leaf, dim| match leaf {
+            AuthoredLeaf::Name(name) => out.push((name.clone(), VarKind::from(dim))),
+            AuthoredLeaf::SizeLength(size, _) => {
+                out.push((VarName::clone(size), VarKind::ThreadSize))
             }
+            AuthoredLeaf::Fresh(_) | AuthoredLeaf::Quantity(_) => {}
         });
     }
 
@@ -484,15 +496,14 @@ impl Formula {
     ) -> Formula {
         let Ok(held) = self.try_map_leaves(&mut |leaf, dim| {
             Ok::<_, core::convert::Infallible>(match leaf {
-                AuthoredLeaf::Name(name) => match scope(name) {
-                    Some((var, declared)) if declared.dimension() == Some(dim) => {
-                        Formula::var(var, dim)
+                AuthoredLeaf::Name(_) | AuthoredLeaf::SizeLength(..) => {
+                    match leaf_fault(leaf, dim, scope, &[]) {
+                        Ok(read) => Formula::reader(read),
+                        Err(_) => Formula::own_leaf(leaf.clone(), dim),
                     }
-                    _ => Formula::named(name.clone(), dim),
-                },
-                AuthoredLeaf::Fresh(index) => Formula::fresh(*index, dim),
-                AuthoredLeaf::Quantity(q) => {
-                    Formula::own_leaf(AuthoredLeaf::Quantity(q.clone()), dim)
+                }
+                AuthoredLeaf::Fresh(_) | AuthoredLeaf::Quantity(_) => {
+                    Formula::own_leaf(leaf.clone(), dim)
                 }
             })
         });
@@ -513,24 +524,20 @@ impl Formula {
         out
     }
 
-    /// **The variables this formula reads once lowered**, with the
-    /// dimension each is read at, in pre-order: every reader by id, and
+    /// **The variables this formula reads once lowered**, as each leaf
+    /// reads it, in pre-order: every reader by id, and
     /// every name and fresh entry that lowers, read as the variable it
     /// lowers to. A written quantity reads nothing yet: the variable it
     /// lowers to is minted for it.
     pub(crate) fn lowered_reads(
         &self,
         scope: &impl Fn(&VarName) -> Option<(VarId, VarKind)>,
-        fresh: &[(VarId, Dimension)],
-    ) -> Vec<(VarId, Dimension)> {
+        fresh: &[(VarId, VarKind)],
+    ) -> Vec<VarRead> {
         let mut out = Vec::new();
         self.visit_terminals(&mut |terminal, dim| match terminal {
-            Terminal::Var(var) => out.push((var, dim)),
-            Terminal::Leaf(leaf) => out.extend(
-                leaf_fault(leaf, dim, scope, fresh)
-                    .ok()
-                    .map(|var| (var, dim)),
-            ),
+            Terminal::Var(read) => out.push(read),
+            Terminal::Leaf(leaf) => out.extend(leaf_fault(leaf, dim, scope, fresh).ok()),
             Terminal::Constant => {}
         });
         out
@@ -551,7 +558,7 @@ impl Formula {
     pub(crate) fn unresolved(
         &self,
         scope: &impl Fn(&VarName) -> Option<(VarId, VarKind)>,
-        fresh: &[(VarId, Dimension)],
+        fresh: &[(VarId, VarKind)],
     ) -> Option<LowerFault> {
         let mut first = None;
         self.visit_leaves(&mut |leaf, dim| {
@@ -579,7 +586,7 @@ impl Formula {
     }
 
     /// [`Self::lower`], each fresh leaf `i` a reader of `fresh[i]`, the
-    /// variable the edit minted for entry `i`, with its dimension, and
+    /// variable the edit minted for entry `i`, with its kind, and
     /// the `k`-th written quantity, in pre-order, a reader of
     /// `minted[k]`, the variable the door minted for it
     /// ([`Self::quantities`]).
@@ -590,7 +597,7 @@ impl Formula {
     pub(crate) fn lower_with(
         &self,
         scope: &impl Fn(&VarName) -> Option<(VarId, VarKind)>,
-        fresh: &[(VarId, Dimension)],
+        fresh: &[(VarId, VarKind)],
         minted: &[VarId],
     ) -> Result<Expr, LowerFault> {
         let mut quantities = minted.iter();
@@ -599,38 +606,42 @@ impl Formula {
                 .next()
                 .map(|&var| Expr::var(var, dim))
                 .ok_or(LowerFault::Quantity { dim }),
-            other => leaf_fault(other, dim, scope, fresh).map(|var| Expr::var(var, dim)),
+            other => leaf_fault(other, dim, scope, fresh).map(Expr::reader),
         })
     }
 }
 
-/// **The variable a name or fresh leaf lowers to**, read at `dim`, or
-/// why it does not.
+/// **The read a name or fresh leaf lowers to**, at `dim`, or why it does
+/// not.
 fn leaf_fault(
     leaf: &AuthoredLeaf,
     dim: Dimension,
     scope: &impl Fn(&VarName) -> Option<(VarId, VarKind)>,
-    fresh: &[(VarId, Dimension)],
-) -> Result<VarId, LowerFault> {
+    fresh: &[(VarId, VarKind)],
+) -> Result<VarRead, LowerFault> {
+    let named = |name: &VarName, length| {
+        let read = read_kind(dim, length);
+        let refused = |why| {
+            LowerFault::Name(NameFault {
+                name: name.clone(),
+                read,
+                why,
+            })
+        };
+        match scope(name) {
+            Some((var, declared)) if declared == read => Ok(VarRead { var, dim, length }),
+            Some((var, declared)) => Err(refused(Unlowered::Kind { var, declared })),
+            None => Err(refused(Unlowered::Unheld)),
+        }
+    };
     match leaf {
-        AuthoredLeaf::Name(name) => match scope(name) {
-            Some((var, declared)) if declared.dimension() == Some(dim) => Ok(var),
-            Some((var, declared)) => Err(LowerFault::Name(NameFault {
-                name: name.clone(),
-                dim,
-                why: Unlowered::Kind { var, declared },
-            })),
-            None => Err(LowerFault::Name(NameFault {
-                name: name.clone(),
-                dim,
-                why: Unlowered::Unheld,
-            })),
-        },
+        AuthoredLeaf::Name(name) => named(name, None),
+        AuthoredLeaf::SizeLength(size, which) => named(size, Some(*which)),
         &AuthoredLeaf::Fresh(index) => match fresh.get(usize::from(index)) {
-            Some(&(var, held)) if held == dim => Ok(var),
+            Some(&(var, held)) if held == VarKind::from(dim) => Ok(VarRead::whole(var, dim)),
             held => Err(LowerFault::Fresh(FreshFault {
                 index,
-                dim,
+                read: VarKind::from(dim),
                 held: held.map(|&(_, held)| held),
             })),
         },

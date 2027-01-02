@@ -17,7 +17,7 @@ use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, MateSense, Node,
     NodeErrorKind, NodeStanding, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId,
-    RoleSeg, Sensed, SignedAxis, TargetAxis, VarId,
+    Sensed, SignedAxis, TargetAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -35,7 +35,8 @@ fn tilted_block(tilt: f64, height: f64) -> (ProfileDoc, RecipeNodeId, RecipeNode
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -77,7 +78,10 @@ fn datum_on(
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     let cap = Operand::select(
         editor_core::BodyRead::plain(Operand::from(copy)),
-        vec![fixture::fname(body, RoleSeg::Cap(end))],
+        vec![fixture::fname(
+            body,
+            editor_core::test_support::cap_role(&doc, body, end, geom_core::Tol::witness()),
+        )],
     );
     let mate = Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
@@ -110,7 +114,8 @@ fn boss_on(
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -157,7 +162,15 @@ fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, Re
     );
     let start = Operand::select(
         Operand::from(source),
-        vec![fixture::fname(source, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            source,
+            editor_core::test_support::cap_role(
+                &doc,
+                source,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let mate = Mate {
         on: fixture::plane(start).into(),
@@ -275,7 +288,10 @@ fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
     let (doc, body, copy) = tilted_block(tilt, height);
     let cap = Operand::select(
         editor_core::BodyRead::plain(Operand::from(copy)),
-        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            body,
+            editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
+        )],
     );
     let (direct, placed) = cube_on_oriented(doc, fixture::plane(cap).into(), 500.0, backwards());
     let ev = eval(&direct);
@@ -317,7 +333,15 @@ fn cube_on_oriented(
     );
     let start = Operand::select(
         Operand::from(source),
-        vec![fixture::fname(source, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            source,
+            editor_core::test_support::cap_role(
+                &doc,
+                source,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let mate = Mate {
         on: fixture::plane(start).into(),
@@ -569,7 +593,15 @@ fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
             let (doc, _, on_datum) = boss_on(doc, datum, side);
             let cap = Operand::select(
                 editor_core::BodyRead::plain(Operand::from(copy)),
-                vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+                vec![fixture::fname(
+                    body,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        body,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
+                )],
             );
             let chart = Operand::Pose(Box::new(PoseDef::FaceChart {
                 face: cap,
@@ -582,7 +614,8 @@ fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
                 Node::Profile(ProfileProgram {
                     loops: vec![
                         LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)])
-                            .expect("finite corners"),
+                            .expect("finite corners")
+                            .into(),
                     ],
                     ids: Vec::new(),
                     on: Some(DrawnOn {
@@ -704,7 +737,15 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
         let own = doc.output(datum, 0).expect("a datum defines its frame");
         let cap = Operand::select(
             editor_core::BodyRead::plain(Operand::from(copy)),
-            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+            vec![fixture::fname(
+                body,
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            )],
         );
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
@@ -850,7 +891,7 @@ fn cube_on_frame(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileD
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::from(source),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, placed) = fixture::insert(
@@ -914,7 +955,15 @@ fn a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face() {
         let (doc, body, copy) = tilted_block(tilt, height);
         let cap = Operand::select(
             editor_core::BodyRead::plain(Operand::from(copy)),
-            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+            vec![fixture::fname(
+                body,
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            )],
         );
         let (direct, placed) = cube_on_oriented(doc, fixture::plane(cap).into(), side, backwards());
         let ev = eval(&direct);
@@ -939,8 +988,9 @@ fn a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face() {
 /// its start cap centred on `centre`, and a mirror of the cube across
 /// the datum's `yz`, a split of it by that plane, a draft of its wall
 /// facing `+y` that takes its neutral plane or its pull from the datum
-/// and the other from the cube, or a measure from its corner to the
-/// datum's `x` axis. The document, the datum and the
+/// and the other from the cube, a claim that the cube releases along the
+/// datum's `x` or has a least draft against it, or a measure from its corner
+/// to the datum's `x` axis. The document, the datum and the
 /// reader.
 fn a_reader_of_a_datum(
     what: &str,
@@ -994,6 +1044,15 @@ fn a_reader_of_a_datum(
                 doc,
                 Node::draft(Operand::from(cube), vec![face], neutral, pull, ang(0.05)),
             )
+        }
+        "release" | "least draft" => {
+            let pull = RoleRead::through(Operand::Var(own), PoseRole::X);
+            let body = Operand::from(cube);
+            let claim = match what {
+                "release" => Node::releases(body, pull),
+                _ => Node::least_draft(body, None, pull, ang(0.05)),
+            };
+            fixture::insert(doc, claim)
         }
         "measure" => {
             let corner = Operand::select(
@@ -1069,6 +1128,57 @@ fn a_mirror_split_draft_and_measure_near_a_datums_origin_are_levered_about_it() 
                 assert!(
                     matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
                     "{what}: refuses the datum backwards at tilt {tilt:e}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A claim about a mould is levered by its pull's turn once, where a
+/// draft is by it twice**: a claim leans no wall, so a turn of its pull
+/// turns each face once against it. Both readers are of one cube at the
+/// origin of a datum, along that datum's `x`, and the two arms part on each
+/// side of the band ([`band`]):
+///
+/// - on the pole side a longer arm has the narrower band, so between the two
+///   the claim refuses and the draft builds;
+/// - on the conditioning side it has the wider one, so between the two the
+///   claim builds and the draft refuses.
+///
+/// Red on either side if a claim's pull is carried twice over.
+#[test]
+fn a_claims_pull_is_carried_once_where_a_drafts_is_carried_twice() {
+    for (height, draft_builds) in [(pole_side_height(), true), (4.0 * band_meet(), false)] {
+        let side = height / 20.0;
+        let once = (height, height + 3.0 * side);
+        let twice = (2.0 * once.0, 2.0 * once.1);
+        let (narrow, wide) = if draft_builds {
+            (twice, once)
+        } else {
+            (once, twice)
+        };
+        assert!(
+            widest(narrow.0, narrow.1) < 0.9 * narrowest(wide.0, wide.1),
+            "FIXTURE: one arm's band sits inside the other's at height {height}"
+        );
+        let between = (widest(narrow.0, narrow.1) * narrowest(wide.0, wide.1)).sqrt();
+        for (what, builds) in [
+            ("release", !draft_builds),
+            ("least draft", !draft_builds),
+            ("draft's pull", draft_builds),
+        ] {
+            let (doc, datum, reader) =
+                a_reader_of_a_datum(what, between, height, side, [0.0, 0.0, height]);
+            let ev = eval(&doc);
+            let got = outcome(&ev, datum);
+            assert!(got.is_ok(), "{what} at {height}: the datum lands: {got:?}");
+            let got = outcome(&ev, reader);
+            if builds {
+                assert!(got.is_ok(), "{what} at {height}: answers: {got:?}");
+            } else {
+                assert!(
+                    matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
+                    "{what} at {height}: refuses the datum backwards: {got:?}"
                 );
             }
         }
@@ -1246,7 +1356,7 @@ fn a_measure_from_a_point_to_a_datums_plane_is_levered_at_its_foot() {
         let editor_core::ValuePayload::Datum(d) = &v.payload else {
             panic!("the datum's value is a frame")
         };
-        let (o, u) = (d.frame().origin(), d.frame().u().get());
+        let (o, u) = (d.frame().origin(), d.frame().linear().c0);
         let got = outcome(&ev, measure);
         if builds {
             let Ok(m) = ev.usable(measure) else {
@@ -1318,7 +1428,10 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
     let frame = doc.output(e, 0).expect("a datum defines its frame");
     let cap = fixture::plane(Operand::select(
         editor_core::BodyRead::plain(Operand::from(copy)),
-        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            body,
+            editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
+        )],
     ));
     let (doc, node, mate) = match placing {
         Placing::Datum => {
@@ -1349,7 +1462,15 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
                 Onto::Cap => {
                     let start = Operand::select(
                         Operand::from(body),
-                        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::Start))],
+                        vec![fixture::fname(
+                            body,
+                            editor_core::test_support::cap_role(
+                                &doc,
+                                body,
+                                CapEnd::Start,
+                                geom_core::Tol::witness(),
+                            ),
+                        )],
                     );
                     Mate {
                         on: fixture::plane(start).into(),
@@ -1684,7 +1805,15 @@ fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
         let own = doc.output(datum, 0).expect("a datum defines its frame");
         let cap = Operand::select(
             editor_core::BodyRead::plain(Operand::from(copy)),
-            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+            vec![fixture::fname(
+                body,
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            )],
         );
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
