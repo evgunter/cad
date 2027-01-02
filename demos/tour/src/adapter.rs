@@ -30,27 +30,24 @@
 //! surface it is 2.96 mm on the flat triangles, for their slope, and
 //! 3.78 mm at the square end of the corner cones: there the bore's corner
 //! is a mitre, which stands `√2` times 3 mm in along the diagonal.
-//!
-//! **The size** is a small port's, and partly for speed: the larger the
-//! wrap, the slower it builds at the least ε
-//! (`work/loftmatch/random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use std::error::Error;
 
 use pncad::document::{
-    Axis3, Dimension, Doc, Formula, LoftMatch, LoftSection, LoopProgram, Node, NodeErrorKind,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Recording, StationMove,
+    Axis3, Dimension, Doc, EditError, Formula, LoftMatch, LoftSection, LoopProgram, Node,
+    NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, Recording, StationMove,
 };
 use pncad::geom_brep::OffsetFitError;
 use pncad::geom_brep::offset_meters::MeterError;
 use pncad::geom_core::Tol;
 use pncad::quantity::Length;
 use pncad::select::{EntityKind, NamePat, SegPat, SegTag, Selector, select};
-use pncad::topo::{Opening, OpeningMode, ReplaceFaceError, Settle, ShellError, mass_properties};
+use pncad::topo::{Opening, OpeningMode, ReplaceFaceError, Settle, ShellError};
 
-use crate::world::{body_of, evaluated};
+use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
 
 /// The square duct's side, outside.
@@ -74,19 +71,19 @@ fn len(v: f64) -> Formula {
 // a profile of loops and a loft's sections are written out as structs,
 // ids and all, where Python has `Node.profile` and `Node.loft`.
 fn loft(
-    doc: &mut Recording<'_, ProfileProgram>,
+    rec: &mut Recording<'_, ProfileProgram>,
     square: Vec<LoopProgram<Formula>>,
     round: Vec<LoopProgram<Formula>>,
-) -> RecipeNodeId {
+) -> Result<RecipeNodeId, EditError> {
     let mut profile = |loops: Vec<LoopProgram<Formula>>| {
         let drawn = ProfileProgram {
             loops: loops.into_iter().map(Into::into).collect(),
             ids: Vec::new(),
             on: None,
         };
-        doc.insert(Node::Profile(drawn)).expect("the section")
+        rec.insert(Node::Profile(drawn))
     };
-    let (square, round) = (profile(square), profile(round));
+    let (square, round) = (profile(square)?, profile(round)?);
     let at = |profile: RecipeNodeId, z: f64| LoftSection {
         profile: profile.into(),
         station: vec![StationMove::Slide {
@@ -95,7 +92,7 @@ fn loft(
         }],
         id: None,
     };
-    doc.insert(Node::Loft {
+    rec.insert(Node::Loft {
         first: square.into(),
         first_id: None,
         then: vec![
@@ -106,7 +103,6 @@ fn loft(
         matching: LoftMatch::Wrap,
         v_degree: Formula::count(1),
     })
-    .expect("the loft")
 }
 
 fn square(side: f64) -> LoopProgram<Formula> {
@@ -118,23 +114,26 @@ fn circle(radius: f64) -> LoopProgram<Formula> {
 }
 
 /// The adapter's recipe, and its loft.
-fn document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
-    let blank = Doc::empty_derived("duct_adapter", tol);
-    let mut doc = Recording::start(&blank, tol);
+fn scene_doc(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
+    build_doc(tol).unwrap_or_else(|err| panic!("the adapter's document is refused: {err}"))
+}
+
+fn build_doc(tol: Tol) -> Result<(ProfileDoc, RecipeNodeId), Box<dyn Error>> {
+    let empty = Doc::empty_derived("duct_adapter", tol);
+    let mut rec = Recording::start(&empty, tol);
     let adapter = loft(
-        &mut doc,
+        &mut rec,
         vec![square(SIDE), square(SIDE - 2.0 * WALL)],
         vec![circle(RADIUS), circle(RADIUS - WALL)],
-    );
-    (doc.finish().expect("every edit applied").doc, adapter)
+    )?;
+    Ok((rec.finish()?.doc, adapter))
 }
 
 /// This scene's recipe, as a document the GUI can open: the adapter,
 /// placed in the world.
 pub fn gallery_document(tol: Tol) -> ProfileDoc {
-    let (doc, adapter) = document(tol);
-    let placed = crate::world::place_in_world(&doc, adapter, tol);
-    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+    let (doc, adapter) = scene_doc(tol);
+    with_product(&doc, adapter, tol)
 }
 
 /// The volume between a square of side `a` and a circle of radius `r`, a
@@ -152,29 +151,32 @@ fn filled(a: f64, r: f64) -> f64 {
     COLLAR * (a * a + PI * r * r) + transition(a, r, HEIGHT)
 }
 
+/// The solid adapter's recipe with its shell, open at both ends.
+fn shelled_doc(tol: Tol) -> Result<(ProfileDoc, RecipeNodeId), Box<dyn Error>> {
+    let empty = Doc::empty_derived("duct_adapter_shelled", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let solid = loft(&mut rec, vec![square(SIDE)], vec![circle(RADIUS)])?;
+    let ends = Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap)));
+    let ends = select(&evaluated(rec.doc(), tol), solid, &ends)?;
+    assert_eq!(ends.len(), 2, "a loft has two caps; got {ends:?}");
+    let shelled = rec.insert(Node::shell(
+        solid,
+        len(WALL),
+        Opening::of_list(ends, OpeningMode::Flat),
+    ))?;
+    Ok((rec.finish()?.doc, shelled))
+}
+
 /// **Wall 1**: the solid adapter hollowed by `Node::Shell`, open at both
 /// ends, attempted and pinned by its refusal. The tour's suite runs it
-/// (`tests/adapter.rs`) and not the walk: at the least ε it takes 15 s
-/// (`work/loftmatch/random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search.md`).
+/// (`tests/adapter.rs`).
 // GAP (work/shell/offset-derive-meets-an-undefined-normal-at-a-collapsed-side.md):
 // the shell moves a wall along its normal, and a wall that runs to a
 // point, as each of the transition's does, has none there.
 pub fn wall_probe(tol: Tol) {
-    let blank = Doc::empty_derived("duct_adapter_shelled", tol);
-    let mut doc = Recording::start(&blank, tol);
-    let solid = loft(&mut doc, vec![square(SIDE)], vec![circle(RADIUS)]);
-    let ends = Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap)));
-    let ends =
-        select(&evaluated(doc.doc(), tol), solid, &ends).expect("a pattern that can match here");
-    assert_eq!(ends.len(), 2, "a loft has two caps; got {ends:?}");
-    let shelled = doc
-        .insert(Node::shell(
-            solid,
-            len(WALL),
-            Opening::of_list(ends, OpeningMode::Flat),
-        ))
-        .expect("the shell");
-    let ev = evaluated(doc.doc(), tol);
+    let (doc, shelled) = shelled_doc(tol)
+        .unwrap_or_else(|err| panic!("the shelled adapter's document is refused: {err}"));
+    let ev = evaluated(&doc, tol);
     let outcome = match (ev.value(shelled), ev.node_error(shelled)) {
         (Some(_), _) => Ok(()),
         (None, Some(refused)) => Err(&refused.kind),
@@ -206,7 +208,7 @@ pub fn wall_probe(tol: Tol) {
 
 /// The adapter's stop.
 pub fn stop(tol: Tol) -> TourStop {
-    let (doc, adapter) = document(tol);
+    let (doc, adapter) = scene_doc(tol);
     let ev = evaluated(&doc, tol);
     let body = body_of(&ev, adapter, tol);
 
@@ -214,13 +216,10 @@ pub fn stop(tol: Tol) -> TourStop {
     // so the enclosure is some 3e-6 of the part at the default ε.
     let want = filled(SIDE, RADIUS) - filled(SIDE - 2.0 * WALL, RADIUS - WALL);
     let finest = Length::from_meters(tol.eps().max(1e-8));
-    let got = mass_properties(
-        &crate::booleans::at_rest(&body, tol),
-        tol,
-        Settle::Resolution(finest).within(crate::BUDGET),
-    )
-    .expect("the adapter has a volume")
-    .enclosure;
+    let got = body
+        .measure(Settle::Resolution(finest).within(crate::BUDGET))
+        .expect("the adapter has a volume")
+        .enclosure;
     assert!(
         got.volume_pad <= finest.meters() * got.surface_area
             && (got.volume - want).abs() <= got.volume_pad,
@@ -260,7 +259,7 @@ pub fn stop(tol: Tol) -> TourStop {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain("duct_adapter", [0.62, 0.66, 0.70], body)
+            SceneBody::finished("duct_adapter", [0.62, 0.66, 0.70], body)
                 .named(&ev, adapter)
                 .of_node(&ev, adapter, tol),
         ],

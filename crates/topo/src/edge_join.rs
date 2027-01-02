@@ -4966,7 +4966,13 @@ mod pair_carrier {
                 .find(|&v| point(&body, v).distance(at) < 1e-13)
                 .unwrap();
             // A run that refuses, or that leaves a vertex, stops.
-            match join_all(&mut body, band(), tol, &|v| v == w, &Default::default()) {
+            match join_all(
+                &mut body,
+                band(),
+                tol,
+                &|v| v == w,
+                &super::Freed::default(),
+            ) {
                 Ok((joins, ..)) if joins.len() == 1 => taken.push(at),
                 _ => break,
             }
@@ -5097,8 +5103,10 @@ mod spline_face {
     /// [`wall_from`] the unit segment of `x` at `y = 0`, `z = 1`.
     fn wall(knots: &[f64], down: &[Vec3<f64>], weights: &[f64]) -> Surface<f64> {
         // The Greville abscissas, so the row runs at unit speed in `u`.
-        let row: Vec<_> = (0..down.len())
-            .map(|i| Point3::new(0.5 * (knots[i + 1] + knots[i + 2]), 0.0, 1.0))
+        let row: Vec<_> = KnotVector::clamped(knots.to_vec(), 2)
+            .unwrap()
+            .greville_abscissae()
+            .map(|x| Point3::new(x, 0.0, 1.0))
             .collect();
         wall_from(knots, &row, down, weights)
     }

@@ -1,5 +1,5 @@
 //! **The join of two edges between two planes, from both sides**
-//! (`boolean/edge_join.rs`, `off_the_planes_line`): what is one line is one
+//! (`edge_join.rs`, `off_the_planes_line`): what is one line is one
 //! edge whatever frame it is computed in and however shallow the planes
 //! cross, and what is a corner stays.
 
@@ -184,10 +184,10 @@ fn two_halves_planed_an_in_band_step_apart_keep_the_corner_between() {
 
 /// **Every corner of a floor against a leaning top stays, whichever side of
 /// the planes' own line it is on**, with a hole across that line and without,
-/// turned and not. The top leans `0.3ε` per unit over 200 and crosses the
-/// floor's plane at `x = 0`. Where only the corner is on that line, its
-/// neighbours say that the two edges are not, and where only its neighbours
-/// are, the corner does.
+/// turned and not. The top leans `0.3ε` per unit, over 50 and over 200, and
+/// crosses the floor's plane at `x = 0`. Where only the corner is on that
+/// line, its neighbours say that the two edges are not, and where only its
+/// neighbours are, the corner does.
 #[test]
 fn corners_on_either_side_of_the_planes_own_line_stay() {
     let eps = tol().eps();
@@ -206,7 +206,7 @@ fn corners_on_either_side_of_the_planes_own_line_stay() {
             .map(|(p, q)| (p.0 * q.1 - q.0 * p.1) / 2.0)
             .sum::<f64>()
     };
-    let rows: [(&str, &Outline, bool); 5] = [
+    let rows: [(&str, &Outline, bool); 8] = [
         (
             "over the own line",
             &[(0.4, 0.0), (-0.4, 0.5), (0.4, 1.0)],
@@ -215,6 +215,21 @@ fn corners_on_either_side_of_the_planes_own_line_stay() {
         (
             "three edges",
             &[(0.2, 0.0), (0.6, 0.3), (0.1, 0.6), (0.3, 1.0)],
+            false,
+        ),
+        (
+            "four edges over the own line twice",
+            &[(0.3, 0.0), (-0.3, 0.3), (0.3, 0.6), (-0.3, 1.0)],
+            false,
+        ),
+        (
+            "four edges over the own line once",
+            &[(0.3, 0.0), (0.4, 0.4), (-0.4, 0.5), (-0.3, 1.0)],
+            false,
+        ),
+        (
+            "a step square across the own line",
+            &[(0.3, 0.0), (0.3, 0.4), (-0.3, 0.4), (-0.3, 1.0)],
             false,
         ),
         (
@@ -234,17 +249,17 @@ fn corners_on_either_side_of_the_planes_own_line_stay() {
         ),
     ];
     for (name, turns, hole) in rows {
-        for k in 0..2 {
-            let what = format!("{name}, turn {k}");
+        for (k, len) in [(0, 50.0), (1, 200.0)] {
+            let what = format!("{name}, slab {len}, turn {k}");
             let turn = if k == 0 {
                 RigidMotion::identity()
             } else {
                 turn(k)
             };
-            let slab = [&[(-200.0, 0.0)], turns, &[(-200.0, 1.0)]].concat();
+            let slab = [&[(-len, 0.0)], turns, &[(-len, 1.0)]].concat();
             let back: Vec<_> = turns.iter().rev().take(turns.len() - 1).copied().collect();
             let wall = [&[turns[0], (3.0, 0.0), (3.0, 1.0)][..], &back].concat();
-            let mut want = area(&slab) + area(&wall) - 0.3 * eps * 200.0 * 200.0 / 2.0;
+            let mut want = area(&slab) + area(&wall) - 0.3 * eps * len * len / 2.0;
             let mut a = over(&slab, (-1.0, 0.0), 0.3 * eps, &turn);
             if hole {
                 let square = [(-0.2, 0.4), (0.2, 0.4), (0.2, 0.6), (-0.2, 0.6)];
