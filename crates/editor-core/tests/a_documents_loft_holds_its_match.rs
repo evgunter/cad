@@ -812,6 +812,7 @@ fn a_split_carries_the_match() {
                 &out.step_map,
                 &out.section_map,
                 &out.strut_map,
+                &out.file_map,
                 &Default::default(),
             )
             .expect("the split's maps cover the loft's names")

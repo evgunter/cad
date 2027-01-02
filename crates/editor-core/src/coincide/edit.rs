@@ -174,7 +174,11 @@ fn to_edit(cut: &ProfileDoc, named: &[VarId]) -> ProfileDoc {
         match kind {
             Minted::Node(_) => cut.nodes.keys().copied().map(Minted::Node).collect(),
             Minted::Var(_) => cut.vars.keys().copied().map(Minted::Var).collect(),
-            Minted::Step(_) | Minted::Constraint(_) | Minted::Section(_) | Minted::Strut(_) => {
+            Minted::Step(_)
+            | Minted::Constraint(_)
+            | Minted::Section(_)
+            | Minted::Strut(_)
+            | Minted::File(_) => {
                 let one = core::mem::discriminant(&kind);
                 (cut.nodes.values().flat_map(crate::Node::mints))
                     .filter(|minted| core::mem::discriminant(minted) == one)
@@ -934,6 +938,12 @@ mod tests {
             v_degree: Formula::count(1),
         };
         let (doc, _) = inserted(doc, loft);
+        let import = Node::Import {
+            file: crate::ImportFile::new(&b"no file reads it"[..]),
+            uncertainty: crate::ImportUncertainty::Declared,
+            id: None,
+        };
+        let (doc, _) = inserted(doc, import);
         let declare = DocEdit::DeclareVar {
             name: VarName::from_static("word"),
             def: crate::VarDecl::text("AB"),

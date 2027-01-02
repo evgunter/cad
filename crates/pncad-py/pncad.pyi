@@ -2183,6 +2183,14 @@ class StrutId:
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
+class FileId:
+    """The minted id of an import's file: what the name of an entity of
+    the imported body spells. Another file put in its place has another
+    id, whatever its bytes."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
 class Role:
     """Which of its step's pieces a piece is."""
 
@@ -2822,6 +2830,24 @@ class Node:
         profiles, one per section (else `loft_section_count`), and
         `DocEdit.set_loft_sections` writes them whole with their
         stations."""
+    @staticmethod
+    def import_step(
+        file: Union[bytes, str], uncertainty: Optional[_LengthArg] = None
+    ) -> Node:
+        """A body read out of a STEP file, a body like any other: its
+        faces can be selected, and any operation reads it.
+
+        `file` is the file itself, best given as bytes
+        (`Path.read_bytes`), and the document holds it: the file on disk
+        is not read again. `uncertainty` is the coincidence distance it
+        is read at; `None` reads it at the one the file declares, and a
+        file that declares none then refuses (`inner_kind`
+        `missing_uncertainty`).
+
+        Nothing is pre-checked. A file that does not read, or that does
+        not hold exactly one solid, is a node of the document like any
+        other, and its evaluation refuses: `import`, with the importer's
+        own arm as `inner_kind`, or `import_not_one_solid`."""
     @staticmethod
     def chamfer(target: _BodyArg, distance: _LengthArg, selection: list[str]) -> Node:
         """Equal-setback flat chamfers on named edges of `target`.
@@ -4695,6 +4721,30 @@ class DocEdit:
         `strut_ids_refused`."""
 
     @staticmethod
+    def replace_import_file(node: NodeId, file: Union[bytes, str]) -> DocEdit:
+        """Put another file in a `Node.import_step`. How the file is read
+        is kept, and every operation that reads the body still reads it.
+
+        No name of an entity of the old file resolves in the new one,
+        even where the two are the same bytes: entity numbers say nothing
+        across files. Each one the document carries is reported in
+        `Doc.last_maintenance`, and a new selection or `DocEdit.rebind`
+        repairs it. Refuses `import_edit_on_non_import`."""
+
+    @staticmethod
+    def set_import_uncertainty(
+        node: NodeId, uncertainty: Optional[_LengthArg]
+    ) -> DocEdit:
+        """Change the coincidence distance a `Node.import_step` reads its
+        file at, `None` for the one the file declares. The file is the
+        same, so a name resolves wherever the new reading still makes its
+        cell: a coarser one may merge two, and a finer one part one, and
+        such a name is refused at evaluation and not reported here. A
+        distance already written is the
+        node's `uncertainty` slot, which `DocEdit.set_param` writes too.
+        Refuses `import_edit_on_non_import`."""
+
+    @staticmethod
     def set_param(
         node: NodeId, slot: str, value: _SlotArg | _PoseRead | IndexedRead | Pose2Def
     ) -> DocEdit:
@@ -5083,6 +5133,10 @@ class Doc:
         lists, in the list's order; empty for `LoftMatch.in_order()`.
         Raises `ValueError` for a node that is not a loft."""
 
+    def import_file(self, node: NodeId) -> Optional[bytes]:
+        """The file the import at `node` holds, byte for byte, or `None`
+        for any other node."""
+
     def step_ids(self, profile: NodeId) -> list[list[StepId]]:
         """The minted id of every step of the profile at `profile`, one
         list per loop in program order — the positional reading, for a
@@ -5135,7 +5189,7 @@ class Doc:
     @property
     def last_maintenance(self) -> list[Maintenance]:
         """The maintenance the LAST accepted edit performed: the names
-        its delete or reshaping stranded — read `variant`, never a
+        its delete, its reshaping or its replaced file stranded — read `variant`, never a
         position. Empty after an edit that stranded no name, and on a
         document that has
         applied none; a REFUSED edit leaves it untouched, as it
@@ -5293,7 +5347,8 @@ class Doc:
 
         The vocabulary, in full: `profile`, `path`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
-        `shell`, `draft`, `split`, `mirror`, `union`, `intersect`, `assemble`,
+        `shell`, `draft`, `import`, `split`, `mirror`, `union`, `intersect`,
+        `assemble`,
         `subtract`, `place`, `datum`, `world`, `space`,
         `instantiate_part`, `measure`, `assertion`.
 
@@ -6186,6 +6241,7 @@ class SegTag:
 
     OutputBody: Final[SegTag]
     From: Final[SegTag]
+    Imported: Final[SegTag]
     Cap: Final[SegTag]
     Lateral: Final[SegTag]
     RimEdge: Final[SegTag]
@@ -6255,7 +6311,9 @@ class OpGroup:
     What a subtract, a blend or a shell keeps of its body has the name
     that it had there. The tag names the shape, and which op carried it
     is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
-    (`Inner`, `Rim`, `HoleRim`, `RimStrip`, `RimCrossing`, `WallEnd`), and `Repetition` a family's `Member`.
+    (`Inner`, `Rim`, `HoleRim`, `RimStrip`, `RimCrossing`, `WallEnd`),
+    `Repetition` a family's `Member`, and `Import` an entity of an
+    imported file (`Imported`).
     """
 
     Shared: Final[OpGroup]
@@ -6266,6 +6324,7 @@ class OpGroup:
     Fillet: Final[OpGroup]
     Repetition: Final[OpGroup]
     Shell: Final[OpGroup]
+    Import: Final[OpGroup]
 
 class CapEnd:
     """Which end of the sweep vector a cap face closes (`SegPat.side`)."""
@@ -7241,6 +7300,10 @@ class Value:
         a node evaluated once."""
     def split(self) -> tuple[Optional[Body], Optional[Body]]: ...
     def measure(self) -> Measurement: ...
+    @property
+    def import_record(self) -> Optional[ImportRecord]:
+        """What the import that made this value reports of its reading,
+        or `None` for a value no import made."""
     def assertion(self) -> Verdict: ...
 
 class Pose:
@@ -8522,23 +8585,24 @@ def relative_freedom_components(doc: Doc) -> list[list[NodeId]]:
 
 class Maintenance:
     """One act of automatic maintenance an accepted edit performed:
-    a reference a delete stranded, or an anonymous variable it removed.
+    a reference it stranded, or an anonymous variable it removed.
 
     It rides the accepted edit rather than being an edit of its own —
     deterministic from the edit, so a replay reproduces it and undo
     restores it exactly. What the record adds is VISIBILITY: a stranded
-    name is said at the delete rather than at the next evaluation.
+    name is said at the edit rather than at the next evaluation.
 
     A `strand` names a node that survived the edit carrying a name
     whose referent the edit removed — its minting node, under a
-    delete, or the profile step it named a piece of, under
-    `DocEdit.set_program`. The name is not a DAG edge, so the edit is
+    delete, the profile step it named a piece of, under
+    `DocEdit.set_program`, or the file whose cell it names, under
+    `DocEdit.replace_import_file`. The name is not a DAG edge, so the edit is
     legal; the name now resolves to nothing, and `DocEdit.rebind` from
     the spelling `name` carries is the repair.
 
     A `stranded_appearance` is the same loss one carrier over: the
     document's appearance store still holds an attachment under a name
-    whose minting node the delete removed. It carries no `node`,
+    whose referent the edit removed. It carries no `node`,
     because the store carries it and no node does; the attachment is
     left exactly where it was, since the report never repairs.
 
@@ -8994,6 +9058,9 @@ class SplitOutcome:
     @property
     def strut_map(self) -> dict[StrutId, StrutId]:
         """The same for each strut of a carried loft's match."""
+    @property
+    def file_map(self) -> dict[FileId, FileId]:
+        """The same for the file of each carried import."""
 
 def split(
     doc: Doc, cut: list[NodeId], part_id: str, *, resolver: Optional[Workspace] = None
@@ -9054,6 +9121,9 @@ class InlineOutcome:
     @property
     def strut_map(self) -> dict[StrutId, StrutId]:
         """The same for each strut of a carried loft's match."""
+    @property
+    def file_map(self) -> dict[FileId, FileId]:
+        """The same for the file of each carried import."""
     @property
     def placement(self) -> NodeId:
         """The placement standing where the instance stood: the part's
@@ -9549,6 +9619,26 @@ def subject_body(
     attribution has the SAME tier-3′ verdict as the same body reached
     through its value, and a declared boolean's own certified seam is
     not reported here as an unrecorded contact."""
+
+class ImportRecord:
+    """What the evaluation of a `Node.import_step` reports beside its
+    body (`Value.import_record`)."""
+
+    @property
+    def eps_in(self) -> float:
+        """The coincidence distance the file was read at, in metres: the
+        node's own, or the one the file declares."""
+    @property
+    def normalizations(self) -> list[StructureNormalization]:
+        """Every change that the import made to what the file states, to
+        read it: a carrier built from a neighbour's, a boundary graph
+        minted again."""
+    @property
+    def passed_over(self) -> list[PassedOver]:
+        """What the file states beside its shape that was not read."""
+    @property
+    def instance(self) -> PlacedInstance:
+        """What the file says of the solid, and of where it stands."""
 
 def import_step(
     file: Union[bytes, str], *, eps_in: Optional[Length] = None

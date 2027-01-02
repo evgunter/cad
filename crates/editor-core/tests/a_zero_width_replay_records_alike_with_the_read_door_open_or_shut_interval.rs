@@ -145,10 +145,11 @@ rows! {
     cup: corpus::cup::document();
     vessel: corpus::vessel::document();
     drafted_box: corpus::drafted_box::document();
+    imported_cube: corpus::imported_cube::document();
 }
 
 /// **The rows here and in `a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval` drive every corpus document**, and `cup`,
-/// `vessel` and `drafted_box`, which hold the kinds the registry cannot (as
+/// `vessel`, `drafted_box` and `imported_cube`, which hold the kinds the registry cannot (as
 /// `the_lanes_record_alike_at_the_nominal_interval`'s witnesses add them).
 #[test]
 fn every_corpus_document_has_a_row() {
@@ -157,6 +158,7 @@ fn every_corpus_document_has_a_row() {
         corpus::cup::document(),
         corpus::vessel::document(),
         corpus::drafted_box::document(),
+        corpus::imported_cube::document(),
     ]);
     let docs: BTreeSet<_> = docs.iter().map(|d| d.name).collect();
     let mut rowed = rowed();

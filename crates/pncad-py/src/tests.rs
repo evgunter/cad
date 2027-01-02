@@ -2373,6 +2373,9 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         Draft => "draft",
         DraftLaneUnsupported => "draft_lane_unsupported",
+        Import => "import",
+        ImportNotOneSolid => "import_not_one_solid",
+        ImportLaneUnsupported => "import_lane_unsupported",
         LeastDraft => "least_draft",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
@@ -2642,7 +2645,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
         AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
-        FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
+        FileId, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -2674,6 +2677,8 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     carries(&E::ReadSiteMissingNode { at: sp(1) }, &["node"]);
     carries(&E::SetMembersOnNonList { node: sp(1) }, &["node"]);
     carries(&E::SetLoftSectionsOnNonLoft { node: sp(1) }, &["node"]);
+    carries(&E::ImportEditOnNonImport { node: sp(1) }, &["node"]);
+    carries(&E::ImportFileIdSupplied { node: sp(1) }, &["node"]);
     carries(
         &E::LoftShape {
             node: sp(1),
@@ -3059,6 +3064,10 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         E::NameStepNeverMinted {
             name: named(),
             step: StepId::new(0, 9),
+        },
+        E::NameFileNeverMinted {
+            name: named(),
+            file: FileId::new(0, 9),
         },
         E::RebindTargetMissingNode { name: named() },
         E::RebindUnknownName { name: named() },

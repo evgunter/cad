@@ -4603,19 +4603,20 @@ class TestBearingplate(unittest.TestCase):
         )
         self.assertAlmostEqual(volume_of(doc, body), expected, delta=1e-17)
 
-    def test_an_imported_body_is_still_only_measured_and_meshed(self):
-        """G20: no door of `Body` reads a face or takes a tool, so the
-        bracket can be neither measured for its plate nor drilled.
-
-        If this fails, a door has been built: change the audit's row."""
-        body = import_step(self.BRACKET.read_bytes()).body
-        self.assertEqual(
-            sorted(n for n in dir(body) if not n.startswith("_")),
-            [
-                "mass_properties", "tessellate", "validate", "validate_closed",
-                "validate_geometric", "validate_geometric_measured",
-                "validate_pseudomanifold",
-            ],
+    def test_the_bracket_is_drilled_in_a_document(self):
+        """A pair of dowel holes through the bracket's foot, a plate 3 mm
+        thick that lies on `z = 0`, between its slots."""
+        dowel, foot = 1e-3, 3e-3
+        doc = Doc()
+        bracket = doc.insert(Node.import_step(self.BRACKET.read_bytes()))
+        body = bracket
+        for y in (-5e-3, 5e-3):
+            tool = rod(doc, 20e-3, y, dowel, (-1e-3, foot + 1e-3), on=bracket)
+            body = doc.insert(Node.subtract(body, tool))
+        self.assertAlmostEqual(
+            volume_of(doc, body),
+            self.BRACKET_VOLUME - 2 * math.pi * dowel**2 * foot,
+            delta=1e-17,
         )
 
 
@@ -4699,7 +4700,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "drawn_profile",
                 "extrude",
                 "fillet", "grid",
-                "hollow_tube", "instantiate_part", "intersect",
+                "hollow_tube", "import_step", "instantiate_part", "intersect",
                 "least_draft", "linear_pattern", "loft", "measure", "mirror", "path", "place",
                 "polygon", "profile", "releases", "revolve", "shell",
                 "space", "split", "subtract", "sweep", "tube", "union",
@@ -4731,8 +4732,8 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "delete_node", "delete_var",
                 "insert_node", "rebind", "remove_constraint",
                 "rename_var",
-                "set_bound_shape",
-                "set_constraints", "set_drawn_on", "set_label", "set_loft_sections",
+                "replace_import_file", "set_bound_shape",
+                "set_constraints", "set_drawn_on", "set_import_uncertainty", "set_label", "set_loft_sections",
                 "set_members",
                 "set_param", "set_program",
                 "set_shell_open", "set_tolerance", "set_var_distribution", "set_var_unit",

@@ -227,6 +227,8 @@ pub enum ByTag {
     Section(crate::node::SectionId),
     /// A strut of a loft's match, by its tag (`the loft strut <tag>`).
     Strut(crate::node::StrutId),
+    /// The file of an import, by its tag (`the imported file <tag>`).
+    File(crate::FileId),
     /// A variable's id as an aside, ` (<id>)`, where the sentence has
     /// already said which variable by another word (the name it
     /// holds): a reader that keeps ids out of plain view says nothing
@@ -245,6 +247,7 @@ impl ByTag {
             Self::Step(_) => "the profile step",
             Self::Section(_) => "the loft section",
             Self::Strut(_) => "the loft strut",
+            Self::File(_) => "the imported file",
             Self::Aside(_) => "",
         }
     }
@@ -263,6 +266,7 @@ impl ByTag {
             Self::Step(step) => write!(f, "the profile step {step}"),
             Self::Section(section) => write!(f, "the loft section {section}"),
             Self::Strut(strut) => write!(f, "the loft strut {strut}"),
+            Self::File(file) => write!(f, "the imported file {file}"),
             Self::Var(noun, var) => write!(f, "{noun} {var}"),
         }
     }

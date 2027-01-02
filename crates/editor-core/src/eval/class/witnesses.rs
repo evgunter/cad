@@ -38,6 +38,9 @@ all_classes! {
     Extrude,
     Revolve,
     Tube,
+    Import,
+    ImportNotOneSolid,
+    ImportLaneUnsupported,
     Split,
     ContactCarry,
     Fillet,
@@ -249,6 +252,13 @@ fn witness(class: C, tol: Tol) -> K {
         C::Extrude => K::Extrude(sweep::ExtrudeError::DegenerateExtrusion),
         C::Revolve => K::Revolve(sweep::RevolveError::DegenerateAxis),
         C::Tube => K::Tube(Box::new(sweep::TubeError::DegenerateWindow)),
+        C::Import => K::Import(std::sync::Arc::new(
+            step_import::StepImportError::NothingToImport,
+        )),
+        C::ImportNotOneSolid => K::ImportNotOneSolid {
+            holds: crate::eval::ImportHolds::Solids(2),
+        },
+        C::ImportLaneUnsupported => K::ImportLaneUnsupported { scalar: "interval" },
         C::Split => K::Split(topo::SplitError::Finish(
             topo::SplitFinishError::EmptyOperand,
         )),

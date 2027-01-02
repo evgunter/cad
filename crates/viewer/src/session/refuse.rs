@@ -161,6 +161,7 @@ pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
         | Node::Union { .. }
         | Node::Intersect { .. }
         | Node::Assemble { .. }
+        | Node::Import { .. }
         | Node::InstantiatePart { .. }
         | Node::Place { .. }
         | Node::Datum { .. }

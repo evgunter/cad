@@ -208,10 +208,14 @@ would rename everything after an insertion.
     write a name refuse any other, and loading checks the log itself.
 - **An imported cell** is named by the entity of the file that states it,
   under an id minted by the edit that put the file in the document. So one
-  number in two files is two names. An edit that replaces the file states
+  number in two files is two names. The name is one segment
+  (`RoleSeg::Imported`): the file's id, the entity of the solid, the copy
+  of it where the file states copies, and the entity or entities that
+  state the cell. An edit that replaces the file states
   which cells keep the name of an old one, as an edit of a program states
-  which steps keep an old id (DESIGN `[import.revision]`). *Not yet*
-  (`work/export/a-document-cannot-hold-an-imported-body.md`).
+  which steps keep an old id (DESIGN `[import.revision]`). *Not yet*: it
+  states none, and every old name stops
+  (`work/export/what-a-replaced-file-kept-is-not-proposed.md`).
 - **The address.** An author reaches a step's id by an address: its
   index in its loop, and the program's shape up to it, values erased. A
   value edit leaves an address valid, and a reshape before it refuses

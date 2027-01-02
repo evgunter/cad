@@ -1056,6 +1056,7 @@ test_utils::f6_variants! {
     /// invariant that earns an arm earns a rendered case with it.
     const SNAPSHOT_ERROR: SnapshotError = [
         NodeNotMinted,
+        ImportFileId,
         OperandUnminted,
         PlacementReadsNoSource,
         SourceReadKind,
@@ -1104,6 +1105,7 @@ test_utils::f6_variants! {
         NameReadNotMinted,
         AppearanceReadNotABody,
         NameStepNotMinted,
+        NameFileNotMinted,
     ];
 }
 
@@ -1727,6 +1729,42 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             ],
         ),
         (
+            SnapshotError::ImportFileId {
+                node: node(),
+                fault: editor_core::FileIdBreak::Unminted,
+            },
+            vec![
+                "carries no id",
+                "every door that writes one mints it",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+            ],
+        ),
+        (
+            SnapshotError::ImportFileId {
+                node: node(),
+                fault: editor_core::FileIdBreak::NotMinted {
+                    file: editor_core::FileId::new(0, tagged(8)),
+                },
+            },
+            vec![
+                "the imported file",
+                "mint log does not hold as a file's",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+            ],
+        ),
+        (
+            SnapshotError::ImportFileId {
+                node: node(),
+                fault: editor_core::FileIdBreak::Repeated {
+                    file: editor_core::FileId::new(0, tagged(8)),
+                },
+            },
+            vec![
+                "a second import's file",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+            ],
+        ),
+        (
             SnapshotError::AppearanceReadNotABody {
                 name: editor_core::test_support::spoken_name(
                     StableName {
@@ -1768,6 +1806,23 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             vec![
                 "of \"base plate\" (000000000005) spells",
                 "spells the profile step 000000000008",
+                "mint log does not hold",
+            ],
+        ),
+        (
+            SnapshotError::NameFileNotMinted {
+                name: editor_core::test_support::spoken_name(
+                    StableName {
+                        kind: EntityKind::Face,
+                        node: RecipeNodeId::new(0, tagged(5)),
+                        path: Vec::new(),
+                    },
+                    node(),
+                ),
+                file: editor_core::FileId::new(0, tagged(8)),
+            },
+            vec![
+                "spells the imported file 000000000008",
                 "mint log does not hold",
             ],
         ),

@@ -533,6 +533,13 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "NameFileNeverMinted",
+            EditError::NameFileNeverMinted {
+                name: missing(),
+                file: editor_core::FileId::new(0, tagged(9)),
+            },
+        ),
+        (
             "ReadSiteMissingNode",
             EditError::ReadSiteMissingNode {
                 at: SpokenNode::absent(n(9)),

@@ -1,10 +1,12 @@
 ---
 id: a-strut-id-is-a-second-copy-of-the-section-id
 kind: issue
-title: a strut id is a second copy of a section id at every layer, and a third minted id would be a third
+title: each kind of minted id is wired by hand through every door, a copy of the last
 status: open
 opened: 2026-12-24
-priority: P3
+priority: P1
+cost: M
+design: true
 ---
 
 
@@ -25,7 +27,17 @@ for an entry of a list on one node, kept by an edit that names it, refused
 where it is repeated or another node's. Python's tags for the faults follow
 the copies.
 
-Wanted, before a third such id is minted: one type or trait for an id of a
+**The id of an import's file is the third** (`FileId`, `import.rs`): a
+`FileIdBreak` at the load door, a `FileMap` with `Unmapped::File` and a
+`SegRewrite::file`, and a refusal of its own in each of the split, the inline
+and the flatten, beside the strut's (`NameOnReplacedFile` beside
+`NameOnDroppedStrut`). `carry`, `remap_name` and their callers take the maps
+one by one, under `#[allow(clippy::too_many_arguments)]`, beside a `NameMaps`
+that groups them. Its rule is the same one, of a node and not of an entry of
+its list. A text's characters (`CharId`, `text.rs`) are a fourth kind in the
+mint log, and no name spells one.
+
+Wanted, before the next such id is minted: one type or trait for an id of a
 node's list, with the fault, the break, the map and the check written once
 over it. A step id is not the third: its fault answers other shapes
 (`step-id-faults-span-three-doors-and-seg-rewrite-defaults-pass-step-ids`).

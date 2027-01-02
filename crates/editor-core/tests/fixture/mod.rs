@@ -4238,6 +4238,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
             v.iter().collect()
         }
         RoleSeg::OutputBody
+        | RoleSeg::Imported(_)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
         | RoleSeg::Turn(_)

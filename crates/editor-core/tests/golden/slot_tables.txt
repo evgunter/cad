@@ -88,6 +88,9 @@ Draft { walls: @0, neutral: @1, pull: @2, angle: #0 }
   @0 Operand(Walls)
   @1 Operand(Neutral)
   @2 Operand(Pull)
+Import { file: ImportFile(f173fe44447b, 13 bytes), uncertainty: Declared, id: None }
+Import { file: ImportFile(f173fe44447b, 13 bytes), uncertainty: Written(#0), id: None }
+  #0 ImportUncertainty
 Split { target: @0, tool: @1 }
   @0 Operand(Target)
   @1 Operand(Tool)

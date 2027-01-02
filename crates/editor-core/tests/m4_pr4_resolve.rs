@@ -961,6 +961,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         }
         // Segments that embed no name.
         RoleSeg::OutputBody
+        | RoleSeg::Imported(_)
         | RoleSeg::Cap(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)

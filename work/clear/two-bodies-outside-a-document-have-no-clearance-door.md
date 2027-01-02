@@ -11,9 +11,9 @@ cost: E
 Found by DEMOS' scene on an imported part (`demos/tour/src/bearingplate.rs`).
 
 A person who has made a part to fit another asks whether the two clear each
-other by a stated gap. In a document that is one clearance assertion. An
-imported body cannot be in a document
-(`work/export/a-document-cannot-hold-an-imported-body.md`), so the scene asks
+other by a stated gap. In a document that is one clearance assertion, and
+a document can hold an imported body, but the scene is not one yet
+(`work/demos/the-bearing-plate-scene-is-not-a-document.md`), so it asks
 it of two bodies through `pncad::topo::clearance`, and has two ways to:
 
 - **`Sweep::run`** decides it, and at once. But the caller writes the windows
@@ -39,6 +39,6 @@ it of two bodies through `pncad::topo::clearance`, and has two ways to:
 
 **Done when** two finished bodies (or faces of them) and a gap answer a
 verdict in one call, with the shipped budgets and the witness verified inside,
-as a clearance assertion's does, and the scene uses it. If an imported part can
-stand in a document first, the scene asks a clearance assertion instead, and
-this row is only about callers that hold bodies.
+as a clearance assertion's does. The scene can ask a clearance
+assertion instead once it is a document, so this row is about callers that
+hold bodies.

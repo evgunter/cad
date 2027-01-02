@@ -26,12 +26,14 @@ mod defer;
 mod discriminate;
 mod emit;
 mod emit_blend;
+mod emit_import;
 mod emit_shell;
 mod emit_sweep;
 mod emit_topo;
 mod emit_union;
 mod geompred;
 mod groups;
+pub mod imported;
 pub(crate) mod interrogate;
 mod join_names;
 mod least_root;
@@ -67,6 +69,7 @@ pub(crate) use emit::{
     resolves_as, to_u32,
 };
 pub(crate) use emit_blend::name_blend;
+pub(crate) use emit_import::name_import;
 pub(crate) use emit_shell::name_shell;
 pub(crate) use emit_sweep::{
     edge_at, name_extrude, name_loft, name_path_sweep, name_revolve, name_screw_sweep,
@@ -82,6 +85,7 @@ pub use geompred::{
     SelectRefusal, SelectionRead, SurfaceKindSet, TurnUnread,
 };
 pub use groups::FragmentGroups;
+pub use imported::ImportedCell;
 pub use interrogate::{
     BoundaryEdge, Denotation, InterrogateError, boundary_corners, denotation, edge_carrier_kind,
     edge_facing, edge_frame, entity_measure, entity_pose, entity_pose_beside, face_carrier_kind,

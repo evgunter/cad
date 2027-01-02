@@ -193,6 +193,10 @@ macro_rules! locators_stay {
             Ok(s)
         }
 
+        fn file(&mut self, file: crate::FileId) -> Result<crate::FileId, Infallible> {
+            Ok(file)
+        }
+
         fn index(&mut self, index: crate::VarId) -> Result<crate::VarId, Infallible> {
             Ok(index)
         }

@@ -7,8 +7,8 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > what a demo cannot do through the curated document surface is a
 > named gap, not a private exception.
 
-**Result: 54 of the 59 tour stops are authorable through Python today**
-— 47 outright, and 7 more only with a caveat the row states. 5 are
+**Result: 55 of the 59 tour stops are authorable through Python today**
+— 47 outright, and 8 more only with a caveat the row states. 4 are
 blocked, each by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
@@ -79,7 +79,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 52 | `clevis` | YES\* | — | the scene draws the ear down to the foot's top. A Python `Chain` cannot close on a smooth seam, so the test writes the foot's height out for the ear (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option 2). The pin's play is claimed, and no Python door decides it (`work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`) |
 | 53 | `bench60` | **YES** | — | the bench of row 44 at 60° |
 | 54 | `bench90` | **YES** | — | the bench of row 44 at 90° |
-| 55 | `bearingplate` | NO | G20 | the plate is authored, its sizes typed in. The bracket is imported and measured whole: none of its faces can be read, and nothing can drill it |
+| 55 | `bearingplate` | YES\* | — | the plate is authored, its sizes typed in where the scene reads them off the bracket. The bracket is imported into a document and drilled |
 | 56 | `soapdish` | YES\* | — | the pegs are one `Doc.grid`. The test writes the slots out one by one, since Python cannot repeat a loop inside a profile (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`) |
 | 57 | `duct_adapter` | **YES** | — | — |
 | 58 | `torusvesselquarter` | **YES** | — | — |
@@ -158,7 +158,6 @@ assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met(
 |---|---|---|---|
 | G2 | **A sweep along a path that leaves its plane** | 4 | a document's path is a flat chain of lines and arcs. It cannot hold a helix or a spline (`work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md`) |
 | G17 | **Merging coplanar faces** | 0 | `Body::merge_coplanar_faces` is no node of a document. No scene needs it now that `Node.shell` opens a mouth |
-| G20 | **An imported body to model on** | 1 | a document cannot hold a STEP part, and an imported `Body` has no door to its faces and no boolean (`work/export/a-document-cannot-hold-an-imported-body.md`) |
 
 This list sees only what a scene needs. A door that no scene uses is
 listed by the binding census
@@ -188,6 +187,7 @@ The ids are kept because the census cites them.
 | G16 | chamfers | `Node.chamfer` |
 | G18 | assemblies | `Node.instantiate_part`, `Mate` |
 | G19 | curved faces that touch | the boolean glues them |
+| G20 | an imported body to model on | `Node.import_step` |
 
 ## When a test of this page fails
 

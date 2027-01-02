@@ -142,6 +142,7 @@ fn continues<P: crate::program::ProfilePayload>(
         | Node::Revolve { .. }
         | Node::Tube { .. }
         | Node::HollowTube { .. }
+        | Node::Import { .. }
         | Node::Loft { .. }
         | Node::Sweep { .. }
         | Node::Split { .. }

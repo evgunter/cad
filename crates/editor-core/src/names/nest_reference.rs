@@ -19,6 +19,7 @@ pub(super) use super::role::{
     CapEnd, EdgeTurnTo, EntityKind, LoftFacing, LoftRim, MeridianEnd, PartEnd, PieceRole, PieceRun,
     ProfileEdgeRef, ProfileVertexRef, RegionRef, RimSupport, SectionCircle,
 };
+pub(super) use crate::names::ImportedCell;
 pub(super) use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 
 #[derive(
@@ -248,4 +249,5 @@ pub(super) enum RoleSeg {
         enters: bool,
     },
     WallEnd(Vec<StableName>),
+    Imported(Box<ImportedCell>),
 }

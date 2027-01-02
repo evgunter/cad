@@ -545,7 +545,8 @@ impl Around {
 pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊞", "▣", "⊟", "🛠", "⬣", "⚖"];
 
 /// **What kind of node a box is, at a glance**, by what it makes: a
-/// profile, a datum or a space, a body built from a shape, a combination of
+/// profile, a datum or a space, a body built from a shape or read from a
+/// file, a combination of
 /// bodies, an assembly, a body split or mirrored, a finished body, a
 /// placed copy, an observation. The box's name says which kind exactly.
 #[must_use]
@@ -569,7 +570,8 @@ pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
         | Node::Tube { .. }
         | Node::HollowTube { .. }
         | Node::Loft { .. }
-        | Node::Sweep { .. } => built,
+        | Node::Sweep { .. }
+        | Node::Import { .. } => built,
         Node::Union { .. } | Node::Subtract { .. } | Node::Intersect { .. } => combined,
         Node::Assemble { .. } => assembled,
         Node::Split { .. } | Node::Mirror { .. } => cut,

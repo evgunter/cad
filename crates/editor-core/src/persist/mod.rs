@@ -175,8 +175,8 @@ use geom_core::Tol;
 
 pub use canon::{canonical_bytes, content_pin};
 pub use check::{
-    IndexSeatFault, NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError,
-    StrutIdBreak,
+    FileIdBreak, IndexSeatFault, NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault,
+    SnapshotError, StrutIdBreak,
 };
 pub use version::{Version, files_named};
 

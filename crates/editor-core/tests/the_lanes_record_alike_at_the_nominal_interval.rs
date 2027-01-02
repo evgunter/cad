@@ -33,6 +33,10 @@ use geom_core::Tol;
 
 use crate::corpus::{self, CorpusDoc};
 
+/// The row that holds the import's other scalars: a file is read at `f64`
+/// alone, so the box lane's import refuses before it decides anything.
+const IMPORT_F64: &str = "work/export/an-import-is-built-at-f64-alone.md";
+
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
 type Listed = Option<(&'static str, &'static str, &'static str)>;
@@ -172,12 +176,16 @@ witnesses! {
     cup: corpus::cup::document() => None;
     vessel: corpus::vessel::document() => None;
     drafted_box: corpus::drafted_box::document() => None;
+    imported_cube: corpus::imported_cube::document() => Some((
+        "step_import::Frame::LineDirectionUnit:Positive:Choice", "end:Failed", IMPORT_F64,
+    ));
 }
 
 /// **The witnesses hold every node kind a document evaluates**: the
 /// corpus's roster less the kinds no document evaluates. Every registry
-/// document is driven above, and `cup`, `vessel` and `drafted_box` hold
-/// the `Shell`s and the `Draft` the registry cannot.
+/// document is driven above, and `cup`, `vessel`, `drafted_box` and
+/// `imported_cube` hold the `Shell`s, the `Draft` and the `Import` the
+/// registry cannot.
 #[test]
 fn the_witnesses_hold_every_node_kind_a_document_evaluates() {
     let mut docs = corpus::documents();
@@ -185,6 +193,7 @@ fn the_witnesses_hold_every_node_kind_a_document_evaluates() {
         corpus::cup::document(),
         corpus::vessel::document(),
         corpus::drafted_box::document(),
+        corpus::imported_cube::document(),
     ]);
     let names: BTreeSet<_> = docs.iter().map(|d| d.name).collect();
     assert_eq!(

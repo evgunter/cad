@@ -842,8 +842,8 @@ fn holders_are_the_nearest_first() {
     let held: BTreeSet<Vec<u64>> = instances
         .iter()
         .map(PlacedInstance::copy)
-        .filter(|copy| copy.solid == 162 && copy.relationship == Some(188))
-        .map(|copy| copy.within)
+        .filter(|copy| copy.solid == 162 && copy.placed_by[0] == 188)
+        .map(|copy| copy.placed_by[1..].to_vec())
         .collect();
     let through = [[197, 211], [197, 220], [206, 211], [206, 220]];
     let mut want = BTreeSet::from(through.map(Vec::from));

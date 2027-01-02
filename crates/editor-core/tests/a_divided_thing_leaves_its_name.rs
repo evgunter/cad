@@ -197,6 +197,86 @@ fn a_set_of_flush_edges() {
     );
 }
 
+/// The cube `0..1` on each axis, out of a STEP file.
+fn imported_cube(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+    let file = include_bytes!("../../step-export/tests/fixtures/cube.step");
+    insert(
+        doc,
+        Node::Import {
+            file: editor_core::ImportFile::new(&file[..]),
+            uncertainty: editor_core::ImportUncertainty::Declared,
+            id: None,
+        },
+    )
+}
+
+/// Whether `of` is a name of an imported cell.
+fn is_imported(of: &StableName) -> bool {
+    matches!(of.path.as_slice(), [RoleSeg::Imported(_)])
+}
+
+/// [`a_seam_along_a_partly_merged_wall`], of an imported face: two cuts end an
+/// imported cube in one plane, and a bore comes to stand across the edge that
+/// they give its top.
+#[test]
+fn a_seam_of_an_imported_face() {
+    let doc = named("a seam of an imported face");
+    let (doc, a) = imported_cube(doc);
+    let (doc, bore) = extruded(doc, disc(0.125), 2.0);
+    let (doc, bore) = stood(doc, a, bore, [0.25, 0.625, -0.5]);
+    let (doc, bored) = cut(doc, a, bore.placement);
+    let (doc, first) = block(doc, a, [(0.5, 1.5), (-1.0, 0.25), (-0.5, 1.5)]);
+    let (doc, stepped) = cut(doc, bored, first.placement);
+    let (doc, second) = block(doc, a, [(0.5, 1.5), (-1.0, 1.5), (-0.5, 1.5)]);
+    let (doc, end) = cut(doc, stepped, second.placement);
+    let top = |y| [(0.5, 0.5), y, (1.0, 1.0)];
+    let names = leaves(
+        "a seam of an imported face",
+        of_one(doc, end, bore),
+        [0.25, 0.0, 0.0],
+        top((0.0, 1.0)),
+        [top((0.0, 0.5)), top((0.75, 1.0))],
+    );
+    for name in &names {
+        assert!(
+            matches!(&name.path[0], RoleSeg::Seam { a, b, .. } if is_imported(a) || is_imported(b)),
+            "{name:?}"
+        );
+    }
+    assert_eq!(names.each_ref().map(says_its_ends), [false, true, true]);
+}
+
+/// [`a_set_of_flush_edges`], the first of which is an imported block's.
+#[test]
+fn a_set_of_an_imported_edge_and_a_flush_one() {
+    let doc = named("a set of an imported edge and a flush one");
+    let (doc, a) = imported_cube(doc);
+    let (doc, b) = block(doc, a, [(1.0, 2.0), (0.0, 1.0), (0.0, 1.0)]);
+    let (doc, c) = block(doc, a, [(1.25, 1.5), (0.25, 0.75), (0.5, 2.0)]);
+    let (doc, u) = united(doc, &[a, b.placement, c.placement]);
+    let names = leaves(
+        "a set of an imported edge and a flush one",
+        of_one(doc, u, c),
+        [0.0, -0.5, 0.0],
+        along_x((0.0, 2.0), 0.0, 1.0),
+        [
+            along_x((0.0, 1.25), 0.0, 1.0),
+            along_x((1.5, 2.0), 0.0, 1.0),
+        ],
+    );
+    // The part over the second block alone is named for that block's edge.
+    for name in &names[..2] {
+        let [RoleSeg::Merged(set), ..] = name.path.as_slice() else {
+            panic!("{name:?}")
+        };
+        let cites = |n: &StableName| match n.path.as_slice() {
+            [RoleSeg::From { of, .. }] => is_imported(of),
+            _ => false,
+        };
+        assert!(set.iter().any(cites), "{name:?}");
+    }
+}
+
 /// The seam of a step's wall on a slab runs up z. For z in 0..3 a third member has
 /// both the floor and the wall there, so the seam runs along its edge. A block hidden
 /// in the step comes out across the seam in that stretch.

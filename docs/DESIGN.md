@@ -1455,8 +1455,13 @@ document ([pure-model]), so a part that is an import builds the same
 wherever it is taken, and a newer file on a disk changes nothing until
 someone puts it in the document. *Today's means:* an `Import` node, with
 its body in a space of its own; a saved document carries the bytes, and
-its hash covers them by their own hash. *Not yet*
-(`work/export/a-document-cannot-hold-an-imported-body.md`).
+its hash covers them by their own hash. *Not yet*: the hash covers the
+bytes themselves, and the store writes them whole in every version
+(`work/versions/the-store-keeps-an-imported-file-whole-in-every-version.md`);
+the body is built at `f64` alone
+(`work/export/an-import-is-built-at-f64-alone.md`); and a file of several
+solids is refused
+(`work/export/an-import-refuses-a-file-of-several-solids.md`).
 
 **Replacing an import's file says that the same part has been revised.**
 `[import.revision]` The edit states which cells of the new file are which
@@ -1470,7 +1475,9 @@ afterwards disputes it. To put *another* part there is a different act: a
 new import, with its readers re-pointed. *Today's means* of finding what
 to propose: a new face is offered as an old one where the two lie on one
 surface at the file's band, overlap, and are each other's only match.
-*Not yet* (the same row).
+*Not yet* (`work/export/what-a-replaced-file-kept-is-not-proposed.md`): the
+edit states nothing kept, so the name of every cell of the old file stops,
+and the body's own goes on.
 
 **Non-goal: feature recognition.** Adoption recovers *what each locus
 is*, not *how the body was modeled*. An imported body carries no

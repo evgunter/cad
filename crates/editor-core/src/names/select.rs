@@ -95,6 +95,8 @@ pub enum OpGroup {
     /// [`OpGroup::Shared`]: the tag names the SHAPE (an entity carried
     /// in through a read), and the minting node says which op.
     Shell,
+    /// Import: a cell of an imported body ([`RoleSeg::Imported`]).
+    Import,
 }
 
 macro_rules! seg_tags {
@@ -203,6 +205,8 @@ seg_tags! {
     RimStrip,
     RimCrossing,
     WallEnd,
+    // Import, appended
+    Imported,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -302,6 +306,7 @@ impl SegTag {
             RoleSeg::RimStrip(..) => Self::RimStrip,
             RoleSeg::RimCrossing { .. } => Self::RimCrossing,
             RoleSeg::WallEnd(..) => Self::WallEnd,
+            RoleSeg::Imported(..) => Self::Imported,
         }
     }
 
@@ -366,6 +371,7 @@ impl SegTag {
             | Self::RimCrossing
             | Self::WallEnd => OpGroup::Shell,
             Self::Member => OpGroup::Repetition,
+            Self::Imported => OpGroup::Import,
         }
     }
 }
@@ -435,6 +441,7 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::Imported(_)
         | RoleSeg::RimStrip(_)
         | RoleSeg::RimCrossing { .. }
         | RoleSeg::WallEnd(_)

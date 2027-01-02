@@ -283,6 +283,8 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         },
         EditError::SetMembersOnNonList { node }
         | EditError::SetLoftSectionsOnNonLoft { node }
+        | EditError::ImportEditOnNonImport { node }
+        | EditError::ImportFileIdSupplied { node }
         | EditError::LoftSectionsSpelled { node }
         | EditError::SetProgramOnNonProfile { node }
         | EditError::SetDrawnOnNonProfile { node }
@@ -772,9 +774,10 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         // The body read crosses in the message; the name is what the
         // caller wrote and repairs.
         | EditError::AppearanceBodyNotARead { name, .. }
-        // The step and the counter cross in the message; the name is
-        // what the caller wrote and repairs.
-        | EditError::NameStepNeverMinted { name, .. } => EditPayload {
+        // The step, the file and the counter cross in the message; the
+        // name is what the caller wrote and repairs.
+        | EditError::NameStepNeverMinted { name, .. }
+        | EditError::NameFileNeverMinted { name, .. } => EditPayload {
             name: Some(name.name()),
             ..none
         },

@@ -1,7 +1,7 @@
-//! **Where a node's id, a profile step's id and a variable's id come
-//! from** (`names/README.md`, N1 and "N1, the profile pieces", "The
-//! id."; VARIABLES-DESIGN VR1): the document's mint, one chain and one
-//! log for all three.
+//! **Where the ids of a document come from** (`names/README.md`, N1 and
+//! "N1, the profile pieces", "The id."; VARIABLES-DESIGN VR1): the
+//! document's mint, one chain and one log for every kind of id
+//! ([`Minted`]).
 //!
 //! The chain is a SHA-256 digest the document carries. A minting edit
 //! extends it by that edit's canonical bytes ([`MintingEdit`]); an
@@ -39,11 +39,13 @@
 //! node" or "which step". An insert's statement is its node as the door
 //! stores it, which holds its inputs', its names' and its slot
 //! variables' ids but never its own, and so no float and no display
-//! unit (D6).
+//! unit (D6); an import's states its file by the file's hash
+//! ([`MintingEdit`]).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
+use crate::import::{FileId, ImportFile, ImportUncertainty};
 use crate::node::{Node, RecipeNodeId, SectionId, StepId, StrutId};
 use crate::program::LoopEntry;
 use crate::text::CharId;
@@ -191,6 +193,9 @@ minted! {
     Strut(StrutId),
     /// The id of a character of a text, minted by the edit that writes it.
     Char(CharId),
+    /// The id of an import's file, minted by `InsertNode` or
+    /// `ReplaceImportFile`.
+    File(FileId),
 }
 
 impl Minted {
@@ -205,6 +210,7 @@ impl Minted {
             Self::Section(section) => section.0,
             Self::Strut(strut) => strut.0,
             Self::Char(id) => id.0,
+            Self::File(file) => file.0,
         }
     }
 }
@@ -221,6 +227,7 @@ impl core::fmt::Display for Minted {
             Self::Section(section) => write!(f, "section {section}"),
             Self::Strut(strut) => write!(f, "strut {strut}"),
             Self::Char(id) => write!(f, "character {id}"),
+            Self::File(file) => write!(f, "file {file}"),
         }
     }
 }
@@ -238,6 +245,21 @@ pub(crate) enum MintingEdit<'a, P, S: crate::Slot = crate::VarId> {
     InsertNode {
         /// The node.
         node: Box<Node<P, S>>,
+    },
+    /// An import inserted, its file by its hash: what the node states, in
+    /// bytes that do not grow with the file.
+    InsertImport {
+        /// The file's SHA-256.
+        file: [u8; 32],
+        /// How it is read.
+        uncertainty: ImportUncertainty<S>,
+    },
+    /// An import given another file, by its hash.
+    ReplaceImportFile {
+        /// The import.
+        node: RecipeNodeId,
+        /// The file's SHA-256.
+        file: [u8; 32],
     },
     /// A profile's program replaced.
     SetProgram {
@@ -377,8 +399,19 @@ impl<'a, P: Serialize + Clone + crate::program::SlotPayload<S>, S: crate::Slot>
 {
     /// The insert of `node`.
     fn insert(node: &Node<P, S>) -> Self {
-        Self::InsertNode {
-            node: Box::new(node.clone()),
+        match node {
+            Node::Import {
+                file,
+                uncertainty,
+                // `None`: the insert mints it.
+                id: _,
+            } => Self::InsertImport {
+                file: file.hash(),
+                uncertainty: uncertainty.clone(),
+            },
+            _ => Self::InsertNode {
+                node: Box::new(node.clone()),
+            },
         }
     }
 }
@@ -459,6 +492,7 @@ const CONSTRAINT_TAG: &[u8] = b"mint/constraint\0";
 const SECTION_TAG: &[u8] = b"mint/section\0";
 const STRUT_TAG: &[u8] = b"mint/strut\0";
 const CHAR_TAG: &[u8] = b"mint/char\0";
+const FILE_TAG: &[u8] = b"mint/file\0";
 
 impl Mint {
     /// A document's mint before anything is inserted: the zero chain
@@ -517,7 +551,8 @@ impl Mint {
             | Minted::Constraint(_)
             | Minted::Section(_)
             | Minted::Strut(_)
-            | Minted::Char(_) => None,
+            | Minted::Char(_)
+            | Minted::File(_) => None,
         })
     }
 
@@ -530,7 +565,8 @@ impl Mint {
             | Minted::Var(_)
             | Minted::Constraint(_)
             | Minted::Strut(_)
-            | Minted::Char(_) => None,
+            | Minted::Char(_)
+            | Minted::File(_) => None,
         })
     }
 
@@ -544,7 +580,8 @@ impl Mint {
             | Minted::Constraint(_)
             | Minted::Section(_)
             | Minted::Strut(_)
-            | Minted::Char(_) => None,
+            | Minted::Char(_)
+            | Minted::File(_) => None,
         })
     }
 
@@ -599,6 +636,12 @@ impl Mint {
         self.holds(Minted::Strut(strut))
     }
 
+    /// Whether the document minted `file` as the id of an import's file.
+    #[must_use]
+    pub fn has_file(&self, file: FileId) -> bool {
+        self.holds(Minted::File(file))
+    }
+
     /// Whether the document minted `id` as a character's.
     #[must_use]
     pub fn has_char(&self, id: CharId) -> bool {
@@ -642,7 +685,8 @@ impl Mint {
             | Minted::Constraint(_)
             | Minted::Section(_)
             | Minted::Strut(_)
-            | Minted::Char(_) => None,
+            | Minted::Char(_)
+            | Minted::File(_) => None,
         })
     }
 
@@ -790,6 +834,32 @@ impl Mint {
     /// list order, minted after its sections'.
     pub(crate) fn struts_of_insert(&mut self, count: usize) -> Vec<StrutId> {
         self.fill(self.chain, &vec![None; count])
+    }
+
+    /// **The id for the file of the import [`Self::insert`] just minted a
+    /// node for.**
+    pub(crate) fn file_of_insert(&mut self) -> FileId {
+        self.draw_file(self.chain)
+    }
+
+    /// **The id for the `file` a `ReplaceImportFile` puts in `node`**: the
+    /// chain extended by the edit's bytes, then once for the file. A file
+    /// is given a new id whatever its bytes.
+    pub(crate) fn replace_import_file(&mut self, node: RecipeNodeId, file: &ImportFile) -> FileId {
+        let edit = self.extended(&MintingEdit::<'_, ()>::ReplaceImportFile {
+            node,
+            file: file.hash(),
+        });
+        self.draw_file(edit)
+    }
+
+    /// The next file id along `chain`.
+    fn draw_file(&mut self, chain: [u8; 32]) -> FileId {
+        let (chain, id) = Self::draw(FILE_TAG, chain, &self.log);
+        let id = FileId(id);
+        self.chain = chain;
+        self.log.push(Minted::File(id));
+        id
     }
 
     /// **The ids for a `SetLoftSections`' sections and for its match's

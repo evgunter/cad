@@ -1654,6 +1654,8 @@ pub(crate) struct Value {
     /// member's index values, outermost first, and its value. Empty for
     /// a node evaluated once.
     members: Vec<(Vec<u32>, Value)>,
+    /// What an import reports beside its body.
+    import: Option<Arc<d::ImportReport>>,
     /// Why a claim about a mould was not decided, in the evaluated
     /// document's words. `None` for every other value.
     undecided: Option<String>,
@@ -1712,6 +1714,7 @@ impl Value {
             held: Held::One(node_value.payload.clone()),
             node,
             members: Vec::new(),
+            import: node_value.import.clone(),
             undecided: undecided(&node_value.payload, doc),
         }
     }
@@ -1742,6 +1745,7 @@ impl Value {
                 .iter()
                 .map(|(at, member)| (at.clone(), Self::of(member, node, doc)))
                 .collect(),
+            import: None,
             undecided: None,
         })
     }
@@ -1775,6 +1779,14 @@ impl Value {
     /// `Evaluation.value` raises `node_members` for it.
     fn members(&self) -> Vec<(Vec<u32>, Value)> {
         self.members.clone()
+    }
+
+    /// **What an import's own reading of its file was**: the distance it
+    /// was read at, what it changed to read it, and what the file says of
+    /// the solid. `None` for a value no import made.
+    #[getter]
+    fn import_record(&self) -> Option<ImportRecord> {
+        self.import.clone().map(ImportRecord)
     }
 
     /// The single body this value denotes.
@@ -3360,14 +3372,15 @@ impl PlacedInstance {
     }
 
     fn __repr__(&self) -> String {
-        let copy = self.0.copy();
+        let within: Vec<_> = (self.0.within.iter())
+            .map(|held| held.relationship)
+            .collect();
         format!(
-            "PlacedInstance(index={}, solid={}, component={}, relationship={}, within={:?})",
+            "PlacedInstance(index={}, solid={}, component={}, relationship={}, within={within:?})",
             self.0.index,
-            copy.solid,
+            self.0.solid,
             self.0.component,
-            or_none(copy.relationship),
-            copy.within,
+            or_none(self.0.relationship),
         )
     }
 }
@@ -3575,6 +3588,55 @@ impl ImportReport {
     }
 }
 
+/// **What the evaluation of a `Node.import_step` reports beside its body**
+/// (`Value.import_record`).
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone)]
+pub(crate) struct ImportRecord(Arc<d::ImportReport>);
+
+#[pymethods]
+impl ImportRecord {
+    /// The coincidence distance the file was read at, in metres: the
+    /// node's own, or the one the file declares.
+    #[getter]
+    fn eps_in(&self) -> f64 {
+        self.0.uncertainty
+    }
+
+    /// Every change that the import made to what the file states, to read
+    /// it: a carrier built from a neighbour's, a boundary graph minted
+    /// again.
+    #[getter]
+    fn normalizations(&self) -> Vec<StructureNormalization> {
+        self.0
+            .normalizations
+            .iter()
+            .cloned()
+            .map(StructureNormalization)
+            .collect()
+    }
+
+    /// What the file states beside its shape that was not read.
+    #[getter]
+    fn passed_over(&self) -> Vec<PassedOver> {
+        (self.0.passed_over.iter().cloned().map(PassedOver)).collect()
+    }
+
+    /// What the file says of the solid, and of where it stands.
+    #[getter]
+    fn instance(&self) -> PlacedInstance {
+        PlacedInstance(self.0.instance.clone())
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ImportRecord(eps_in={}, {} normalization(s))",
+            self.0.uncertainty,
+            self.0.normalizations.len()
+        )
+    }
+}
+
 /// A STEP file as Python holds it: the bytes read from disk, or the `str`
 /// that `step_string` answers.
 pub(crate) enum StepFileArg {
@@ -3593,7 +3655,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for StepFileArg {
         }
         obj.extract().map(Self::Bytes).map_err(|_| {
             pyo3::exceptions::PyTypeError::new_err(
-                "import_step takes a STEP file as bytes, or its text as a str",
+                "a STEP file is given as bytes, or its text as a str",
             )
         })
     }
@@ -4159,6 +4221,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Question>()?;
     m.add_class::<MassMeasurement>()?;
     m.add_class::<ImportReport>()?;
+    m.add_class::<ImportRecord>()?;
     m.add_class::<StructureNormalization>()?;
     m.add_class::<PassedOver>()?;
     m.add_class::<CurvePromotion>()?;

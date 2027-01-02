@@ -490,6 +490,8 @@ fn every_node_shape_states_its_signature() {
         "Shell -> [body:Body]",
         "Shell -> [body:Body]",
         "Draft -> [body:Body]",
+        "Import -> [body:Body, space:Space]",
+        "Import -> [body:Body, space:Space]",
         "Split -> [above:Body, below:Body]",
         "Mirror -> [body:Body]",
         "Subtract -> [body:Body]",

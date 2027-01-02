@@ -179,7 +179,7 @@ pub(crate) const SINGULARITY_ON_BOUNDARY: SizedDecision = geom_brep::chart_singu
 pub(crate) const SINGULARITY_IN_FILE_BAND: LeverOnly = LeverOnly {
     lever: "move the face's boundary, or its vertex, onto that point or clear of it, or, if \
             this distance is intended, re-export the file with a smaller declared \
-            uncertainty (or pass a smaller ε_in override): the distance lies in the band past \
+            uncertainty (or state a smaller one to read it at): the distance lies in the band past \
             the file's coincidence distance, which no tolerance of this run decides",
 };
 
@@ -719,73 +719,105 @@ impl StepImportError {
         fmt::from_fn(|f| self.write(f, true)).to_string()
     }
 
+    /// [`Self::render`] without the words that name the import door, for a
+    /// caller whose own sentence has named it.
+    #[must_use]
+    pub fn reason(&self) -> String {
+        fmt::from_fn(|f| self.write_reason(f, true)).to_string()
+    }
+
+    /// The text of [`Self::render`] or of the `Display`.
+    fn write(&self, f: &mut fmt::Formatter<'_>, ended: bool) -> fmt::Result {
+        f.write_str("step import: ")?;
+        self.write_reason(f, ended)
+    }
+
     /// The text, its nested refusals ended at the import door where
     /// `ended`, and their payloads alone otherwise (the `Display`).
     #[allow(clippy::too_many_lines)] // one sentence per arm
-    fn write(&self, f: &mut fmt::Formatter<'_>, ended: bool) -> fmt::Result {
+    fn write_reason(&self, f: &mut fmt::Formatter<'_>, ended: bool) -> fmt::Result {
         use geom_brep::recourse::{ReadAt, read_at};
         // reads-at: import — a coincidence in the file is ended at the import door
         let door = |file: &geom_core::FileCoincidence| ended.then_some(ReadAt::File(*file));
         match self {
             Self::Syntax { line, expected } => {
-                write!(f, "step import: line {line}: expected {expected}")
+                write!(f, "line {line}: expected {expected}")?;
+                if ended {
+                    f.write_str(". Recourse: give it a whole STEP file (ISO 10303-21)")?;
+                }
+                Ok(())
             }
             Self::DanglingReference { from, to } => write!(
                 f,
-                "step import: entity #{from} references #{to}, which no record defines"
+                "entity #{from} references #{to}, which no record defines"
             ),
             Self::WrongEntityType {
                 id,
                 expected,
                 found,
-            } => write!(
-                f,
-                "step import: entity #{id} is {found}, where {expected} is required"
-            ),
+            } => write!(f, "entity #{id} is {found}, where {expected} is required"),
             Self::MalformedRecord { id, expected } => {
-                write!(f, "step import: entity #{id}: expected {expected}")
+                write!(f, "entity #{id}: expected {expected}")
             }
             Self::UnsupportedEntity { id, keyword } => write!(
                 f,
-                "step import: entity #{id} ({keyword}) is outside the imported subset \
+                "entity #{id} ({keyword}) is outside the imported subset \
                  (the subset the kernel exports — elementary analytic surfaces plus \
                  both B_SPLINE arms with stated knots — plus the knots-implied \
                  QUASI_UNIFORM sub-types; other foreign vocabulary refuses here, typed)"
             ),
             Self::UnsupportedUnit { id, found } => write!(
                 f,
-                "step import: entity #{id} declares unit {found} — the subset covers \
+                "entity #{id} declares unit {found} — the subset covers \
                  SI metres under any prefix, unprefixed radians/steradians, and \
                  CONVERSION_BASED_UNIT chains onto those (refused rather than guessed)"
             ),
             Self::NothingToImport => f.write_str(
-                "step import: the data section carries no MANIFOLD_SOLID_BREP and no \
+                "the data section carries no MANIFOLD_SOLID_BREP and no \
                  GEOMETRIC_CURVE_SET — nothing to import",
             ),
             Self::Structure { id, what } => {
-                write!(f, "step import: entity #{id}: {what}")
+                write!(f, "entity #{id}: {what}")
             }
-            Self::MissingUncertainty => f.write_str(
-                "step import: no UNCERTAINTY_MEASURE_WITH_UNIT in the representation \
-                 context and no per-call override — ε_in has no honest default",
-            ),
-            Self::InvalidEpsOverride { value } => write!(
-                f,
-                "step import: ε_in override {value} is not finite and strictly positive"
-            ),
+            Self::MissingUncertainty => {
+                f.write_str(
+                    "the file declares no coincidence distance (its representation context \
+                     has no UNCERTAINTY_MEASURE_WITH_UNIT), and none was stated",
+                )?;
+                if ended {
+                    f.write_str(". Recourse: state the uncertainty to read it at")?;
+                }
+                Ok(())
+            }
+            Self::InvalidEpsOverride { value } => {
+                write!(
+                    f,
+                    "the uncertainty stated to read it at, {value} m, is not a positive length"
+                )?;
+                if ended {
+                    f.write_str(
+                        ". Recourse: state a positive one, or none to read the file at the one \
+                         it declares",
+                    )?;
+                }
+                Ok(())
+            }
             Self::UnbandedUncertainty { eps_in, overridden } => {
                 let (whose, recourse) = if *overridden {
-                    ("the ε_in override", "pass a smaller ε_in override")
+                    (
+                        "the uncertainty stated to read it at",
+                        "state a smaller uncertainty",
+                    )
                 } else {
                     (
                         "the file's declared uncertainty",
-                        "re-export the file with a smaller declared uncertainty, or pass a \
-                         smaller ε_in override",
+                        "re-export the file with a smaller declared uncertainty, or state a \
+                         smaller one to read it at",
                     )
                 };
                 write!(
                     f,
-                    "step import: {whose} (the coincidence distance ε_in = {eps_in:e} m) makes \
+                    "{whose} (the coincidence distance ε_in = {eps_in:e} m) makes \
                      no band the file can be read at: K·ε_in is no finite length"
                 )?;
                 if ended {
@@ -797,24 +829,23 @@ impl StepImportError {
             // unit scales it.
             Self::MalformedReal { id, token } if token.parse::<f64>().is_ok() => write!(
                 f,
-                "step import: entity #{id}: token '{token}' is a number past the \
+                "entity #{id}: token '{token}' is a number past the \
                  range a file's numbers are read in"
             ),
-            Self::MalformedReal { id, token } => write!(
-                f,
-                "step import: entity #{id}: token '{token}' is not a Part 21 real"
-            ),
+            Self::MalformedReal { id, token } => {
+                write!(f, "entity #{id}: token '{token}' is not a Part 21 real")
+            }
             Self::Topology { id, what } => {
-                write!(f, "step import: entity #{id}: {what}")
+                write!(f, "entity #{id}: {what}")
             }
             Self::Assembly { id, source, file } => write!(
                 f,
-                "step import: assembling entity #{id}: {}",
+                "assembling entity #{id}: {}",
                 read_at(source, door(file))
             ),
             Self::Adoption { id, attempt, file } => write!(
                 f,
-                "step import: edge #{id}: its intensional description does not certify (a \
+                "edge #{id}: its intensional description does not certify (a \
                  lever applies to the model the file was exported from, which is then \
                  re-exported) — {}: {}",
                 attempt.candidate,
@@ -822,7 +853,7 @@ impl StepImportError {
             ),
             Self::WallColumnStructure { id, source } => write!(
                 f,
-                "step import: edge #{id}: an adjacent NURBS wall's control net, or the \
+                "edge #{id}: an adjacent NURBS wall's control net, or the \
                  boundary column read from it, is not valid spline structure — {source}. \
                  No validated surface can be in \
                  that state, so the file is refused rather than adopted against a wall \
@@ -835,7 +866,7 @@ impl StepImportError {
                 margin,
             } => write!(
                 f,
-                "step import: face #{id}: recognition at ε_in is ambiguous — the face \
+                "face #{id}: recognition at ε_in is ambiguous — the face \
                  cannot import without promoting its NURBS surface #{surface}, and the \
                  {kind} estimator is ill-conditioned there (its own conditioning margin, \
                  {margin:e} m, falls inside ε_in): no interpretation exists at the \
@@ -844,7 +875,7 @@ impl StepImportError {
             ),
             Self::C0KnotUnsplit { face, knot, what } => write!(
                 f,
-                "step import: face #{face}: its B-spline chart has a C⁰ knot at {knot:e} whose \
+                "face #{face}: its B-spline chart has a C⁰ knot at {knot:e} whose \
                  iso line crosses the face, or is not certified clear of it, where the import \
                  splits it so that no cell \
                  carries a crease, and the split cannot be placed: {what} \
@@ -858,7 +889,7 @@ impl StepImportError {
                 ..
             } => write!(
                 f,
-                "step import: {entity} #{id}: {what}, which the kernel does not yet construct \
+                "{entity} #{id}: {what}, which the kernel does not yet construct \
                  (no value the file printed stands in for a construction); the lane that \
                  would: {lane}"
             ),
@@ -873,7 +904,7 @@ impl StepImportError {
                     door(file).map(|at| question.recourse(RefusedArm::Undecided(source), at));
                 write!(
                     f,
-                    "step import: {entity} #{id}: {}",
+                    "{entity} #{id}: {}",
                     geom_brep::recourse::undecided_at(source, question.subject(), ending)
                 )
             }
@@ -886,7 +917,7 @@ impl StepImportError {
             } => {
                 write!(
                     f,
-                    "step import: {entity} #{id}: {what} was not read whole: {out} with the \
+                    "{entity} #{id}: {what} was not read whole: {out} with the \
                      reading unfinished"
                 )?;
                 if door(file).is_some() {
@@ -922,7 +953,7 @@ impl StepImportError {
             Self::AssemblySpent { id, out } => {
                 write!(
                     f,
-                    "step import: the copies of representation #{id} that the file's assembly \
+                    "the copies of representation #{id} that the file's assembly \
                      places were not laid out: {out} with the copies still being counted"
                 )?;
                 if ended {
@@ -947,7 +978,7 @@ impl StepImportError {
                 };
                 write!(
                     f,
-                    "step import: {subject} is a body the kernel's shared at-rest \
+                    "{subject} is a body the kernel's shared at-rest \
                      validation gate refuses: every imported solid is held to the same \
                      tiers, by the same function, as a natively constructed one, so a \
                      body that is invalid at rest refuses at import rather than shipping \
@@ -963,7 +994,7 @@ impl StepImportError {
                 file,
             } => write!(
                 f,
-                "step import: joining the edges of the solid at #{solid}: {}",
+                "joining the edges of the solid at #{solid}: {}",
                 read_at(refusal, door(file))
             ),
             Self::Merge {
@@ -972,7 +1003,7 @@ impl StepImportError {
                 file,
             } => write!(
                 f,
-                "step import: merging the faces of the solid at #{solid}: {}",
+                "merging the faces of the solid at #{solid}: {}",
                 read_at(&**refusal, door(file))
             ),
             Self::SingularityUndecided {
@@ -1004,7 +1035,7 @@ impl StepImportError {
                     });
                 write!(
                     f,
-                    "step import: face #{id}: {}",
+                    "face #{id}: {}",
                     geom_brep::recourse::undecided_at(cause, SINGULARITY_SUBJECT, ending)
                 )
             }
@@ -1015,25 +1046,25 @@ impl StepImportError {
                     // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
                     SideUnread::Banded(cause) | SideUnread::InBand(_, cause) => write!(
                         f,
-                        "step import: face #{id}: {}",
+                        "face #{id}: {}",
                         geom_brep::recourse::undecided_at(cause, SINGULARITY_SIDE_SUBJECT, ending)
                     ),
                     SideUnread::Straddle => write!(
                         f,
-                        "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
+                        "face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
                          the reading lies within its own error bound{}",
                         ending.map(|e| format!(". {e}")).unwrap_or_default()
                     ),
                     SideUnread::Cusp(CuspKind::Tangent, _) => write!(
                         f,
-                        "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
+                        "face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
                          two of the loop's edges leave a vertex along one direction within the \
                          tolerance{}",
                         ending.map(|e| format!(". {e}")).unwrap_or_default()
                     ),
                     SideUnread::Cusp(CuspKind::Sliver, _) => write!(
                         f,
-                        "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
+                        "face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
                          two of the loop's edges lie within the tolerance of each other past \
                          the vertex they share{}",
                         ending.map(|e| format!(". {e}")).unwrap_or_default()
@@ -1043,7 +1074,7 @@ impl StepImportError {
             Self::SingularityMeetUnread { id, why, file } => {
                 write!(
                     f,
-                    "step import: face #{id}: where a meridian minted from a sphere pole or \
+                    "face #{id}: where a meridian minted from a sphere pole or \
                      cone apex meets the face's boundary is unread: {}",
                     why.sentence()
                 )?;
@@ -1053,11 +1084,7 @@ impl StepImportError {
                 Ok(())
             }
             Self::Interpretation { id, refusal, file } => {
-                write!(
-                    f,
-                    "step import: entity #{id}: {}",
-                    refusal.payload(file.eps_in())
-                )?;
+                write!(f, "entity #{id}: {}", refusal.payload(file.eps_in()))?;
                 if ended {
                     write!(f, ". {}", refusal.ending(file.eps_in()))?;
                 }
@@ -1069,7 +1096,7 @@ impl StepImportError {
                 file,
             } => write!(
                 f,
-                "step import: the assembly placement stated at #{transform} refused \
+                "the assembly placement stated at #{transform} refused \
                  at the kernel’s transform door: {}",
                 read_at(source, door(file))
             ),
@@ -1079,7 +1106,7 @@ impl StepImportError {
                 file,
             } => write!(
                 f,
-                "step import: an assembly instance of the solid at #{solid} refused \
+                "an assembly instance of the solid at #{solid} refused \
                  to graft into the result body at the kernel’s disjoint-graft door: \
                  {}",
                 read_at(source.as_ref(), door(file))

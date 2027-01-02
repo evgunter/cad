@@ -1014,6 +1014,10 @@ mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
 mod a_pick_is_its_own_clearance_seat;
 #[path = "a_pick_of_a_pick_reaches_the_copy_it_reads.rs"]
 mod a_pick_of_a_pick_reaches_the_copy_it_reads;
+#[path = "an_import_is_a_document_node.rs"]
+mod an_import_is_a_document_node;
+#[path = "an_imported_cell_is_spelled_as_the_reader_answers.rs"]
+mod an_imported_cell_is_spelled_as_the_reader_answers;
 #[path = "sym_9_retry_interval.rs"]
 mod sym_9_retry_interval;
 #[path = "the_gather_reads_the_records_of_what_it_gathers.rs"]
