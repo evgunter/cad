@@ -57,7 +57,7 @@ use crate::link::forms::{OffPlane, off_plane};
 use crate::live::Proven;
 use crate::plane_side::{EdgeSide, EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
+use crate::star::{Bound, Orbit, StarFace, StarFault};
 use crate::validate::decide_reported;
 
 geom_core::decisions! {
