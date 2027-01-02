@@ -44,7 +44,7 @@ use geom_brep::props::quad::{
     CellRounds, CellsRun, HeldFace, LaneEnd, LaneRun, LaneStop, RoundWindow,
 };
 use geom_brep::props::{
-    CarrierId, EdgeRule, FaceContribution, LoopEdge, PropsError, curved_face_holding, planar_face,
+    CarrierId, FaceContribution, LoopEdge, PropsError, curved_face_holding, planar_face,
 };
 use geom_brep::recourse::{Classified, RefusedArm, RefusedSide, SizedDecision, SizedPass};
 use geom_core::interval::{self, Interval, certified_hi, certified_lo};
@@ -6621,7 +6621,7 @@ fn edges_of<T: Decide>(loops: &[FlatLoop<T>]) -> Vec<Vec<LoopEdge<T>>> {
 /// at the walk's scalar, and at a scalar that rounds [`QuadLane`]'s
 /// `closed_form` runs it again at the interval scalar over the same
 /// geometry lifted ([`rederive`]).
-fn closed_form_of<U: EdgeRule>(
+fn closed_form_of<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
@@ -6648,7 +6648,7 @@ fn closed_form_of<U: EdgeRule>(
 /// width is the face's own size's, wherever the body sits. A kind with
 /// no analytic datum to move refuses ([`quad_lane::translated_surface`];
 /// a spline face takes the quadrature, never this).
-fn closed_form_about<U: EdgeRule>(
+fn closed_form_about<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
@@ -6681,7 +6681,7 @@ fn closed_form_about<U: EdgeRule>(
 /// a plane's is: the offset does not move with the point, and the carried
 /// centre rounds at its own distance from it, a radius off. `None` for a
 /// kind with no analytic datum to move ([`quad_lane::moved_by`]).
-fn carried_closed_form<U: EdgeRule>(
+fn carried_closed_form<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
@@ -8228,7 +8228,7 @@ fn face_flux<T: AtRestPolicy>(
 /// walk's first read, through [`References::at`], and a continuation's,
 /// through the run it continues ([`FaceRun::about`]).
 #[allow(clippy::too_many_arguments)]
-fn face_flux_read<T: EdgeRule>(
+fn face_flux_read<T: Decide>(
     body: &Body<T>,
     face_key: FaceKey,
     band: Band,
@@ -8265,7 +8265,7 @@ fn face_flux_read<T: EdgeRule>(
 /// short of the resolution leaves one, and the returned [`FaceRun`]'s
 /// state says where it stopped.
 #[allow(clippy::too_many_arguments)]
-fn face_flux_about<T: EdgeRule>(
+fn face_flux_about<T: Decide>(
     body: &Body<T>,
     face_key: FaceKey,
     band: Band,
@@ -9919,7 +9919,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: QuadLane::certified, the
 // certification right the lane value stands for
-impl<T: geom_core::Certifies + geom_core::CertifiedBounds + EdgeRule> QuadLane<T> {
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
     /// The certified quadrature — the whole inventory of this door, and
     /// the only constructor there is. Its body is
     /// `quad_lane::cut_face_rounds`, entered by the number walk over
@@ -10534,9 +10534,8 @@ mod wiring_rows {
     /// `quad_lane::entered_face_rounds`;
     /// otherwise the name of the field that moved.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
-    fn holds_the_certified_quadrature<
-        T: geom_core::Certifies + geom_core::CertifiedBounds + super::EdgeRule,
-    >() -> Result<(), &'static str> {
+    fn holds_the_certified_quadrature<T: geom_core::Certifies + geom_core::CertifiedBounds>()
+    -> Result<(), &'static str> {
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().cut_face_rounds,
             quad_lane::cut_face_rounds::<T> as fn(_, _, _, _, _, _, _, _, _, _) -> _,
@@ -10826,7 +10825,7 @@ mod wiring_rows {
 /// ([`geom_brep::curve_face::StoresCrossing`]): how the scalar stores a
 /// searched crossing it splits at.
 pub trait AtRestPolicy:
-    Decide + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + EdgeRule
+    Decide + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing
 {
     /// What this scalar holds [`AtRestPolicy::offset_fit_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.

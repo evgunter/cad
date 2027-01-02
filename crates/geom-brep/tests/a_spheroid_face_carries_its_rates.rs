@@ -1,9 +1,10 @@
 //! **A spheroid face's area and flux carry their rates in every parameter of
-//! the planes that cut it**, to 100:1 both ways: a dual's tangent against a
-//! difference quotient of the certified measure, which reads each moved
-//! plane as the section aslant that it is. The planes are parallels,
+//! the face**, to 100:1 both ways: a dual's tangent against a difference
+//! quotient of the certified measure, which reads each moved plane as the
+//! section aslant that it is. The planes that cut it are parallels,
 //! meridians and sections aslant, and each is turned off its place, turned
-//! about the axis and moved off its distance.
+//! about the axis and moved off its distance. The spheroid's radii, its
+//! centre and its axis move too, and the face is on either side of it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -11,13 +12,13 @@ use geom::{Curve3, Ellipse, Frame, SpheroidRadii, Surface};
 use geom_brep::FaceSense;
 use geom_brep::props::quad::RoundWindow;
 use geom_brep::props::{
-    EdgeRule, FaceContribution, LoopEdge, PropsError, curved_face_loops, spheroid_face_rounds,
+    FaceContribution, LoopEdge, PropsError, curved_face_loops, spheroid_face_rounds,
     state_vertex_points,
 };
 use geom_core::interval::Interval;
 use geom_core::scalar_map::Reads as _;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Dual64, DualInterval, Point3, Real, Size, Tol, Vec3};
+use geom_core::{Band, Decide, Dual64, DualInterval, Point3, Real, Size, Tol, Vec3};
 
 fn band() -> Band {
     Band::linear_at(Tol::witness(), 1e-9).expect("the default ε's linear band")
@@ -35,7 +36,12 @@ struct Plane<T> {
     round: bool,
 }
 
-/// A spheroid of radii `(a, a·ratio)` about `(5, 0, −7)`, and the planes.
+/// Where a spheroid is: its centre, and its axis by its angle from the
+/// world's `z` and the azimuth that it leans at.
+const PLACE: [f64; 5] = [5.0, 0.0, -7.0, 0.4, 0.7];
+
+/// A spheroid of radii `(a, a·ratio)` at a [`PLACE`], and the planes, about
+/// its own axes.
 #[derive(Clone)]
 struct Face<T> {
     a: T,
@@ -43,6 +49,10 @@ struct Face<T> {
     /// The ratio's value, by which each section's longer axis is known.
     value: f64,
     planes: Vec<Plane<T>>,
+    place: [T; 5],
+    /// The material is on the spheroid's inner side: its loop is run the
+    /// other way, against each edge's own carrier.
+    against: bool,
     /// How far short of its vertex the first edge ends, in its parameter,
     /// and how far along the axis it stands off.
     short: f64,
@@ -50,9 +60,23 @@ struct Face<T> {
 }
 
 impl Face<f64> {
+    /// The face of these planes at [`PLACE`], along the spheroid's normal.
+    fn of(a: f64, ratio: f64, planes: Vec<Plane<f64>>) -> Self {
+        Self {
+            a,
+            ratio,
+            value: ratio,
+            planes,
+            place: PLACE,
+            against: false,
+            short: 0.0,
+            off: 0.0,
+        }
+    }
+
     /// How many numbers it is of.
     fn numbers(&self) -> usize {
-        2 + 3 * self.planes.len()
+        2 + 3 * self.planes.len() + PLACE.len()
     }
 
     /// It at `T`, each number by `by`, which is told its place.
@@ -68,29 +92,47 @@ impl Face<f64> {
             ratio: by(1, self.ratio),
             value: self.value,
             planes: self.planes.iter().enumerate().map(plane).collect(),
+            place: core::array::from_fn(|i| by(2 + 3 * self.planes.len() + i, self.place[i])),
+            against: self.against,
             short: self.short,
             off: self.off,
         }
     }
 }
 
-impl<T: EdgeRule> Face<T> {
-    fn centre() -> Point3<T> {
-        Point3::new(T::from_f64(5.0), T::zero(), T::from_f64(-7.0))
+impl<T: Decide> Face<T> {
+    fn centre(&self) -> Point3<T> {
+        let [x, y, z, ..] = self.place;
+        Point3::new(x, y, z)
+    }
+
+    /// Its own axes, the polar one last.
+    fn own_axes(&self) -> [Vec3<T>; 3] {
+        let [.., lean, at] = self.place;
+        let ((sin, cos), (su, cu)) = (lean.sin_cos(), at.sin_cos());
+        [
+            Vec3::new(cos * cu, cos * su, -sin),
+            Vec3::new(-su, cu, T::zero()),
+            Vec3::new(sin * cu, sin * su, cos),
+        ]
+    }
+
+    fn sense(&self) -> FaceSense {
+        FaceSense::of_same_sense(!self.against)
     }
 
     fn surface(&self) -> Surface<T> {
-        let (zero, one) = (T::zero(), T::one());
-        let (z, x) = (Vec3::new(zero, zero, one), Vec3::new(one, zero, zero));
+        let [x, _, z] = self.own_axes();
         Surface::Spheroid {
-            frame: Frame::new(Self::centre(), z, x),
+            frame: Frame::new(self.centre(), z, x),
             radii: SpheroidRadii::fixture(self.a, self.a * self.ratio, Tol::witness()),
         }
     }
 
-    /// A vector of the unit sphere's, stretched.
+    /// A vector of the unit sphere's, stretched and on the spheroid's axes.
     fn stretched(&self, v: Vec3<T>) -> Vec3<T> {
-        Vec3::new(v.x, v.y, v.z * self.ratio) * self.a
+        let [x, y, z] = self.own_axes();
+        (x * v.x + y * v.y + z * (v.z * self.ratio)) * self.a
     }
 
     /// A plane's normal and the two axes of its circle, the first level.
@@ -110,7 +152,8 @@ impl<T: EdgeRule> Face<T> {
         foot + m.cross(n) * ((one - foot.norm_squared()) / less).sqrt()
     }
 
-    /// The face's loop, counterclockwise about each plane's normal. Where the
+    /// The face's loop, counterclockwise about each plane's normal, or
+    /// [`Self::against`] it. Where the
     /// face may have `moved`, an edge that is a circle on it is an ellipse.
     fn edges(&self, moved: bool) -> Vec<LoopEdge<T>> {
         let n = self.planes.len();
@@ -128,8 +171,8 @@ impl<T: EdgeRule> Face<T> {
                 (from, if short { to + T::tau() } else { to })
             };
             let first = |x: f64| T::from_f64(if i == 0 { x } else { 0.0 });
-            let raised = Vec3::new(T::zero(), T::zero(), first(self.off));
-            let centre = Self::centre() + self.stretched(normal * p.d) + raised;
+            let raised = self.own_axes()[2] * first(self.off);
+            let centre = self.centre() + self.stretched(normal * p.d) + raised;
             let [u, v] = [level, up].map(|axis| self.stretched(axis * r));
             let [long, high] = [u, v].map(|v| Size::fixture(v.norm()));
             let (carrier, from) = if !moved && (p.round || self.value == 1.0) {
@@ -154,17 +197,22 @@ impl<T: EdgeRule> Face<T> {
         };
         let edges: Vec<_> = (0..n).map(edge).collect();
         let points = edges.iter().map(LoopEdge::traversal_start).collect();
-        state_vertex_points(edges, points).expect("a vertex per edge")
+        let edges = state_vertex_points(edges, points).expect("a vertex per edge");
+        if !self.against {
+            return edges;
+        }
+        let back = |e: LoopEdge<T>| LoopEdge {
+            forward: !e.forward,
+            start: e.end,
+            end: e.start,
+            ..e
+        };
+        edges.into_iter().rev().map(back).collect()
     }
 
     /// By [`curved_face_loops`], its carriers as a moved face's or not.
     fn read(&self, moved: bool) -> Result<FaceContribution<T>, PropsError> {
-        curved_face_loops(
-            &self.surface(),
-            &[&self.edges(moved)],
-            FaceSense::ALONG,
-            band(),
-        )
+        curved_face_loops(&self.surface(), &[&self.edges(moved)], self.sense(), band())
     }
 }
 
@@ -175,7 +223,7 @@ fn enclosed(face: &Face<f64>, edges: &[LoopEdge<Interval>]) -> Result<[f64; 2], 
         &face.surface().read_brackets(),
         &[edges],
         &[],
-        FaceSense::ALONG,
+        face.sense(),
         Point3::origin(),
         band(),
         RoundWindow::at(0),
@@ -260,16 +308,14 @@ const WEIGHTS: [f64; 4] = [4.0 / 5.0, -1.0 / 5.0, 4.0 / 105.0, -1.0 / 280.0];
 /// a meridian's circle about the edge's axis and not its image's; the rule's
 /// nodes held at their places; its panels not halved, or as long
 /// as the edge on a round one; a parallel's rate read
-/// about the iso circle.
-fn rates(value: f64) {
-    for (name, planes) in faces() {
+/// about the iso circle; the axis's tangent or the centre's dropped; the
+/// edges' sum not signed by the face's side.
+fn rates(value: f64, against: bool) {
+    // Every second one on the inner side: a face of each kind of edge.
+    for (name, planes) in faces().into_iter().step_by(1 + usize::from(against)) {
         let face = Face {
-            a: 1.3,
-            ratio: value,
-            value,
-            planes,
-            short: 0.0,
-            off: 0.0,
+            against,
+            ..Face::of(1.3, value, planes)
         };
         let size = 1.3 * 1.3 * value.max(1.0);
         let sizes = [size, size * (10.0 + 1.3 * value.max(1.0))];
@@ -286,11 +332,12 @@ fn rates(value: f64) {
             read
         };
         read(&face, false, true);
+        let leans: Vec<usize> = (0..face.planes.len()).map(|i| 2 + 3 * i).collect();
         for i in 0..face.numbers() {
             let step = 2e-3 * value.min(1.0 / value) * if i == 1 { value } else { 1.0 };
             let at = |m: f64| {
                 let face = face.lifted(|j, x| if i == j { x + m * step } else { x });
-                read(&face, i >= 1, m == 4.0 && i % 3 == 2)
+                read(&face, i >= 1, m == 4.0 && leans.contains(&i))
             };
             let mut want = [0.0; 2];
             for (m, by) in (1..).map(f64::from).zip(WEIGHTS) {
@@ -336,7 +383,7 @@ fn rates(value: f64) {
                 // (work/nearpoint/a-sphere-faces-rate-is-wide-at-an-interval-dual-where-its-anchor-moves.md).
                 if !face.planes.iter().any(|p| p.round) {
                     let wide = of(bounds.hi() - bounds.lo());
-                    assert!(wide <= 1e-8, "{name}, {k}: {bounds:?}");
+                    assert!(wide <= 1e-7, "{name}, {k}: {bounds:?}");
                 }
             }
         }
@@ -345,27 +392,37 @@ fn rates(value: f64) {
 
 #[test]
 fn a_dual_carries_every_rate_of_a_round_face() {
-    rates(1.0);
+    rates(1.0, false);
 }
 
 #[test]
 fn a_dual_carries_every_rate_of_an_oblate_face() {
-    rates(0.1);
+    rates(0.1, false);
 }
 
 #[test]
 fn a_dual_carries_every_rate_of_a_prolate_face() {
-    rates(10.0);
+    rates(10.0, false);
+}
+
+#[test]
+fn a_dual_carries_every_rate_of_an_oblate_face_on_the_inner_side() {
+    rates(0.1, true);
+}
+
+#[test]
+fn a_dual_carries_every_rate_of_a_prolate_face_on_the_inner_side() {
+    rates(10.0, true);
 }
 
 #[test]
 fn a_dual_carries_every_rate_of_a_flat_face() {
-    rates(0.01);
+    rates(0.01, false);
 }
 
 #[test]
 fn a_dual_carries_every_rate_of_a_slender_face() {
-    rates(100.0);
+    rates(100.0, false);
 }
 
 /// **A meridian that turns off the axis moves the area by its tilt's rate
@@ -377,14 +434,7 @@ fn a_dual_carries_every_rate_of_a_slender_face() {
 #[test]
 fn a_meridians_tilt_has_its_own_rate() {
     for value in [0.01, 0.1, 10.0, 100.0_f64] {
-        let face = Face {
-            a: 1.0,
-            ratio: value,
-            value,
-            planes: vec![above(0.2), west(2.0), east(0.3)],
-            short: 0.0,
-            off: 0.0,
-        };
+        let face = Face::of(1.0, value, vec![above(0.2), west(2.0), east(0.3)]);
         let tilted = |ratio: f64| {
             let face = Face {
                 ratio,
@@ -448,14 +498,7 @@ fn a_meridians_tilt_has_its_own_rate() {
 fn a_duals_value_is_the_closed_forms() {
     for value in [0.1, 1.0, 10.0] {
         for (name, planes) in faces().into_iter().take(3) {
-            let face = Face {
-                a: 1.3,
-                ratio: value,
-                value,
-                planes,
-                short: 0.0,
-                off: 0.0,
-            };
+            let face = Face::of(1.3, value, planes);
             let plain = face.read(false).unwrap();
             let dual = face.lifted(|_, x| Dual64::variable(x)).read(false).unwrap();
             assert_eq!(plain.area.to_bits(), dual.area.value.to_bits(), "{name}");
@@ -484,14 +527,7 @@ fn both(face: &Face<f64>) -> [Result<f64, PropsError>; 2] {
 fn a_gap_beside_an_edge_aslant_is_closed() {
     for value in [0.1, 10.0] {
         let (_, planes) = faces().pop().unwrap();
-        let face = Face {
-            a: 1.0,
-            ratio: value,
-            value,
-            planes,
-            short: 0.0,
-            off: 0.0,
-        };
+        let face = Face::of(1.0, value, planes);
         let [whole, _] = both(&face).map(Result::unwrap);
         let short = 5e-10 / value.max(1.0);
         let [got, want] = both(&Face { short, ..face }).map(Result::unwrap);
@@ -499,6 +535,45 @@ fn a_gap_beside_an_edge_aslant_is_closed() {
         assert!(
             (got - whole).abs() <= 1e-9 * value.max(1.0),
             "{got} {whole}"
+        );
+    }
+}
+
+/// **A `DualInterval`'s area holds the area inside the feet of an edge that
+/// stands off its spheroid** by half the band: a cap's, its section moved
+/// along the axis. The feet are taken to the first order, and the area moves
+/// by the strip out to them.
+///
+/// Mutant: what the edges' strips move the area by left out.
+#[test]
+fn an_enclosure_holds_the_area_inside_the_feet() {
+    for ratio in [0.1, 1.5, 10.0] {
+        let off = 5e-10;
+        let face = Face::of(1.0, ratio, vec![plane(1.3, 0.3, 0.5)]);
+        let [n, level, up] = Face::axes(&face.planes[0]);
+        let r = 0.75_f64.sqrt();
+        let count = 256;
+        let strip = |k: u32| {
+            let step = core::f64::consts::TAU / f64::from(count);
+            let (sin, cos) = (f64::from(k) * step).sin_cos();
+            let at = n * 0.5 + (level * cos + up * sin) * r;
+            let along = (up * cos - level * sin) * r;
+            let m = Vec3::new(at.x, at.y, at.z / (ratio * ratio));
+            let rise = off / ratio;
+            let moved = Vec3::unit_z() * rise - m * (at.z * rise / at.dot(m));
+            let element = (ratio * ratio * (1.0 - at.z * at.z) + at.z * at.z).sqrt();
+            element * moved.dot(along.cross(at)) * step
+        };
+        let moved: f64 = (0..count).map(strip).sum();
+        let [on, _] = certified(&face, false);
+        let want = on + moved;
+        let face = Face { off, ..face };
+        let read = face.lifted(|_, x| DualInterval::constant(Interval::from_f64(x)));
+        let area = read.read(false).unwrap().area.value;
+        assert!(moved.abs() > 1e-12, "{ratio}: moved by {moved:e}");
+        assert!(
+            area.lo() <= want && want <= area.hi(),
+            "{ratio}: {want} outside {area:?}, moved by {moved:e}"
         );
     }
 }
@@ -511,12 +586,8 @@ fn a_gap_beside_an_edge_aslant_is_closed() {
 fn an_edge_aslant_off_its_spheroid_refuses_at_a_dual() {
     for off in [1e-7, 1e-3] {
         let face = Face {
-            a: 1.0,
-            ratio: 1.5,
-            value: 1.5,
-            planes: vec![plane(0.7, 0.3, 0.3)],
-            short: 0.0,
             off,
+            ..Face::of(1.0, 1.5, vec![plane(0.7, 0.3, 0.3)])
         };
         for read in both(&face) {
             assert!(

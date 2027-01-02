@@ -10,10 +10,9 @@ use core::f64::consts::{PI, TAU};
 use geom::{Curve3, EllipseArc, SectionAxes, Surface};
 use geom_brep::FaceSense;
 use geom_brep::props::{
-    EdgeRule, FaceContribution, LoopEdge, PropsError, boundary_material_sign_loops,
-    curved_face_loops,
+    FaceContribution, LoopEdge, PropsError, boundary_material_sign_loops, curved_face_loops,
 };
-use geom_core::{Bounds, Dual, Interval, Point3, Real, Sym, Tol, Vec3};
+use geom_core::{Bounds, Decide, Dual, Interval, Point3, Real, Sym, Tol, Vec3};
 
 const SECTIONS: [(f64, f64); 4] = [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25), (1.5, 1.5)];
 
@@ -59,7 +58,7 @@ impl Cut {
     }
 }
 
-impl<T: EdgeRule> Wall<T> {
+impl<T: Decide> Wall<T> {
     fn surface(self) -> Surface<T> {
         let radius = |x: T| {
             geom::surfaces::Radius::of(

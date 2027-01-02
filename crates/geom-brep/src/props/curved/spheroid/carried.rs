@@ -44,7 +44,7 @@ pub(super) struct Round<T: Real> {
     pub(super) height: T,
     pub(super) radius: T,
     /// How far the edge's own image stands from it at most, point for point.
-    stray: T,
+    pub(super) stray: T,
 }
 
 /// **An edge as the sphere reads it** and what that leaves out.
@@ -99,12 +99,11 @@ impl<T: Real> Round<T> {
         Self::about_axis(image, image.axis(), centre, radius)
     }
 
-    /// **The great circle that a meridian's `image` is read as**, on `frame`
-    /// about the sphere's centre. Its radius is the sphere's with no
-    /// rounding. Where the band leaves its plane a height off the centre, it
-    /// is on the sphere to that height's square. Its rate is right on the
-    /// image's own axis alone ([`Image::axis`]): the edge's leans off the
-    /// spheroid's by the ratio times as much.
+    /// **The great circle that a meridian's `image` is read as.** Its radius
+    /// is the sphere's with no rounding. Where the band leaves its plane a
+    /// height off the centre, it is on the sphere to that height's square.
+    /// No rate is read off it: the spheroid's own plane on `frame` leans off
+    /// the image's by the ratio times as much ([`Stretch::sections`]).
     pub(super) fn great(image: &Image<T>, frame: Frame<T>) -> Self {
         let height = image.c.dot(frame.axis());
         let great = Self::great_about(frame);
@@ -324,7 +323,7 @@ mod tests {
                 };
                 let mut reads = vec![Round::of(&image, Point3::origin(), radius)];
                 if height == 0.0 {
-                    let frame = Frame::new(Point3::origin(), image.axis(), image.p);
+                    let frame = Frame::new(Point3::origin(), image.n, v(1.0, 0.0, 0.0));
                     reads.push(Round::great(&image, frame));
                 }
                 for (k, round) in reads.iter().enumerate() {

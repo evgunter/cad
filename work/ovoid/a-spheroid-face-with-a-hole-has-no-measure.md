@@ -55,7 +55,10 @@ readers still find nothing there at ε = 1e-6 on radii 1 by 0.01, as this row
 says. The measure itself asks that no edge of the face meets another but at
 a vertex (`EdgesApart`, `crates/geom-brep/src/props/curved/spheroid/apart.rs`),
 and with it left out that body passes tier 3, from 12 ε to 90 ε past. A face
-of one loop that crosses itself is found by that question alone, at every ε.
+of one loop that crosses itself is found by that question alone a few ε past,
+at every ε. Thousands past, or 90 on radii 1 by 0.1, tier 3 refuses it before
+it asks for the measure, as a face with a pole that is no vertex
+(`ChartSingularityNotAVertex`).
 A hole past the rim whole crosses nothing, and the point readers find it.
 
 What holds it at tier 3, at ten and a hundred to one either way, is

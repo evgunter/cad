@@ -12,6 +12,10 @@
 //! point readers find it too on most faces. They do not at ε = 1e-6 on radii
 //! 1 by 0.01, whose least radius of curvature is 100 ε, and at no ε on a face
 //! of one loop, which has no other loop to be read against.
+//!
+//! So each row asks for a refusal and not for which. A face of one loop that
+//! is thousands of ε past is refused before its measure is asked for, as one
+//! with a pole that is no vertex.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::FRAC_PI_2;

@@ -276,8 +276,7 @@ pub fn spheroid_face_rounds<T: Decide>(
     apart?;
     let sum = sum + image.joins(&region).sum;
     let slack = by.slack(image.strips);
-    let area =
-        whole_mean(ratio) * region.area - by.radius.get().powi(2) * sense.signed(sum) + slack.area;
+    let area = image.area_less(&region, (whole_mean(ratio), sum), &slack, sense);
     let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
     let vector_area = loops_vector_area(loops, anchor.lever)?;
     let flux = anchor.from(centre).dot(vector_area) + ratio * region.shape_term + slack.flux;

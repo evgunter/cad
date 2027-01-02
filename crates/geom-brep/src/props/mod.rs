@@ -173,7 +173,7 @@ use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
 
 pub use bracket::exact_point;
 pub use curved::{
-    ClosedSurface, EdgeRule, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
+    ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     is_rest_of_torus, iso_rectangle_sides, reads_by_quadrature, require_cone_cap,

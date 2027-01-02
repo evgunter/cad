@@ -1,4 +1,4 @@
-//! **A spheroid face's area where a tangent is carried** ([`EdgeRule`]).
+//! **A spheroid face's area where a tangent is carried.**
 //!
 //! The area is `M` times the sphere face's less `∫ω` over the edges
 //! ([`IsoFace::over_the_poles`](super::IsoFace)). The closed form reads that
@@ -15,90 +15,36 @@
 //! the rate. One rule reads every edge, and one aslant the same, whose value
 //! it is too.
 //!
-//! *The rule's error is not in an enclosure's rate* (`Real::left_out`): it
-//! is under the reading's rounding ([`CLEAR`]), and a dual certifies nothing
-//! (DUAL-DESIGN DL1).
+//! A scalar with no tangent does not read by the rule, which bounds no error
+//! of its own: it has the closed form's value, or the certified quadrature's.
+//!
+//! *Not yet*: a `DualInterval`'s enclosures, of any face's rate and of the
+//! area of a face with an edge aslant, hold the rule's rounding and not what
+//! the rule itself misses. At the parameters' values that is under a
+//! hundredth of the rounding ([`CLEAR`]). Over a box the panels are chosen at
+//! its middle, and nothing bounds it
+//! (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
 
 use geom::Surface;
 use geom_core::scalar_map::Reads as _;
-use geom_core::{Band, Decide, Dual, Interval, Point3, Sym, Vec3};
+use geom_core::{Band, Decide, Point3, Vec3};
 
-use super::aslant::reads_by_quadrature;
 use super::carried::{Carried, Round};
-use super::{OnSphere, Stretch, over_the_axis, whole_mean, with_vertices};
+use super::{
+    OnSphere, Stretch, about_the_origin, over_the_axis, unbuilt, whole_mean, with_vertices,
+};
 use crate::props::loop_area::OCTET;
 use crate::props::{FaceContribution, LoopEdge, PropsError};
-
-mod sealed {
-    pub trait Sealed {}
-}
-
-/// **Who reads a spheroid's edges by the rule** (the module docs): a scalar
-/// that carries a tangent, and no other. One that certifies has the closed
-/// form's own value, and the certified quadrature for an edge that has no
-/// closed form, so it never calls either closure.
-pub trait EdgeRule: Decide + sealed::Sealed {
-    /// `closed`, its value bit for bit, with the tangent of the same area
-    /// read by the rule.
-    #[must_use]
-    fn with_the_rate_of(closed: Self, rule: impl FnOnce() -> Self) -> Self;
-
-    /// What `rule` reads, and `None` where the scalar has a certified lane
-    /// to be read by.
-    fn with_no_lane<R>(rule: impl FnOnce() -> R) -> Option<R>;
-}
-
-macro_rules! certifies {
-    ($scalar:ty $(, $base:ident)?) => {
-        impl $(<$base>)? sealed::Sealed for $scalar {}
-        impl $(<$base>)? EdgeRule for $scalar
-        where
-            Self: geom_core::Certifies,
-        {
-            fn with_the_rate_of(closed: Self, _rule: impl FnOnce() -> Self) -> Self {
-                closed
-            }
-
-            fn with_no_lane<R>(_rule: impl FnOnce() -> R) -> Option<R> {
-                None
-            }
-        }
-    };
-}
-
-certifies!(f64);
-certifies!(Interval);
-#[cfg(feature = "probe")]
-certifies!(geom_core::Probe);
-certifies!(Sym<B>, B);
-
-impl<B, D> sealed::Sealed for Dual<B, D> {}
-
-impl<B, D> EdgeRule for Dual<B, D>
-where
-    Self: Decide,
-{
-    fn with_the_rate_of(closed: Self, rule: impl FnOnce() -> Self) -> Self {
-        // Its number moves as the area that the rule reads: the closed form
-        // is that area's at the value alone, and reads an edge that turns
-        // off its iso circle as it was.
-        Self {
-            value: closed.value,
-            deriv: rule().deriv,
-        }
-    }
-
-    fn with_no_lane<R>(rule: impl FnOnce() -> R) -> Option<R> {
-        Some(rule())
-    }
-}
 
 /// **How many of its half lengths a panel is clear of the integrand's
 /// nearest branch point by.** On the ellipse about a panel of half length 1
 /// that reaches a point 8 off, the rule of eight nodes misses at most
-/// `64/15·ρ⁻¹⁶` of the integrand's most there, with `ρ = 8 + √63`: under
-/// `3e-19` of it. A rate's branch is two orders steeper, and this leaves it
-/// under the rounding still.
+/// `64/15·ρ⁻¹⁶/(1 − ρ⁻²)` of the integrand's most there, with `ρ = 8 + √63`:
+/// under `3e-19` of it. The integrand goes as the three-halves power at a
+/// branch point and its rate as the root, so both are finite there. Against
+/// 40 nodes at 50 digits, over ratios to `1e4` either way, a rate is off by
+/// `2e-19` at most, of the largest element times the panel's turn for an edge
+/// that moves by the radius, and a value by `2e-21`. Measured, and not proved.
 const CLEAR: f64 = 8.0;
 
 /// The longest that half a panel is: a trigonometric form of a few turns is
@@ -106,10 +52,11 @@ const CLEAR: f64 = 8.0;
 const LONGEST: f64 = core::f64::consts::FRAC_PI_8;
 
 /// The times that an edge's span is halved at most. A branch point is
-/// `min(κ, 1/κ)` off the real line, so this many are short of it only past
-/// `1e14` to one, where a panel is read as it is.
+/// `min(κ, 1/κ)` off the real line, which [`Branches`] tells from none to
+/// some `1e8` to one. Past that a panel is halved this often toward a place
+/// on the line, and read as it is.
 // work-bound: construction — a panel this short is read as it is
-const HALVINGS: u32 = 48;
+const DEPTH: u32 = 48;
 
 /// The number that a place on an edge is chosen by.
 fn place<T: Decide>(x: T) -> f64 {
@@ -211,7 +158,7 @@ fn along<T: Decide>(
         let step = (to - from) / n as f64;
         #[allow(clippy::cast_precision_loss)]
         let middle = from + step * (i as f64 + 0.5);
-        if depth < HALVINGS && !branches.clear(middle, 0.5 * step.abs()) {
+        if depth < DEPTH && !branches.clear(middle, 0.5 * step.abs()) {
             panels.extend([(2 * i + 1, depth + 1), (2 * i, depth + 1)]);
             continue;
         }
@@ -225,14 +172,31 @@ fn along<T: Decide>(
     sum
 }
 
+impl<T: Decide> Stretch<T> {
+    /// **Every edge as the plane section that it is**, whatever iso circle it
+    /// is decided to be: the circle that its rates are read on.
+    pub(super) fn sections(
+        self,
+        loops: &[&[LoopEdge<T>]],
+    ) -> Result<Vec<Vec<Carried<T>>>, PropsError> {
+        let section = |e: &LoopEdge<T>| {
+            let image = self.image(e.carrier.conic().ok_or_else(unbuilt)?);
+            let round = Round::of(&image, self.center, image.radius());
+            self.read_as(e, &round, T::zero())
+        };
+        let each = |lp: &&[LoopEdge<T>]| with_vertices(lp).iter().map(section).collect();
+        loops.iter().map(each).collect()
+    }
+}
+
 impl<T: Decide> OnSphere<T> {
-    /// **The face's area by the rule**: `M` times the sphere face's less
-    /// `∫ω` over each edge's own circle and over the joins.
+    /// **The face's flux about its anchor and its area by the rule**, which
+    /// reads `∫ω` over each edge's own circle.
     pub(super) fn by_the_rule(
         &self,
         region: &super::super::SphereRegion<T>,
         sense: crate::FaceSense,
-    ) -> T {
+    ) -> [T; 2] {
         let by = self.by;
         let ratio = by.ratio();
         let whole = whole_mean(ratio);
@@ -241,59 +205,110 @@ impl<T: Decide> OnSphere<T> {
             let read = along((ratio, whole), by.axis.get(), round, (e.t0, e.t1));
             if e.forward { sum + read } else { sum - read }
         });
-        whole * region.area - by.radius.get().powi(2) * sense.signed(sum)
+        let slack = by.slack(self.strips);
+        let area = self.area_less(region, (whole, sum), &slack, sense);
+        [ratio * region.shape_term + slack.flux, area]
     }
 }
 
-/// **The flux about the world origin and the area of a spheroid face with an
-/// edge aslant, by the rule**; `None` where the closed form reads it.
+/// **The flux about the world origin and the area of a face with an edge
+/// aslant, by the rule.**
 ///
 /// Whether each edge is on the spheroid is decided on the values, as the
 /// certified quadrature decides it.
-pub(in crate::props) fn face<T: Decide>(
+pub(super) fn face<T: Decide>(
+    by: Stretch<T>,
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
     sense: crate::FaceSense,
     band: Band,
-) -> Option<Result<FaceContribution<T>, PropsError>> {
-    let Surface::Spheroid { frame, radii } = *surface else {
-        return None;
-    };
-    if !reads_by_quadrature(surface, loops.iter().copied().flatten(), band) {
-        return None;
-    }
-    let by = Stretch::of(frame, radii);
+) -> Result<FaceContribution<T>, PropsError> {
     let unread = || PropsError::QuadratureUnsupported {
         what: "a spheroid face with a number that has no bracket",
     };
-    let read = || {
-        let on = surface.structure_brackets().ok_or_else(unread)?;
-        let Surface::Spheroid { frame, radii } = on else {
-            return Err(unread());
-        };
-        let on = Stretch::of(frame, radii);
-        let mut carried = Vec::with_capacity(loops.len());
-        for lp in loops {
-            by.closed(lp, band)?;
-            let edges = with_vertices(lp);
-            let images: Result<Vec<Carried<T>>, _> = edges
-                .iter()
-                .map(|e| {
-                    on.section(&e.structure_brackets().ok_or_else(unread)?, band)?;
-                    let conic = e.carrier.conic().ok_or_else(super::unbuilt)?;
-                    let image = by.image(conic);
-                    let round = Round::of(&image, by.center, image.radius());
-                    by.read_as(e, &round, T::zero())
-                })
-                .collect();
-            carried.push(images?);
-        }
-        let on = by.on_sphere(carried, held);
-        let region = on.region(sense, band)?;
-        on.measured(&region, loops, None, band, || {
-            on.by_the_rule(&region, sense)
-        })
+    let Some(Surface::Spheroid { frame, radii }) = surface.structure_brackets() else {
+        return Err(unread());
     };
-    Some(read())
+    let held_on = Stretch::of(frame, radii);
+    for lp in loops {
+        by.closed(lp, band)?;
+        for e in *lp {
+            held_on.section(&e.structure_brackets().ok_or_else(unread)?, band)?;
+        }
+    }
+    let on = by.on_sphere(by.sections(loops)?, held);
+    let region = on.region(sense, band)?;
+    on.held_apart(&region, None, band)?;
+    let [bulk, area] = on.by_the_rule(&region, sense);
+    Ok(FaceContribution {
+        flux: about_the_origin(loops)? + bulk,
+        area,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use geom::Frame;
+    use geom_core::{Dual64, Real};
+
+    /// **The rule's own error is under the rounding, in a value and in every
+    /// rate**: arcs whose panels are as long as [`Branches::clear`] lets them
+    /// be, against the same arcs in 64 pieces, on circles that pass the
+    /// equator or a pole by the ratio's own share.
+    ///
+    /// Mutant: [`CLEAR`] at 2. At 4 the error is under an `f64`'s rounding
+    /// too, so no row here tells it from 8.
+    #[test]
+    fn a_panel_misses_less_than_its_rounding() {
+        let read = |ratio: f64, (lean, height): (f64, f64), (t0, t1): (f64, f64), by: usize| {
+            let of = |i: usize, x: f64| {
+                if i == by {
+                    Dual64::variable(x)
+                } else {
+                    Dual64::constant(x)
+                }
+            };
+            let (ratio, lean, height) = (of(0, ratio), of(1, lean), of(2, height));
+            let (t0, t1) = (of(3, t0), of(4, t1));
+            let (zero, (sin, cos)) = (Dual64::zero(), lean.sin_cos());
+            #[allow(clippy::disallowed_methods)]
+            let frame = Frame::new(
+                Point3::origin(),
+                Vec3::new(sin, zero, cos),
+                Vec3::new(cos, zero, -sin),
+            );
+            let radius = (Dual64::one() - height.powi(2)).sqrt();
+            let round = Round {
+                height,
+                radius,
+                ..Round::great_about(frame)
+            };
+            let whole = (ratio, whole_mean(ratio));
+            let along = |span| along(whole, Vec3::unit_z(), &round, span);
+            let pieces = (0..64_u32).fold(zero, |sum, i| {
+                let at = |i| Dual64::station(t0, t1, i, 64_u32);
+                sum + along((at(i), at(i + 1)))
+            });
+            (along((t0, t1)), pieces)
+        };
+        for (ratio, near) in [(0.02, 0.02), (50.0, 0.02)] {
+            for lean in [near, 1.2] {
+                for height in [0.0, 0.5] {
+                    for (t0, t1) in [(0.0, 0.7), (1.3, 1.9)] {
+                        for by in [1, 2, 3] {
+                            let (got, want) = read(ratio, (lean, height), (t0, t1), by);
+                            let size = f64::max(ratio, 1.0) * (t1 - t0);
+                            let off = (got.value - want.value, got.deriv - want.deriv);
+                            assert!(
+                                off.0.abs().max(off.1.abs()) <= 1e-14 * size,
+                                "{ratio} {lean} {height} {t0}, number {by}: {off:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -53,6 +53,9 @@ it with no quadrature.
 **True when done.** The rate is read, by a rule that decides nothing: a dual
 over `f64` owes no certificate for it.
 
+What the rule itself misses is in no enclosure:
+`a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses`.
+
 ## Closed
 
 A dual reads every edge by one rule over the circle that the edge itself is
@@ -60,5 +63,6 @@ carried back to (`crates/geom-brep/src/props/curved/spheroid/rule.rs`), and
 its value stays the closed form's bit for bit where there is one. What holds
 it is `crates/geom-brep/tests/a_spheroid_face_carries_its_rates.rs`, against
 difference quotients held to the certified measure: parallels, meridians and
-sections aslant, each turned and moved, to 100:1 both ways. On a cut body it
+sections aslant, each turned and moved, and the spheroid's radii, centre and
+axis, to 100:1 both ways. On a cut body it
 is `a_dual_measures_a_spheroid_cut_aslant` (`crates/sweep/tests/a_cut_spheroids_body_is_measured.rs`).

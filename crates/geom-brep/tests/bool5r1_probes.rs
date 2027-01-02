@@ -255,9 +255,7 @@ fn probe_two_full_circle_meridians_are_the_non_simple_residual() {
 /// turns back on itself at the poles, a cusp refused typed
 /// (`geom_brep::SphereFaceRead::LoopCusp`); the ambiguity band escalates there, and
 /// past `escalate` the arm reads the slit's own width.
-fn ladder<T: Real + geom_core::Decide + geom_brep::props::EdgeRule>(
-    label: &str,
-) -> Vec<(f64, Result<T, PropsError>)> {
+fn ladder<T: Real + geom_core::Decide>(label: &str) -> Vec<(f64, Result<T, PropsError>)> {
     let band = band();
     let zero_over_r = eps() / RS;
     let mut out = Vec::new();

@@ -83,14 +83,11 @@ DUAL_HOMES=(
 #   - `geom/src/curves/one_foot.rs`: a foot and a searched root, the same;
 #   - `editor-core/src/eval/mod.rs`: the solve's angle and its exact
 #     coordinates, a value read more closely beside the tangent that the
-#     dual's own reading gave;
-#   - `geom-brep/src/props/curved/spheroid/rule.rs`: a closed form's area
-#     beside the tangent of the same area read by a rule over its edges.
+#     dual's own reading gave.
 DUAL_SELF_SUBJECT='the files whose impls for a dual build one as Self'
 DUAL_SELF_HOMES=(
   crates/editor-core/src/eval/mod.rs
   crates/geom-brep/src/curve_face/store.rs
-  crates/geom-brep/src/props/curved/spheroid/rule.rs
   crates/geom/src/curves/one_foot.rs
 )
 
