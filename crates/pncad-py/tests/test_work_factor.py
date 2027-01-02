@@ -29,7 +29,7 @@ from pncad import (
     Frame,
     LoftMatch,
     Node,
-    Open,
+    start,
     ReachedCap,
     Start,
     StationMove,
@@ -43,7 +43,7 @@ from placing import against
 
 def polygon(corners):
     at = [(x * m, y * m) for x, y in corners]
-    path = Open.at(at[0])
+    path = start(at[0])
     for corner in at[1:]:
         path = path.line_to(corner)
     return path.line_to(Start)
@@ -71,7 +71,7 @@ def lofted(half, turn):
 def shelled(half, turn, thickness):
     """That loft, shelled."""
     doc, loft = lofted(half, turn)
-    return doc, doc.insert(Node.shell(loft, Formula.length_in(thickness, m), []))
+    return doc, doc.insert(Node.shell(loft, Formula.length_in(thickness, m), None))
 
 
 def bowed():
@@ -96,7 +96,7 @@ def bowed():
     )
     cutter = against(doc, loft, cutter, Frame.translation((0 * m, 0 * m, 0.15 * m)))
     solid = doc.insert(Node.intersect([loft, cutter]))
-    shells = [doc.insert(Node.shell(at, Formula.length_in(0.025, m), [])) for at in (solid, block)]
+    shells = [doc.insert(Node.shell(at, Formula.length_in(0.025, m), None)) for at in (solid, block)]
     return doc, *shells
 
 
@@ -146,7 +146,7 @@ class TestWorkFactor(unittest.TestCase):
         shell = doc.each(
             1,
             lambda k: doc.insert(
-                Node.shell(loft, doc.parse_formula("scalar(k + 1) * 0.025 m"), [])
+                Node.shell(loft, doc.parse_formula("scalar(k + 1) * 0.025 m"), None)
             ),
         )
         met = ask(doc, shell, most=2)
@@ -163,7 +163,7 @@ class TestWorkFactor(unittest.TestCase):
         box = doc.insert(
             Node.extrude(doc.insert(Node.profile(square(0.5))), Formula.length_in(1.0, m))
         )
-        shell = doc.insert(Node.shell(box, Formula.length_in(2.0, m), []))
+        shell = doc.insert(Node.shell(box, Formula.length_in(2.0, m), None))
         (refused,) = ask(doc, shell, most=64)
         self.assertIsNone(refused.capped)
 
@@ -201,7 +201,7 @@ class TestWorkFactor(unittest.TestCase):
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         store = Workspace(str(directory))
-        store.create(part)
+        store.create(part, missing="refuse")
         doc = Doc("host-of-a-capped-part")
         ref = DocRef(part.id, pncad.content_pin(part))
         doc.set_product(doc.insert(Node.instantiate_part(ref, doc.world)))

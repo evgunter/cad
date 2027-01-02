@@ -69,10 +69,10 @@ impl Pose {
             };
             (w - d * w.dot(d)).normalize()
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(self.apex, a, seam(a)),
-            slope: geom::ConeSlope::fixture_half_angle(self.alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(self.apex, a, seam(a)),
+            geom::ConeSlope::fixture_half_angle(self.alpha),
+        ));
         let plane = Surface::Plane {
             frame: geom::Frame::new(self.apex - n * self.gap, n, seam(n)),
         };

@@ -149,8 +149,8 @@ ruling, option (a)).
 **Still owed:**
 - `Span::new` evaluates both end points eagerly. That includes
   `topo/src/boolean/reduce.rs`'s split, which builds a `Span` only to
-  call `branch`. Calling `Curve3::branch_near` there instead would
-  spell `Span::branch`'s composition a second time. Making the span
+  call `turn_about_middle`. Calling `Curve3::turn_near` there instead would
+  spell `Span::turn_about_middle`'s composition a second time. Making the span
   lazy is a larger change and buys little: `Span::new` already reads
   the carrier's speed range eagerly, which costs more than two
   evaluations.

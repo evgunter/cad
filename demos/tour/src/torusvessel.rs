@@ -1,24 +1,14 @@
 //! **The torus-walled vessel** — a wall whose meridian arc is centred
 //! OFF the axis, hollowed.
 //!
-//! The teapot next door is `shell`'s designated demo and its belly is a
-//! SPHERE zone: one arc about a centre ON the axis. Push that centre
-//! off the axis and the revolve mints a TORUS, and until #1494 that one
-//! step made the body structurally unhollowable — the meridian
-//! reduction had no torus arm, the body fell to the per-chart loop, and
-//! the C5 table refused its plane × torus pair. `teapot`'s wall 1 was
-//! exactly that shape, pinned by exactly that refusal.
+//! The teapot's belly is a SPHERE zone: one arc about a centre ON the
+//! axis. Push that centre off the axis and the revolve mints a TORUS,
+//! whose meridian is a circle centred `(R, h_c)`: the sphere's circle
+//! with one more number. This scene is that shape built as a part: a
+//! vessel with a genuine donut band in its wall, hollowed, opened, and
+//! metered against closed forms it derives here.
 //!
-//! Both doors are open now. TORAX (#1494) taught the offset-axial
-//! reduction that a coaxial torus's meridian is a circle centred
-//! `(R, h_c)` — the sphere's circle with one more number — and C5ARMS
-//! PR-1 (#1577) routed the plane × torus SECTION the same bodies' rims
-//! ask for. So this scene is the shape the teapot's wall 1 was standing
-//! in front of, built as a part: a vessel with a genuine donut band in
-//! its wall, hollowed, opened, and metered against closed forms it
-//! derives here.
-//!
-//! Two panels, one meridian:
+//! Three panels, one meridian:
 //!
 //! - **the sealed vessel** — `shell`, a wall and a cavity in one solid.
 //!   Drawn see-through, because a cavity cannot be read from an opaque
@@ -27,6 +17,9 @@
 //!   ([`crate::step_round_trip`]) as one solid with its cavity.
 //! - **the opened cup** — `shell_open` at the mouth chart. One shell,
 //!   one annular rim, genus 0, and it leaves as STEP too.
+//! - **the quarter vessel** — a quarter turn of the same meridian,
+//!   sealed and hollowed: a tank for a corner, with a wall behind each
+//!   of its flat sides ([`quarter_stop`]).
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
@@ -71,21 +64,6 @@
 //!    and each curved wall is one face too (LATHE, one band), so the
 //!    cup arrives at 13 faces and the merge, still run, finds nothing
 //!    to join and no full-period run to decline.
-//! 4. **A SECTIONED vessel hollows, measures and meshes.** Revolve this
-//!    same meridian a quarter turn — a cutaway, the display model a
-//!    potter's catalogue wants — and the moved meridian cap cuts the
-//!    torus in a SPIRIC, which the axial door mints as the exact
-//!    `Curve3::Spiric` rim it is; the hollow passes tier 3, its
-//!    spiric-bounded caps and torus wall measured by the spiric
-//!    quadrature lane (the klein elbow's wall, on this scene's own
-//!    body), and the trimmed tessellation lane meshes the torus wall
-//!    from the torus chart's row, the caps on the planar lane
-//!    (`tests/torusvessel.rs`). It has no panel yet
-//!    (`work/tesslane/the-sectioned-vessel-meshes-and-has-no-panel.md`). The
-//!    sphere half of the same rim family hollows and renders through:
-//!    its cavity's lens face is bounded by circles tilted against the
-//!    sphere's chart, which the flux arm measures by Gauss–Bonnet
-//!    (`torax_the_sphere_lune_hollows_to_its_closed_form`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -94,7 +72,7 @@ use core::f64::consts::PI;
 use pncad::authoring::{p2, validated};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point3, Tol, Vec2};
-use pncad::prelude::{Open, Start};
+use pncad::prelude::{Start, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::EulerCounts;
@@ -174,7 +152,7 @@ const _: () = assert!(R_TUBE > (Y_SHOULDER - Y_FOOT) / 2.0);
 /// claim, expressed where it cannot drift: two bodies, one profile
 /// builder, one pair of stations.
 fn meridian(centre_rho: f64, winding: ArcSweep, tol: Tol) -> ConstructedLoop<f64> {
-    Open.at(p2(0.0, 0.0))
+    start(p2(0.0, 0.0))
         .line_to(p2(R_FOOT, 0.0), tol)
         .expect("the base disc")
         .line_to(p2(R_FOOT, Y_FOOT), tol)
@@ -383,23 +361,91 @@ fn assert_offset_sense(hollow: &Body<f64>, centre_rho: f64, what: &str) {
     );
 }
 
-/// **The sectioned vessel**: a quarter turn of the bellied meridian,
+/// **The quarter vessel**: a quarter turn of the bellied meridian,
 /// hollowed at the scene's wall. The moved meridian cap stands a wall off
 /// the axis and parallel to it, and cuts the torus band in a SPIRIC; the
 /// hollow passes tier 3 with its spiric-bounded faces measured by the
 /// spiric quadrature lane.
-pub fn sectioned(tol: Tol) -> Body<f64> {
+fn quarter(tol: Tol) -> Body<f64> {
     let quarter = revolved(
         meridian(R_BELLIED, ArcSweep::Ccw, tol),
         Revolution::Partial(core::f64::consts::FRAC_PI_2),
         tol,
     );
     let quarter = pncad::topo::finish(pncad::topo::Built::of(quarter), tol)
-        .expect("the sectioned vessel is a valid body");
+        .expect("the quarter vessel is a valid body");
     pncad::topo::shell(&quarter, WALL, tol, pncad::geom_core::WorkAllowance::ONE)
-        .expect("the sectioned vessel hollows through tier 3")
+        .expect("the quarter vessel hollows through tier 3")
         .body
         .into_body()
+}
+
+/// The band's outer radius a height `u` off its centre, moved in by `t`:
+/// the bellied sense's `ρ` of [`boundary`].
+fn band_rho(t: f64, u: f64) -> f64 {
+    let r = R_TUBE - t;
+    R_BELLIED + (r * r - u * u).sqrt()
+}
+
+/// **The quarter vessel's cavity, in closed form but for one integral
+/// over the height**.
+///
+/// The flat sides are walled too, so a slice of the cavity is a quarter
+/// disc of the moved boundary's radius `ρ` with a strip `t` wide taken
+/// off each straight side: `ρ²(π/4 − asin(t/ρ)) − t(√(ρ² − t²) − t)`. It
+/// is one area over the foot's height and one over the neck's. Over the
+/// band `ρ` turns with the height, and the slices are summed by Simpson's
+/// rule at 4096 steps, which leaves out less than rounding does.
+fn quarter_cavity(t: f64) -> f64 {
+    let slice = |rho: f64| {
+        let chord = (rho * rho - t * t).sqrt();
+        rho * rho * (PI / 4.0 - (t / rho).asin()) - t * (chord - t)
+    };
+    let a = A_HALF - t;
+    let steps = 4096_u32;
+    let du = 2.0 * a / f64::from(steps);
+    let band: f64 = (0..=steps)
+        .map(|k| {
+            let weight = match k {
+                0 => 1.0,
+                k if k == steps => 1.0,
+                k if k % 2 == 1 => 4.0,
+                _ => 2.0,
+            };
+            weight * slice(band_rho(t, f64::from(k) * du - a))
+        })
+        .sum::<f64>()
+        * du
+        / 3.0;
+    slice(R_FOOT - t) * Y_FOOT + band + slice(R_NECK - t) * (Y_MOUTH - Y_SHOULDER)
+}
+
+/// The corners of the quarter vessel's boundary moved in by `t`; at
+/// `t = 0`, its outside's. There is one where each station's circle
+/// meets each of the two moved flat sides, and one where the two sides
+/// meet, at the top and at the bottom. The turn takes `+x` to `−z`.
+fn quarter_corners(t: f64) -> Vec<[f64; 3]> {
+    let junction = junction_rho(R_BELLIED, t);
+    let stations = [
+        (R_FOOT - t, t),
+        (R_FOOT - t, Y_FOOT + t),
+        (junction, Y_FOOT + t),
+        (junction, Y_SHOULDER - t),
+        (R_NECK - t, Y_SHOULDER - t),
+        (R_NECK - t, Y_MOUTH - t),
+    ];
+    let mut corners = vec![[t, t, -t], [t, Y_MOUTH - t, -t]];
+    for (rho, h) in stations {
+        let along = (rho * rho - t * t).sqrt();
+        corners.extend([[along, h, -t], [t, h, -along]]);
+    }
+    corners
+}
+
+/// The volume of the quarter vessel's wall: a quarter of the operand's
+/// [`boundary`], less [`quarter_cavity`].
+pub fn quarter_volume() -> f64 {
+    boundary(R_BELLIED, 0.0).0 / 4.0 - quarter_cavity(WALL)
 }
 
 /// The chordal deviation the scene meshes at.
@@ -629,7 +675,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let cup = pncad::topo::shell_open(
         &body,
         WALL,
-        &mouth,
+        &pncad::topo::Opening::of([mouth[0]], pncad::topo::OpeningMode::Flat),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -705,8 +751,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             // render is where the shape is looked at.
             montage: false,
             story: "the teapot's belly is a sphere zone — one arc about a centre ON the \
-                    axis. Push that centre OFF the axis and the wall is a TORUS, which \
-                    is the shape `teapot`'s wall 1 used to pin as unhollowable. It \
+                    axis. Push that centre OFF the axis and the wall is a TORUS. It \
                     hollows: a wall 7.8 mm thick around a cavity the size of the \
                     contents, in ONE solid. Drawn see-through, because a cavity cannot \
                     be read from an opaque render at any camera",
@@ -751,10 +796,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  wall_clearance gate on a pair with no torus in it — the two shoulder \
                  annuli, facing each other across the belly: {gap} m of clearance, \
                  which a wall of half that consumes entirely. Bracketed on every pass. \
-                 THE SECTIONED vessel meshes and has no panel yet: a quarter turn of \
-                 this meridian, whose hollow's moved meridian cap cuts the torus band in \
-                 a SPIRIC, the cavity's torus wall meshed on the chart lane's torus \
-                 row. The klein elbow's wall \
+                 A QUARTER turn of this meridian is a stop of its own \
+                 (`torusvesselquarter`): its hollow's moved meridian cap cuts the torus \
+                 band in a SPIRIC. The klein elbow's wall \
                  (`torax_the_klein_elbow_hollows_to_its_measured_volume`) mints the same \
                  carrier and measures the same way. The SPHERE half of the \
                  same rim family hollows through: the CAVITY's lens face — bounded by \
@@ -840,4 +884,67 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             )],
         },
     ]
+}
+
+/// The quarter vessel's stop, last in the tour's order.
+pub fn quarter_stop(tol: Tol) -> TourStop {
+    let body = quarter(tol);
+    // The cavity's torus wall and its flat ones are bounded by spirics,
+    // and are measured by quadrature, so the closed form is held to the
+    // enclosure.
+    let props =
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
+            .expect("the quarter vessel's props")
+            .enclosure;
+    let want = quarter_volume();
+    assert!(
+        props.volume_pad < 1e-7 * want
+            && (props.volume - want).abs() <= props.volume_pad + 1e-12 * want,
+        "the quarter vessel's V = {} ± {}, closed form {want}",
+        props.volume,
+        props.volume_pad
+    );
+    // Its outside's corners and its cavity's, and no others.
+    let stands: Vec<_> = body.vertex_points().map(|(_, p)| p).collect();
+    let corners = [quarter_corners(0.0), quarter_corners(WALL)].concat();
+    assert_eq!(stands.len(), corners.len(), "the quarter vessel's vertices");
+    for want in &corners {
+        let [x, y, z] = *want;
+        assert!(
+            stands
+                .iter()
+                .any(|p| (p.x - x).hypot(p.y - y).hypot(p.z - z) <= 1e-12),
+            "the quarter vessel has no vertex at {want:?}"
+        );
+    }
+    assert_eq!(body.shells().count(), 2, "outer boundary + cavity");
+    assert_eq!(euler_counts(&body).h(), Ok(0), "a sealed hollow is genus 0");
+    TourStop {
+        name: "torusvesselquarter",
+        caption: "A QUARTER OF THE VESSEL, HOLLOWED (a tank for a corner)".to_string(),
+        // As the other two panels.
+        montage: false,
+        story: "the same meridian turned through 90 degrees and hollowed in one call: a \
+                sealed tank that stands in a corner, with a wall behind each of its two \
+                flat sides as thick as the rest. Drawn see-through, as the sealed vessel is",
+        ops: "revolve(meridian, +y, a quarter turn) -> shell(vessel, t = 7.8125 mm)",
+        delta: DELTA,
+        note: Some(format!(
+            "each flat side's inner face stands {WALL} m off the axis and parallel to it, so \
+             it cuts the band's torus in a SPIRIC. V = {:.9} m³ ± {:.0e} by quadrature, \
+             against a quarter of the sealed vessel's outside less a cavity summed a slice \
+             at a time; every corner stands where the dimensions put it",
+            props.volume, props.volume_pad,
+        )),
+        // The corner edge toward the camera, so that one flat side shows
+        // the meridian and the wall's thickness all round it.
+        view: View {
+            elev: 30.0,
+            azim: -100.0,
+            up: 'y',
+        },
+        bodies: vec![
+            SceneBody::plain("torusvesselquarter", [0.76, 0.48, 0.36], body).transparent(70),
+        ],
+    }
 }

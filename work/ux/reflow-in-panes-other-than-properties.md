@@ -67,3 +67,18 @@ leaves or changes height, and every finding under it moves while the
 pointer rests on the window. The findings already did this among
 themselves, as the at-rest check's answers arrive. The window is no pane
 and has no hold; the criterion above should cover it too.
+
+## Read 2026-12-26 (nothing run)
+
+How far is `pane::hold` from serving a second pane? Its rules read nothing of
+the Properties pane, but `load` and `store` keep one `Hold` in egui's data
+under one constant id (`HOLD`, "properties_hold"), and `block`, `reserved`
+and `settle` all go through it (`crates/viewer/src/pane/hold.rs`). In the
+app `reserved` and `settle` are called in `pane/properties.rs` alone; the
+calls in `pane/status.rs` are its tests. `reserved` runs before a pane's blocks and
+`settle` after them, so the key has to be known to every `block` between.
+
+Of the evidence above, two are beyond a key per pane: the toolbar's product
+entry moves along a line, and the module says that the hold takes up a change
+in height, "never a move along a line"; and a form that closes under the
+press is a change of what is edited, on which the hold gives its room back.

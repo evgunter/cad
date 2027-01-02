@@ -34,16 +34,6 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     )
 }
 
-fn rerun(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        Some(prior),
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
-
 fn red() -> Attr {
     Attr::Color(Rgba8::opaque(200, 30, 30))
 }
@@ -154,7 +144,11 @@ fn gap_fixture() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
             members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
-    let cap = minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        a,
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc = set(doc, cap.clone(), red());
     (doc, a, uni, cap)
 }
@@ -261,7 +255,11 @@ fn node_gone_loss_enriches_with_the_derived_deletion_edit() {
         (0.0, 1.0),
         1.0,
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::Start));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::Start, geom_core::Tol::witness()),
+    );
     // Read in the lower half of a split of the extrude, which passes
     // the cap through unchanged, so the entry's read outlives the
     // name's minting node: the loss is the name's, `NodeGone`.
@@ -339,7 +337,7 @@ fn vanished_loss_with_prior_enriches_diagnosis_and_tombstone() {
 
     let edit = crate::fixture::recount_edit(&doc, k, editor_core::Formula::count(2));
     let (doc, _) = step(doc, edit);
-    let ev = rerun(&doc, &prior_ev);
+    let ev = fixture::run_with_prior(&doc, &prior_ev);
     assert_eq!(ev.appearance.losses.len(), 1);
     let loss = &ev.appearance.losses[0];
     assert_eq!(
@@ -641,7 +639,11 @@ fn suggestion_map_is_total_over_the_store() {
         (0.0, 1.0),
         1.0,
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc = set(doc, cap.clone(), red());
     let ev = run(&doc);
     let suggestions = appearance_rebind_suggestions(doc.appearance(), &ev);
@@ -712,7 +714,7 @@ fn a_named_count_shrinking_is_the_indexs_count() {
     let prior_doc = doc.clone();
     let prior_ev = run(&prior_doc);
     let doc = declare(doc, 2);
-    let ev = rerun(&doc, &prior_ev);
+    let ev = fixture::run_with_prior(&doc, &prior_ev);
     assert_eq!(ev.appearance.losses.len(), 1);
     let r = enrich_appearance_loss_with_prior(
         RunCtx {

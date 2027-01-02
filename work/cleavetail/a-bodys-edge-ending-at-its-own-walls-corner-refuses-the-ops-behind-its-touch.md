@@ -4,7 +4,7 @@ kind: issue
 title: A body's edge that ends at a corner of its own wall refuses some ops at the carry, in one operand order
 status: closed
 opened: 2026-12-26
-closed: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
 branch: cleavetail/edge-at-own-wall-corner
@@ -41,7 +41,7 @@ the other order and in the cut and the meet
 (`work/tang/a-slab-on-a-bores-rulings-from-inside-refuses-at-the-join-in-every-op.md`
 has the same error on a bore; whether it is one fault is not known).
 
-## Closed, 2026-12-26
+## Closed, 2027-01-02
 
 **What went unread.** The record is of two *edges*: the post's edge crosses the
 rim of the slab's wall, which has no vertex there. The tool's top and the slab's
@@ -62,15 +62,15 @@ as its image. With a straddling tool first, that stretch is dropped and has no
 image, so no pair with the face is read. Where the tool is flush with the wall, both
 orders name the face, and both refused.
 
-**The fix.**
+**Main fixed it first, at the same place.** `topo: an edge rests in a planar face only
+from cut to cut, on the plane at both` (`79672fa0e75`) and `topo: an edge that rests
+on one part of a face and dives into another rests on none of it` (`ae2fe5fbd6e`)
+have `rests_in_planar_face` find a run first and ask about the dive after. This row
+traced the fault apart from them and came to the same change, which is dropped for
+theirs. Theirs also answers the edges that this row's version left in band, those
+that rise at a slope over the face.
 
-- Whether the edge goes in is asked only once a run of it is found in the face,
-  or one is left undecided.
-- A run whose length is in band is asked first whether it is in the face at all.
-  Outside, it lies there at no length.
-- Where the run is too short to be placed, all in band of the boundary its cell
-  starts at, the rest of the cell places it, since no boundary crosses a cell.
-
-What is still refused is an edge that rises at a slope over the face, whose run is
-in band of having a length:
-`censusread/an-edge-standing-on-a-face-by-its-end-refuses-a-record-that-it-lies-there`.
+The scenes are pinned here, since nothing of main's reaches them: in both orders, a
+tool flush with the slab that a post stands against
+(`crates/sweep/tests/a_bodys_own_wall_is_read_at_both_ends_of_a_touch.rs`), and the
+reading at every slope and bearing (`planar_lane_rows.rs`).

@@ -36,3 +36,11 @@ straight one. **Unmeasured:** which reading of `confirm_face_face_carriers`
 
 The subtract builds, and carries a face–face record for each stretch of
 the line that is left.
+
+## 2026-12-28 — a round slab refuses alike (SECTARMS)
+
+A plate with a rod against its side, united with a cylinder lying across the
+touch line, refuses `CarryRefused { row: Carried(A), refusal: Unread }` on the
+plate's and the rod's faces, with the cylinder along x or along y. A flat slab
+in its place builds. So the reading wanted here also stands between a union
+and a curved face that the touch line crosses.

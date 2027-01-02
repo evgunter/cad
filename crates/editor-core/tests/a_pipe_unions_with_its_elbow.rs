@@ -30,8 +30,8 @@ use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
-    Formula, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload,
+    Formula, LoopEntry, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram,
+    RecipeNodeId, StableName, ValuePayload,
 };
 use geom_core::Tol;
 use topo::ContactRecords;
@@ -90,11 +90,11 @@ fn circle(r: f64) -> LoopProgram<Formula> {
     }
 }
 
-fn loops(hollow: bool) -> Vec<LoopProgram<Formula>> {
+fn loops(hollow: bool) -> Vec<LoopEntry<Formula>> {
     if hollow {
-        vec![circle(OUTER), circle(INNER)]
+        vec![circle(OUTER).into(), circle(INNER).into()]
     } else {
-        vec![circle(OUTER)]
+        vec![circle(OUTER).into()]
     }
 }
 
@@ -129,7 +129,7 @@ fn join_drawn(
     length: f64,
     end: CapEnd,
     off: OffCap,
-    drawn: Vec<LoopProgram<Formula>>,
+    drawn: Vec<LoopEntry<Formula>>,
 ) -> Joined {
     let doc = ProfileDoc::empty_derived("a_pipe_and_its_elbow", Tol::witness());
     let (doc, section) = insert(
@@ -151,7 +151,12 @@ fn join_drawn(
     let cap = StableName {
         kind: EntityKind::Face,
         node: pipe,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            pipe,
+            end,
+            geom_core::Tol::witness(),
+        )],
     };
     let drawn = editor_core::draw_on_face(
         &doc,
@@ -588,10 +593,7 @@ fn an_edge_ending_near_a_neutral_point_stops_where_its_distance_says() {
     assert!(
         matches!(
             e,
-            topo::BooleanError::CurvedPierceEscalated {
-                decision: topo::BooleanDecision::JunctionEndOrder,
-                ..
-            }
+            topo::BooleanError::CurvedPierceEscalated { asked, .. } if matches!(asked.decision(), topo::BooleanDecision::JunctionEndOrder)
         ),
         "ε off it, the order in band: {e:?}"
     );
@@ -734,9 +736,9 @@ fn a_long_pipe_whose_ruling_meets_the_bends_carrier_again_passes_the_crossing_la
 /// there stops on its end's order in band at `10ε` and is read past at
 /// `30ε` and `100ε`
 /// (`an_edge_ending_near_a_neutral_point_stops_where_its_distance_says`).
-/// The axis turned `20ε` puts the neutral point in band of a seam edge's
-/// station: the junction glues, and the seam's description, which its
-/// bend decides, refuses typed on the bend.
+/// The axis turned `10ε` to `100ε` puts the neutral point in band of a seam edge's
+/// station: the junction glues, the seam states the circle that its two
+/// walls share, and whether they bend apart there is left undecided.
 #[test]
 fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
     // 1e-8, 3e-8 and 1e-7 at ε = 1e-9, where the station's margin `≈ δ/6`
@@ -752,10 +754,7 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
             assert!(
                 matches!(
                     e,
-                    topo::BooleanError::CurvedPierceEscalated {
-                        decision: topo::BooleanDecision::JunctionEndOrder,
-                        ..
-                    }
+                    topo::BooleanError::CurvedPierceEscalated { asked, .. } if matches!(asked.decision(), topo::BooleanDecision::JunctionEndOrder)
                 ),
                 "{what}: past the glue door, the end's order in band: {e:?}"
             );
@@ -763,18 +762,17 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
             builds_at(&j, closed_form(true, off), &what);
         }
     }
-    let (off, _) = turned(true, 20.0 * Tol::witness().eps());
-    let j = join(true, CapEnd::End, off);
-    glues_its_walls_a_junction(&j, 8, "turned 20ε");
-    let e = refusal(&j, "turned 20ε");
-    assert!(
-        matches!(e.escalated(), Some((topo::BooleanDecision::SeamJet, _))),
-        "turned 20ε: the seam's description, on its bend in band: {e:?}"
-    );
+    for by in [10.0, 20.0, 100.0] {
+        let what = format!("turned {by}ε");
+        let (off, want) = turned(true, by * eps);
+        let j = join(true, CapEnd::End, off);
+        glues_its_walls_a_junction(&j, 8, &what);
+        builds_at(&j, want, &what);
+    }
 }
 
 /// The ring split in two with its first vertex `phase` round from `+x`.
-fn split_loops(hollow: bool, phase: f64) -> Vec<LoopProgram<Formula>> {
+fn split_loops(hollow: bool, phase: f64) -> Vec<LoopEntry<Formula>> {
     let split = |r: f64| LoopProgram::CircleSplit {
         centre: [len(0.0), len(0.0)],
         radius: len(r),
@@ -782,9 +780,9 @@ fn split_loops(hollow: bool, phase: f64) -> Vec<LoopProgram<Formula>> {
         phase: ang(phase),
     };
     if hollow {
-        vec![split(OUTER), split(INNER)]
+        vec![split(OUTER).into(), split(INNER).into()]
     } else {
-        vec![split(OUTER)]
+        vec![split(OUTER).into()]
     }
 }
 

@@ -311,3 +311,384 @@ the filed row about a crossing of two degrees names a wrong cause. The
 author measures again after the cure. Slow hosted probes wait hours, since
 all programs share five places; the runners are past their number at the
 peak, so the places stay as they are, and a lane names its rows narrowly.
+
+16:45Z. A correction to the entry on PR 10443: most of the gain, from about
+30 s a reading to 5 to 6 s, is main's own change (PR 10212), which landed
+while 10443 was in review; 10443 takes it to about 3 s. The two rows that
+gave 10443 all of it are corrected.
+
+**PR 10703 (`canal/rod-cap`)**: the filleted rod's flat cap meshes. One line
+of the mesher's division of the turn had two names, 0 and 2π. Tier: my own
+read, since the change is one fold of an angle moved to the kernel's door;
+the mesh suite passed in the lane.
+
+Main's d9fa598112a derives and bounds a NURBS carrier's image over its span,
+and has no lane for a fitted chart, so an edge there has to state its
+image. A survey body is refused by it. The carve merges main now to see
+whether its trims state theirs.
+
+17:30Z. PR 10703 is merged. PR 10408's first confirmation (5a68c48f0e0): the
+first round's findings are cured, and one gap is left in C7's second half. The
+union asks the *edge* whether it runs on a band, where C7 is about the
+*description*, so a foot stored otherwise is passed by in silence. Back to
+the author: one question, asked of the description, at every door that
+changes a support.
+
+17:45Z. **PR 10641 (the fillet's measure): APPROVE-WITH-FIXES**, its one full
+review. The remainder was derived again from nothing, and no enclosure
+misses, over 600 random nets and real fillets. One MAJOR, of cost: cells that
+the rule declines go to the grid one at a time, each with the whole net's
+set-up, which is quadratic in the spans. Also, most of the other kinds of
+rational face are slower than before, up to 4.8 times, so the budget of
+readings is to come from the weights. Back to the author; I read the delta.
+
+PR 10456 (growth) is frozen again at 597ac3d37de, with both confirmations out.
+PR 10488 (reach) merges it.
+
+18:35Z. PR 10408's second confirmation: no MAJOR. One guard is too wide (it
+refuses the offset of any face on an equal plane), which settles the shape of
+the question: a band whose description names the surface and that shares an
+edge with the face. **Ruling:** C7's new sentence, that a stated tangency is
+smooth whatever is known of its bend, applies what PR 10289 ratified and
+changes none of it, so it lands with the PR and its body says so. The
+alternative was an `[ev]` PR; it lost because nothing Ev decided is altered.
+
+The carve on today's main: 977 of 979 of its sweep rows pass, and the two red
+are reach's, whose tip has them rewritten.
+
+18:45Z. **The whole tee is filleted and meshes closed**, crossing edge and
+pipe ends together, on canal/carve at 6547a415f17 with today's main merged in
+(ε 1e-6, optimised; the shaft and three neighbours pass too). The exception
+for the pipe's ends is out of the row, since PR 10703 cured the cap. Main's
+stated-image rule refuses nothing here: the carve states its images already.
+Not run on that head: 1e-9, the least ε, clippy, the gates, the Python door.
+
+19:15Z. PR 10456 (growth), first confirmation: the four MAJORs are cured and
+no verdict was wrong in some 1,300 asks. What is left is sound blends told
+"undecided": a plane that cuts a rod aslant is proved only to 14 % short of its
+stop at 60 degrees and 46 % at 70, and an arc near a stop that closes to a
+point is never told it. Safe answers, to be stated and filed. The second
+reviewer is still reading; the author gets one list.
+
+PR 10369 (coaxial): the pad is cured, and is main's fault too. Its reviewer
+confirms at d1f4b8fa092. PR 10641 (measure): the quadratic set-up is gone; its
+suites run.
+
+19:50Z. PR 10456 (growth): both reviewers confirm. No wrong decision in some
+2,200 asks. One last short pass, with no more review: a refusal that
+contradicts itself, a margin told as -inf, and an honest statement by family of
+how near a stop is decided. Then main, the gate, and the merge.
+
+PR 10442 (band-fit) has its last look by both reviewers at 56fb816cd0a.
+PR 10507 of BAND (rims in one call) is on main; coaxial and the carve take it.
+
+20:30Z. PR 10442: with the old stop put back, the random sweep and the row of
+shallow crossings are red, and the row of a hole beside its shaft's axis is
+green (hosted probe 51656000082). So its "Breaks if" says something false, and
+is corrected once the last look is in.
+
+## 2026-12-28
+
+07:50Z. Every lane stopped at the usage limit on 24 December, about 20:40Z,
+and was resumed today at 07:30Z. No work was lost.
+
+PR 10442 (band-fit): the first of the two last looks is in at 56fb816cd0a. The
+cure holds. One early refusal turns away sound bands where ε is a few per cent
+of the part, and goes back with the merge of main, which compiles only after a
+change (`Isometry::motion` is gone there; git saw no conflict).
+
+08:05Z. PR 10442: the second last look agrees, and each found the same two
+MINORs by itself. The author pushes the cures; then I read the delta, the row
+of the protocol goes on last, and the gate runs.
+
+PR 10369 (coaxial): the pad is confirmed. Its new random row found an older
+fault, main's too: at a corner where a patch meets a leaning end, the region
+said to be wholly the band's reaches past it, so a feature there is refused
+with a false reason. One line cures it (238 seeds: 0 red, 3 before). No false
+pass was found. The author has the merge of main and that list.
+- 2026-12-26 — **From CURVE:** CONIC, NURBS and ISOTAIL are one program now, `work/curve/`, and PLANAR is in `work/cpair/`. Your PR 10488 (`work/cpair/` and `work/nurbs/`) adds rows: when you merge main, put those for a directory that is gone into `work/curve/`. (CURVE orchestrator)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 10424, 10408, 10369 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+2026-12-28, 08:40Z. Main's three notes are read. PR 11713 (`UnitVec3`) goes
+to every lane: each merges today's main before it lands. The mug's handle (a
+torus and a cylinder with no common axis) is the next unit once PR 10442 is in,
+with cones: the fit serves planes, cylinders and spheres today. The disk was at
+3.4 GB; the finished reviewers' clones are gone, their probes kept.
+
+The carve's Python door found that a document's fillet of the tee was refused:
+the pipe's seam crosses the band twice and both vertices had one name. The name
+gains the crossing's sense, as N2 has it for boolean crossings.
+
+08:50Z. PR 10442 is pushed at e209b0f1ee7 with today's main; one more commit
+to its early refusal comes. PR 10408: I read the delta since 5a68c48 (one
+question, `Body::bands_on`, asked at every door) and have nothing against it.
+Its author merges band-fit now.
+
+09:00Z. PR 10488 (reach) is frozen at 17d7b3fc7da, its fix pass done, and I
+have read it: what is not shown clear refuses. It lands after growth, with one
+more merge. **Ruling:** that a grown band is not read against a closed-form
+band of the same request harms nothing until something is carved from a growth,
+so it does not hold reach. It does hold the carve (PR 10424), which carves both
+kinds at once.
+
+09:05Z. PR 10641 (measure) is read at 3716464f49c, with nothing against it. Its
+suites ran in the cloud session; the three reds are main's of 24 December and
+main has cured them. It takes main once more when PR 10442 is in, then lands.
+
+09:45Z. PR 10424 (carve) stands at 6a622d532e2 and waits for its bases. A
+document's fillet of the tee refused, since the pipe's seam crosses one band
+twice; `BandCross` carries the line's sense now. **Ruling:** the clause added to
+N2 in the names README applies N2 as it stands ("where one face meets one line,
+it is a `Crossing` with its sense"), so it lands with the PR, which quotes it.
+Names of that kind change, and no file in the tree holds one. A grown band is
+read against the exact bands of its request, on a copy with its images. Next:
+its bases land, it merges them and main, then the draw and the dual review.
+
+10:20Z. PR 10456 (growth) is ready: I read the delta since 597ac3d37de (the
+last list, a cone about the point it is held at, a flat's sine and cosine, the
+work bounds' marks); its protocol row is its last commit, cd4e1f29e0d. The four
+sweep rows at the least ε are hosted run 52265905636, still queued. Coaxial
+(PR 10369) is pushed at b96dd384357 with today's main; I have read it, and its
+author's last runs are out.
+
+10:40Z. PR 10456's gate (run 52272793279) found one red of ours: a chamfer of
+1.5e308 m is told undecided at 0. Its author measures where that starts and
+cures it if the cure is small. The other two reds are main's and filed under
+`work/green/`. The slow set passed. Hosted probes with `slow=true` wait for
+hours today (one of 07:46Z is queued still): run locally, or leave it to a gate.
+
+10:47Z. PR 10442 (band-fit) is in its gate at c4f4a58cb51: run 52277933235. (A
+push and a ready mark in one breath left the draft's run in place of the gate's;
+back to draft and ready again started it.) Its delta since 56fb816cd0a is read,
+`transform.rs`'s hand merge with it. PR 10408 (contact) is ready at 380a23c5d4c;
+its two merges and last commits are read, and its protocol row is drafted. It
+goes to main once 10442 is in.
+
+11:16Z. **PR 10442 (band-fit) merged** as 6621bdea117, first of the stack. Its
+gate had three reds and none is its own: the moved near-ε face and the large
+turned ball (both filed in work/green), and the 0.25 s bar put on
+`the_resolution_bounds_each_section_tables_carrier`, whose file the diff does
+not touch (the check matches tests to a diff by name). PR 10408 (contact) holds
+that main, has main as its base, and is in its gate at 3e3cc94ea1d. PR 10641
+(measure) and the carve are told to merge.
+
+11:47Z. **PR 10408 (contact) merged** as 88a65a074db. Its gate's reds: three of
+main's (all filed in work/green), and the time bar, for which one row of its own
+went to the slow set. The merge with main 8fcfe1457b7 passed the gates and
+compiled with the tests of topo, geom-brep and sweep; the tests were not run
+again on it. PR 10424 (the carve) has main as its base now. PR 10641 (measure)
+merges by hand onto main's own flux strips (9cb6f23da7c): its rational.rs and
+cells.rs are to be read whole.
+
+12:20Z. PR 10456 (growth) is ready at f947f209c9f, read, and in its gate
+52293570466: a size far past the edge is told the stop that one just too large
+is (steps are shares of the edge's length). **It lands before PR 10369
+(coaxial)**, which overlaps it in seven files and in meaning: the lantern lip's
+chamfer, which growth judges for want of an arm, has one there. Coaxial merges
+growth before its own gate. PR 10488 (reach) merges growth and main now.
+
+13:09Z. **PR 10456 (growth) merged** as 0f3f0bca3af. Its gate's two reds are
+main's (the large turned ball at the least ε, the Python row of an unmet
+resolution); its slow set was green. Main had moved by five code PRs: the merge
+passed the gates and compiled with the tests of six crates, and the tests were
+not run again on it. PR 10488 (reach) has main as its base. Reach, coaxial and
+the carve are told to merge main.
+
+13:11Z. The carve is pushed at 0acec5522d4 with contact and main 88a65a074db.
+Its tee and shaft rows went from 18 s and 9 s to 368 s and 507 s (dev, two at a
+time), the time in `rational_patch` and its area pass. Not shown which commit;
+main's 9cb6f23da7c is the suspect. **PR 10641 (measure) now lands before the
+carve's review**, and is asked to time the fillet on today's main with and
+without its rule.
+
+13:36Z. PR 10641 (measure) is pushed at 1f15ccfffcd, merged by hand onto
+main's strips. Its lane is read whole (rational.rs, cells.rs, the rule's delta):
+nothing against it. Still its author's: about ten sweep rows, and the bench of
+fillets with and without the rule. Its author holds that the arm 9cb6f23da7c
+took out never served a fillet's band, so the cause of the carve's slow rows is
+open. The carve tries this head on a throwaway merge.
+
+14:03Z. PR 10369 (coaxial) is ready at ad9aae6cd4b with growth and main
+e9e0ec42f40, all of it read, and is in its gate. Its room decision is now
+`ChamferRoom`, beside growth's `SetbackRoom`. PR 10641's bench on today's
+main: a 1 mm fillet's volume and area 12.4 s to 0.63 s (release). Main did not
+get slower on that face, so 9cb6f23da7c is cleared of the carve's slow rows.
+
+14:04Z. PR 10488 (reach) is ready at 409a6dbcbdb and in its gate. Its
+`grown.rs` moved onto main's `clearance` after the approval of 17d7b3fc7da, so
+it was read again whole: nothing against. Its seven planted faults were last
+put in before that move, and its author is asked to put them in again before
+the merge. It meets coaxial in `.config/nextest.toml` alone.
+
+14:21Z. Coaxial's gate: `python suite` red on main's filed row
+(`test_an_unmet_resolution_answers_its_bracket_inside_the_box`). Reach's gate:
+`test (kernel)` red on the time bar alone, by the bare module name
+(`work/vigil/a-declared-module-name-marks-unrelated-tests-new.md`), 8,369 rows
+passing. Both said once on their PRs.
+
+14:36Z. **PR 10369 (coaxial) merged** as 57dae86f478. Its gate's reds are
+two of main's, both filed: `test_an_unmet_resolution_answers_its_bracket_inside_the_box`
+and the bearing plate's tight gap (`work/boxfinish`). Main gained no code since
+the main that its gate tested. PR 10488's gate is done, red on the false time bar alone.
+
+14:38Z. The carve's slow rows were a false comparison, and its author
+withdraws them: 18 s and 9 s were read at opt 2 and ε 1e-6, 368 s and 507 s at
+opt 0 and ε 1e-9. Like for like (opt 0, 1e-9, local), PR 10641 takes the tee
+from 366 s to 129 s and the shaft from 495 s to 242 s. A hosted probe of
+1a2657b75ab at opt 1 is out, to set against 91 s and 126 s on 6a622d532e2.
+
+14:39Z. Closure, not the gate, found a red of reach's own on 409a6dbcbdb:
+`refusal_concision_chains::every_blend_detail_renders_within_the_budget` reads
+the blend's source for each refusal's words, and `GrownBand::of` raised three
+through a closure. Written out at their raise sites, on top of the merge with
+main 57dae86f478. The gate runs no `editor-core` row for a diff of `sweep`
+and `geom-brep` alone, so a blend PR runs `refusal_concision` by hand.
+
+14:40Z. Reach's seven faults were put in again on 409a6dbcbdb, and each
+turned a row red; so did a spent budget that reads clear (10 of 14 rows). An
+eighth, dropping a support's edge's leftover windows, stayed green: filed as
+`no-row-holds-the-windows-left-when-a-supports-edge-runs-out-of-work`, and does
+not hold the merge.
+
+15:28Z. PR 10488 is pushed at e8d1a7f3a10 (coaxial and the three
+refusals) and in its second gate, which runs its slow rows: here the test build
+of `sweep` at opt 1 was killed for memory beside another build.
+
+15:52Z. **PR 10488 (reach) merged** as 352cc1b5752. Second gate, on
+e8d1a7f3a10: 211 slow rows and 8,375 fast ones green, red on the false time bar
+alone. Main had gained 113 files since; merged, it passed the gates and compiled
+with the tests of topo, geom-brep and sweep, which were not run on that merge.
+The carve and PR 10641 are told to merge main. Left of the stack: those two.
+
+17:40Z. 10641 (measure) has final limits. Its
+1 mm fillet at ε 1e-9 takes 0.61 s for volume and area, against 12.5 s
+on main, and the worst of 600 random nets is 2.0 times slower. Its last
+run, on a merge of main, has not reported. 10424 (carve) is pushed with
+main, reach and coaxial merged in, and still owes the reach's check
+wired in, the P1 row about closed forms, and its dual review.
+
+18:40Z. PR 10424 (carve) is out of its lane, frozen at 6e3c013d96a, and
+with its concurrent pair, on this machine: the account's session limit refused
+two cloud sessions. Its row for a grown band beside an exact one builds at
+0.02 mm clear and refuses 0.02 mm past touching. PR 10641 found in its last run
+that one planted fault no longer turned a row red, and is adding one.
+
+19:24Z. PR 10641 (measure) is read whole at c96f45bba5e and in its gate
+at f47b6c8f69b (main merged). All fifteen planted faults turn a row red. What it
+leaves: up to 2.0 times slower on 600 random nets, tracked in `work/quad/`.
+
+19:44Z. **PR 10641 (measure) merged** as 57ce9f96c57. Gate at f47b6c8f69b:
+14,930 fast rows green at 1e-9, 11,467 at each of the two other ε, 247 slow
+ones, and the closure; red on the time bar alone, for a row that the diff slows
+to 0.27 s, now on the slow list. That line is all the merged head has over the
+gate's. Left of the stack: the carve, with its two reviewers.
+
+19:45Z. The fit against a cone and a ring torus is dispatched on
+`canal/cone-torus-fit`, from main, since the carve holds a list of the kinds
+that it takes and does not open to these by itself. Row
+`a-blend-against-a-cone-or-a-torus-is-not-fitted`; the mug's row waits for it
+and for the carve. Difficulty M, review tier **dual**: every later reader
+trusts the certificate, and a bound that is wrong ships a wrong band unseen.
+
+21:11Z. Both reviews of PR 10424 are in on 6e3c013d96a: APPROVE-WITH-FIXES
+twice, and no wrong body in about 200 that they built. One MAJOR, raised by one of
+them: an intact body refuses `BodyNotIntact` when the two walls' seams meet the
+rim close together. My adjudication: every finding is taken. The order check stays
+and what it compares changes, since a strut's place is scaffolding and may not be
+ordered against the other wall's seam. Two seams that meet a one-vertex rim at its
+vertex may stay refused if the reason given is true. That nothing reads a band
+against a far part of itself is stated in the PR and does not hold it: it is
+filed as P1, and no body that shows it is known. The fix pass is with the author.
+
+22:24Z. The fit against a cone and a torus is ready as PR 12072
+(bc122930041) and is frozen for review: letter M, dual, so one review first and
+the drawn one after the fix pass if it raises a MAJOR. Its report shows a unit
+that the mug still needs and that no row held: the certificate of the band's
+edges on a cone or a torus. It goes to the same author on
+`canal/band-edge-kinds`, stacked on that head.
+
+23:44Z. PR 12072's review is in on bc122930041: APPROVE-WITH-FIXES, no
+MAJOR, so it is the unit's only review. It derived the bound by itself and found
+nothing certified past it. Taken: the chamfer foot's loose bound, which refuses
+sound chamfers after seconds; `NoRoom`'s untrue words; the row that is missing for
+a band that passes a cone's apex along part of its spine; the row that shows the
+wall's normal along the edge is needed. The notes are taken where they cost a
+line. The fix pass goes to the author, who then merges it into
+`canal/band-edge-kinds`.
+
+23:45Z. `a-grown-bands-far-parts-are-not-read-against-each-other` is
+dispatched on `canal/far-parts`, from main: once PR 10424 lands, a body could come
+of it. Letter H: whether a proof or a reading closes it is not known. Review tier
+**dual**: it is the last thing that a fillet's existence rests on and does not hold.
+
+00:20Z. The certificate of a band's edge on a cone and a ring torus is
+ready as PR 12083 (287954879), stacked on 12072 and frozen for review. Letter M,
+tier **dual**: it decides whether an edge parts its two faces, over the whole edge.
+In a trial merge with the carve the mug's handle fillets on both rims, once the
+carve's list of walls takes the kind and a ring's second seam, a parallel, is cut
+in its own plane. Those two are the mug's unit, after PR 10424 and not in it: the
+tee needs neither.
+
+00:41Z. `canal/far-parts`, interim: no fillet is known that runs into a
+far part of itself, and for most pairs of supports it is proved impossible. The
+pair that PR 10424 carves and no proof covers (a ball inside one cylinder and
+outside the other) gets a reading, so 10424 does not wait. **A grown chamfer
+can**: two rods of radius 10 mm, axes square and 4 mm apart, its feet meet on the
+second rod at a setback of 8 mm, long before it folds. None is carved today. It
+gets its own P1 row, and carving a grown chamfer waits for it.
+
+01:15Z. `canal/far-parts` is pushed at 021d4a42775 and has no PR: the
+harness's permission check blocked the author's command that committed one more
+test change without attribution, pushed it and opened the draft. The reason given
+was oversight, and not which part. Nobody retries it. It is Ev's to decide.
+
+01:42Z. PR 10424's fix pass is in at 1d075b37277: all 14 items are
+answered, main is merged, and the tee and the shaft pass at the other two ε for the
+first time since the faster measuring. Each wall's trim now reads its own seams
+only, and a slit starts at any crossing that serves. Both reviewers confirm it.
+
+01:50Z. PR 12083's review is in: APPROVE-WITH-FIXES with one MAJOR. For a
+ball's band the certificate held against all of it. A chamfer's chord can pass
+through its support's tangent plane along the edge; the edge then turns both ways,
+and is read as one crease, because a described edge skips the whole-edge proof
+that a measured one has. It is older than the PR (a cylinder shows it on main), and
+the PR opens it to cones and rings. No chamfer is carved on a grown edge, so no
+body has it. Fixed in 12083, or refused there and filed; then the drawn second
+review.
+
+02:41Z. `canal/far-parts` reports at 021d4a42775. Fillets: proved for a
+ball outside both supports, inside both, or on a plane or a sphere; every other pair
+is read, and the fold is now asked at every size on the way, which the proof needs
+and the growth did not say. The one pair of PR 10424 that is read and not proved is
+a ball inside one cylinder and outside the other. **The mug waits for this**: a ring
+with a cylinder is not proved either. A test change and the PR wait on the
+permission. PR 10424's first reviewer confirms its fix pass, with two sentences and
+a guard's row to put right; the second is still at it.
+
+03:25Z. The search hits that `canal/far-parts` had left open, 23 of
+them, are artefacts of its steps, and 48,470 ring and cylinder shapes like a
+handle on a cup show no true touch. The reading accepts the plain mug at 1 to
+8 mm. It gives up on a few leaning handles near the stop, after about 20 s: filed
+as `the-far-parts-reading-gives-up-on-some-sound-handles`.
+
+03:27Z. PR 12072's fix pass is in at 5fd09d7a628: the 366 lawful chamfers of
+the review that pass the room check now fit, a refusal says which of three things it means, and
+a fold is named as one. I read the new bound of a chamfer's foot, and it is right; the reviewer
+confirms the pass on that head. Then its row and the gate.
+
+03:28Z. PR 10424 is confirmed by both reviewers on 1d075b37277. A last short
+list goes to the author: a check that they both found bodies for and the text says
+has none; a start of the slit that fails for its seams has to give way to the next;
+and the slit's seam, and so its name, can change with the ball's radius (its row
+goes to P1). Then the row and the gate.
+
+04:39Z. PR 12072 is confirmed. I put right four notes on wording, merged main and
+added its row (57b8cbacee7); it is out of draft and the full gate runs. The author of
+12083 had not had the review's findings of 01:35Z: they are sent again.
+
+04:45Z. PR 12072's gate: `test (kernel)` has 4,385 rows green and is red on the
+false time bar alone (`carrier_resolution`, by the bare module name `tests`; filed in
+vigil). Said on the PR. The slow set, the lints and the mesh job still run.
+
+04:52Z. PR 12072 is merged (1e51d1aed73): fits against a cone and a ring torus.
+Its gate was green but for the false time bar. PR 12083 now points at main.
