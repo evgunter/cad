@@ -515,7 +515,6 @@ fn an_edge_of_no_one_loop_is_refused_and_says_why() {
     let (session, plate) = plate(tol);
     let doc = session.committed_doc();
     let sides = rims(&session, &cap(doc, plate, CapEnd::End)).remove(0);
-    let (doc, whole) = common::placed_read(doc, Operand::from(plate), tol);
     let across = LoopProgram::Rectangle {
         centre: [
             Formula::zero(Dimension::Length),
@@ -524,11 +523,12 @@ fn an_edge_of_no_one_loop_is_refused_and_says_why() {
         width: len(0.01),
         height: len(0.1),
     };
-    let (doc, tool) = raised(&doc, vec![across], 0.02, tol);
-    let (doc, tool) = common::placed_at(&doc, tool, [0.0, 0.0, 0.005], tol);
+    let (doc, tool) = raised(doc, vec![across], 0.02, tol);
+    let up = editor_core::test_support::shift([0.0, 0.0, 0.005]);
+    let (doc, tool) = editor_core::test_support::against(doc, plate, tool, &up, tol);
     let trench = Node::Subtract {
-        from: whole,
-        tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(tool))]),
+        from: plate.into(),
+        tool: tool.into(),
     };
     let (doc, cut) = inserted(&doc, trench, tol);
     let mut session = DocSession::inline(doc, tol);
@@ -577,7 +577,7 @@ fn a_block_before_a_faces_loop_leaves_it_undrawn_where_the_run_refused() {
     let index = DocEdit::DeclareVar {
         name: VarName::new("k").expect("a name"),
         def: VarDecl::Index {
-            count: Formula::count(2),
+            count: Formula::count(3),
             after: None,
         },
     };
@@ -609,7 +609,7 @@ fn a_block_before_a_faces_loop_leaves_it_undrawn_where_the_run_refused() {
     let mut session = DocSession::inline(drawn.doc, tol);
     session.pump();
     let ran = session.landed_pair().expect("landed");
-    assert!(ran.1.value(drawn.profile).is_none(), "off the face");
+    assert!(ran.1.value(drawn.profile).is_none(), "the last circle crosses");
     assert!(ran.1.written(drawn.profile).is_some(), "read all the same");
     let step = program(&session, drawn.profile).ids[1][0];
     let outline = viewer::sketch::face_loop_drawing(ran, (drawn.profile, step), 1.0e-5);
@@ -644,12 +644,12 @@ fn a_loop_taken_keeps_the_loops_drawn_beside_it() {
 
 /// **The editor draws a face's loop as the last run did**, finding it by
 /// its step wherever the run put it: in a profile that stands, where the
-/// outline is canonical loop 0, and in one the run refused for a loop
-/// drawn outside the face.
+/// outline is canonical loop 0, and in one the run refused for a loop that
+/// crosses the outline.
 #[test]
 fn the_last_run_answers_how_it_drew_a_faces_loop() {
     let tol = Tol::witness();
-    for (at, stands) in [(ASIDE, true), (0.0, false)] {
+    for (at, stands) in [(ASIDE, true), (ASIDE + RADII[0], false)] {
         let (doc, pipe) = pipe(tol);
         let mut session = DocSession::inline(doc, tol);
         session.pump();
