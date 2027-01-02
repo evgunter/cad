@@ -501,8 +501,8 @@ The door is `screw_sweep`, and its steps, stances and refusals are
 - the self-crossing check reading the section, and with it the census of a
   thread of about ten turns or more, cut or not, which gives up
   (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`);
-- a split of a thread, which has a gate of its own
-  (`work/finethread/a-split-reads-a-screws-wall-by-its-box.md`).
+- a split of a thread by a plane that cuts it
+  (`work/finethread/a-plane-square-through-a-thread-has-no-arm-in-a-split.md`).
 
 **A sweep carries a section by a motion, and the motion can be stated in
 more than one form.** One form is a path. Another is a screw: an axis,
