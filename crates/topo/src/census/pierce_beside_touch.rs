@@ -320,8 +320,9 @@ fn a_spike_sunk_through_the_boundary_refuses() {
 
 /// **So does a pair that no vertex inside tells**: one bar through another,
 /// touching at edges alone, so that the touches' sides are all that refuses
-/// it. Each long side edge of the first passes the second's sharp corners
-/// 0.9ε inside them or outside, and so crosses their two faces 4.5ε on.
+/// it. Two edges of the first pass the second's sharp edges 0.9ε inside them
+/// or outside, and so cross the two faces there 4.5ε on. The sharp edges cross
+/// the first's faces 1.3ε from its edges.
 #[test]
 fn a_bar_through_a_bar_refuses_on_its_touches() {
     let tol = Tol::witness();
@@ -345,7 +346,7 @@ fn a_bar_through_a_bar_refuses_on_its_touches() {
             tol,
         );
         describe_as_intersections(&mut body, tol);
-        assert_eq!(crossings_in_band(&body), 4, "{off}");
+        assert_eq!(crossings_in_band(&body), 8, "{off}");
         refuses_sunk(&body, &format!("{off}"));
     }
 }

@@ -2,12 +2,14 @@
 id: main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6
 kind: issue
 title: Main red at ε 1e-6: near_tangent_pierce_poses' w60 nt e1 a4 d1e-7 prism ∪ cube fails tier 3′ CensusUndecidable
-status: dispatched
+status: closed
 opened: 2026-11-01
+closed: 2027-01-02
 priority: P1
 cost: M
 branch: splitdoor/pierce-beside-a-touch
 refs: [a-vertex-on-edge-record-alone-is-never-read-as-a-touch]
+pr: PRNUM
 ---
 
 Found by the TANGRIM inflection-ruling lane's outcome diff, on
@@ -116,3 +118,24 @@ as "the containment door refused", it reads a real pierce as nothing at
 lies short of the band's escalation, so that no member is decided inside.
 
 **The undecided sides at 1e-6** (CENSUSREAD, PR 11081). The test stops before it counts its `UNREAD` poses, so no run checks that count at 1e-6. Read off the poses' census findings directly it was 7 on main `e5036646f6`, and is 1 with PR 11081 (`w345 nt e1 a12 d1e-7, cube ∖ prism`).
+
+## Closed (2027-01-02): the crossing is the touch's
+
+PR 11081 closed the gate's hole, so the answer above is built on main. The cause
+had not moved: on main of 2027-01-02 both unions of the pose were left with the
+cube's edge against the prism's top, `CensusEscalated`, `ContainRead::Vertex`,
+margin `2.0404594e-6`, and `MayOverlap` from it. Both unions of `w345` a4
+`+1e-7` held the same escalation, which the test accepts.
+
+`census::pierce_inside` is the rule: where the containment door refuses with a
+reading wholly in the band, and the edge meets the face's boundary within the
+band's zero of the plane, there is no pierce. A box wider than the band refuses
+as before. All four unions now pass tier 3′ with no finding.
+
+`near_tangent_pierce_poses` passes at 1e-6, 1e-9 and 1.37e-12 with both pins
+out. `UNREAD` at 1e-6 is 1, as on main (`w345 nt e1 a12 d1e-7, cube ∖ prism`, a
+solid's touch with itself that no reading decides). The 9 that was measured on
+the first prototype was before PR 11081.
+
+The rows are `crates/topo/src/census/pierce_beside_touch.rs` and
+`near_tangent_pierce_poses::a_crossing_in_the_band_of_a_touch_is_the_touch`.

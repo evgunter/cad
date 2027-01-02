@@ -45,6 +45,15 @@ within the floor of its exact value with the stored origin up to 1 km off.
 Found by review 1 of `restread/ef-pierce-charge` (m3), measured by its
 fix pass.
 
+**2027-01-02 (SPLITDOOR): a crossing in the band beside a touch is the
+touch's**, and that does not narrow this row. Where the containment door refuses
+with a reading wholly in the band, and the edge meets the face's boundary within
+the band's zero of the plane, `pierce_inside` answers no pierce. What is left
+here is a box wider than the band, which may hold a crossing decided inside, so
+it refuses as before. `probe_grid` at seed `0x4e6588c9abba038c` reads the same
+with that rule and without it: at ε = 1e-12, 44, 55, 69 and 93 of 200 refused at
+`Interval`, and none at `f64`.
+
 ## What
 
 `crates/topo/src/census.rs` `pierce_span` places the crossing of a
