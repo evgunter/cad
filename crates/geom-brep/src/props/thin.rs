@@ -72,6 +72,29 @@ impl Thin {
         }
     }
 
+    /// `a·b + rest`, the product's rounding carried exactly where it is
+    /// one and enclosed where it may fall below the normal range.
+    fn product(a: f64, b: f64, rest: Interval) -> Self {
+        let (head, left) = two_product(a, b);
+        if head.abs() < EXACT_PRODUCT {
+            return Self {
+                head: 0.0,
+                rest: rest + pt(a) * pt(b),
+            };
+        }
+        Self {
+            head,
+            rest: rest + pt(left),
+        }
+        .or_refused()
+    }
+
+    /// `self²`.
+    fn square(self) -> Self {
+        let cross = pt(2.0) * pt(self.head) * self.rest + self.rest.sqr();
+        Self::product(self.head, self.head, cross)
+    }
+
     /// `1/n` for a whole number `n`, `1 ≤ n < 2⁵³`: the quotient's `f64`
     /// and its exact residual `1 − head·n` over `n`.
     fn share_of(n: f64) -> Self {
@@ -112,7 +135,7 @@ impl Thin {
         }
         let k = (t / core::f64::consts::FRAC_PI_2).round();
         let r = Self::exact(t) - Self::exact(k) * Self::quarter_turn();
-        let r2 = r * r;
+        let r2 = r.square();
         let dropped = Self {
             head: 0.0,
             rest: Interval::from_bounds(0.0, 1.0),
@@ -181,18 +204,7 @@ impl Mul for Thin {
 
     fn mul(self, o: Self) -> Self {
         let cross = pt(self.head) * o.rest + pt(o.head) * self.rest + self.rest * o.rest;
-        let (head, left) = two_product(self.head, o.head);
-        if head.abs() < EXACT_PRODUCT {
-            return Self {
-                head: 0.0,
-                rest: cross + pt(self.head) * pt(o.head),
-            };
-        }
-        Self {
-            head,
-            rest: cross + pt(left),
-        }
-        .or_refused()
+        Self::product(self.head, o.head, cross)
     }
 }
 
