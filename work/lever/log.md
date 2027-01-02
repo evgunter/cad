@@ -217,3 +217,12 @@ need a class were found to give no wrong answer where probed, and wait for the
 shorter run (PR 12084). **Ruled: the parallelism cap is not built now.** Its run
 is not on any merged branch, and three doors know it only from below, so it would
 bring back the refusal by operand order.
+
+## 2027-01-02, 16:30Z: the pen's first review refutes its claim
+
+PR 12468: REQUEST-CHANGES. A pen held as the last written coordinate and a sum is
+rounded at the size of the sum. An outline that runs back toward the origin has a
+large sum at a small place, and ends up to 28ε off where main is exact, refuses
+where main builds, and can leave a union in two solids. The survey drew only
+outlines that stay near their written height. The author widens it, and looks for
+a form that is never worse than either. Leaving main's pen is a possible answer.
