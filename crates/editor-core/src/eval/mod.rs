@@ -308,10 +308,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     #[must_use]
     pub fn held_version(&self, doc_ref: &crate::ident::DocRef, tol: Tol) -> Option<HeldVersion> {
         let doc = self.parts.documents().remove(doc_ref)?;
-        Some(match crate::persist::canonical_bytes(&doc, tol) {
-            Ok(bytes) if crate::ident::ContentPin::of_bytes(&bytes) == doc_ref.pin => {
-                HeldVersion::Version(bytes)
-            }
+        Some(match crate::persist::Version::of(&doc, tol) {
+            Ok(version) if version.pin() == doc_ref.pin => HeldVersion::Version(version),
             Ok(_) | Err(_) => HeldVersion::OffPin,
         })
     }
@@ -1297,20 +1295,22 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
     /// # Errors
     ///
     /// A port its members hold no body at (a measure's, an assertion's,
-    /// a profile's or a datum's family, or a family of bodies' port 1)
-    /// refuses as the operand it is not, in its own word. Nothing else
-    /// refuses here: a family whose names do not gather failed when it
-    /// was made.
+    /// a profile's or a datum's family, or an axis or a space beside its
+    /// members' bodies) refuses as the operand it is not, in its own word.
+    /// Nothing else refuses here: a family whose names do not gather
+    /// failed when it was made.
     pub fn bodies(&self, port: u8) -> Result<&FamilyBodies<T>, NodeErrorKind> {
-        let slot = self.gathered.0.get(usize::from(port)).unwrap_or_else(|| {
-            unreachable!(
-                "node {:?}: a family's port {port} past a split's two",
-                self.node
-            )
-        });
-        if let Some(bodies) = slot.get() {
+        let slot = self.gathered.0.get(usize::from(port));
+        if let Some(bodies) = slot.and_then(|slot| slot.get()) {
             return Ok(bodies);
         }
+        // Beside its members' bodies: a revolve's axis, a split's tool, an
+        // operation's space.
+        let ports = self.ports();
+        let beside = !ports.is_empty() && !ports.contains(&port);
+        let Some(slot) = slot.filter(|_| !beside) else {
+            return Err(wire::not_of_bodies(self));
+        };
         let gathered = wire::gather_bodies(self, port)?;
         Ok(slot.get_or_init(|| gathered))
     }
@@ -2222,6 +2222,12 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
     /// pieces of a cut `⊔`, whose own tables spell them as the holder's
     /// does.
     pub by: Option<RecipeNodeId>,
+    /// **The instances the holder came in through since it took these**,
+    /// innermost first: each marks the holder's names, and so what the
+    /// holder calls a piece's ([`Self::spelled`]). A piece's own pieces say
+    /// theirs, against the piece, so what is read out of the holder is read
+    /// through [`Reached`], which puts the holder's on.
+    pub marks: Vec<RecipeNodeId>,
     /// The pieces, in member order.
     pub pieces: Vec<Piece<T>>,
 }
@@ -2243,7 +2249,8 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// Whether it is a family, whatever its count, and less the members
     /// the `⊔` leaves out: its names say which member each body is.
     pub family: bool,
-    /// Its names, indexing `bodies` by position: the member's own.
+    /// Its names, indexing `bodies` by position: the member's own, as the
+    /// document that listed it spells them.
     pub table: Arc<crate::names::NameTable>,
     /// What it carries from its member ([`Carry`]): its records,
     /// keyed in `bodies[0]`'s arena, what the census at the `⊔`'s door
@@ -2252,6 +2259,44 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Pieces<T> {
+    /// `table`, a piece's, with the holder's marks on it: whose names they
+    /// are where the piece is read out of the holder.
+    pub(crate) fn marked(
+        &self,
+        table: &Arc<crate::names::NameTable>,
+    ) -> Result<Arc<crate::names::NameTable>, crate::names::NamingError> {
+        crate::names::marked_through(table, &self.marks)
+    }
+
+    /// `table`, the names of the piece read through `read`, as the holder's
+    /// own table spells them: keyed by the piece, under the holder's marks.
+    pub(crate) fn spelled(
+        &self,
+        read: crate::VarId,
+        table: &Arc<crate::names::NameTable>,
+    ) -> Result<Arc<crate::names::NameTable>, crate::names::NamingError> {
+        match self.by {
+            Some(by) => self.marked(&Arc::new(crate::names::member_view(by, read, table)?)),
+            None => self.marked(table),
+        }
+    }
+
+    /// Whether a piece of the holder's, or a piece within one, has `name`,
+    /// as a read of that piece spells it.
+    pub(crate) fn names(&self, name: &crate::names::StableName) -> bool {
+        let mut own = std::borrow::Cow::Borrowed(name);
+        for &instance in self.marks.iter().rev() {
+            match (crate::names::PlacedPart { instance }).unmarked(&own) {
+                Some(of) => own = std::borrow::Cow::Owned(of),
+                None => return false,
+            }
+        }
+        self.pieces.iter().any(|piece| {
+            piece.table.denotes(&own).is_some()
+                || (piece.carry.pieces.as_ref()).is_some_and(|within| within.names(&own))
+        })
+    }
+
     /// The one piece read through `read`; `None` where no piece is, and
     /// where two are (a `⊔` reading one body twice), which a read
     /// cannot tell apart.
@@ -2260,6 +2305,65 @@ impl<T: topo::AtRestPolicy + Decide> Pieces<T> {
         let mut held = self.pieces.iter().filter(|p| p.read == read);
         let one = held.next()?;
         held.next().is_none().then_some(one)
+    }
+}
+
+/// **A piece that a path reaches** ([`crate::VarDef::Pick`]), as this
+/// document reads it: its names, and what it carries, are the piece's with
+/// the marks of the holders gone down through, which the piece alone does
+/// not have. So it hands out the two, and not the piece.
+pub(crate) struct Reached<'v, T: topo::AtRestPolicy + Decide> {
+    piece: &'v Piece<T>,
+    /// Every instance on the way to it, innermost first.
+    marks: Vec<RecipeNodeId>,
+}
+
+impl<'v, T: topo::AtRestPolicy + Decide> Reached<'v, T> {
+    /// The piece `path` reaches in `pieces`; the place of the first step
+    /// that names none, where one does. An empty path names none.
+    pub(crate) fn along(
+        pieces: Option<&'v Pieces<T>>,
+        path: &[crate::VarId],
+    ) -> Result<Self, usize> {
+        let mut pieces = pieces;
+        let mut marks = Vec::new();
+        let mut reached = None;
+        for (at, &step) in path.iter().enumerate() {
+            let held = pieces.ok_or(at)?;
+            let piece = held.piece(step).ok_or(at)?;
+            marks.splice(0..0, held.marks.iter().copied());
+            pieces = piece.carry.pieces.as_deref();
+            reached = Some(piece);
+        }
+        let piece = reached.ok_or(0usize)?;
+        Ok(Self { piece, marks })
+    }
+
+    /// **The piece's names as this document spells them**: with the mark of
+    /// every instance on the way to it, so that they say which copy it is
+    /// of, and in that copy which piece.
+    pub(crate) fn names(&self) -> Result<Arc<crate::names::NameTable>, crate::names::NamingError> {
+        crate::names::marked_through(&self.piece.table, &self.marks)
+    }
+
+    /// **What the piece carries**, its own pieces with the same marks.
+    pub(crate) fn carry(&self) -> Carry<T> {
+        self.piece.carry.marked(&self.marks)
+    }
+
+    /// The read that its `⊔` took it through.
+    pub(crate) fn read(&self) -> crate::VarId {
+        self.piece.read
+    }
+
+    /// Whether it is a family ([`Piece::family`]).
+    pub(crate) fn family(&self) -> bool {
+        self.piece.family
+    }
+
+    /// Its bodies ([`Piece::bodies`]).
+    pub(crate) fn bodies(&self) -> &'v [Option<Framed<T>>] {
+        &self.piece.bodies
     }
 }
 
@@ -2920,9 +3024,10 @@ pub enum NodeErrorKind {
     /// "Constructing a coincidence"; [`crate::trace`]), naming the step
     /// and the traced face.
     Trace(crate::trace::TraceRefusal),
-    /// The extrude op refused.
+    /// The extrude op refused. A loop it names is the profile's written
+    /// one ([`ProfilePieces::written_loop`]).
     Extrude(ExtrudeError),
-    /// The revolve op refused.
+    /// The revolve op refused, its loops as [`Self::Extrude`]'s.
     Revolve(RevolveError),
     /// A TUBE door refused — the solid door's or the hollow door's.
     ///
@@ -3014,9 +3119,12 @@ pub enum NodeErrorKind {
     },
     /// The loft BODY assembly refused (M6-3): every door named on
     /// [`sweep::LoftError`] — geometry, section-profile validation,
-    /// Euler assembly, pcurve mint, stacking orientation.
+    /// Euler assembly, pcurve mint, stacking orientation. A loop it
+    /// names is one of every section, and is numbered as the first
+    /// section's profile writes it.
     Loft(sweep::LoftError),
-    /// The path sweep refused ([`PathSweepRefusal`]).
+    /// The path sweep refused ([`PathSweepRefusal`]), its loops as
+    /// [`Self::Extrude`]'s.
     PathSweep(PathSweepRefusal),
     /// The screw sweep refused ([`ScrewSweepRefusal`]).
     ScrewSweep(Box<ScrewSweepRefusal>),
@@ -3413,7 +3521,13 @@ pub enum NodeErrorKind {
     /// and every number — at `f64` the fold is the identity, and at a
     /// bracket scalar each number is the infimum the kernel's own gates
     /// meter. The node never passes its input body through.
-    Shell(Box<topo::ShellError<f64>>),
+    Shell {
+        /// The op's refusal.
+        error: Box<topo::ShellError<f64>>,
+        /// The faces its sentence names ([`topo::ShellError::site`]), in
+        /// the operand's names. Boxed, as the other sites are.
+        site: Box<Site>,
+    },
     /// **This evaluation scalar cannot form the shell door's call.**
     /// The door validates what it built with a certified claim, so it
     /// is formed only at a scalar with certification rights; a dual
@@ -3450,6 +3564,13 @@ pub enum NodeErrorKind {
     DraftLaneUnsupported {
         /// The scalar that has no door ([`geom_core::Real::NAME`]).
         scalar: &'static str,
+    },
+    /// **A least draft claim asks nothing** ([`crate::Claim::LeastDraft`]):
+    /// it is of no face, or at an angle that no face can be asked. It is
+    /// no verdict, so it is never read as one that holds.
+    LeastDraft {
+        /// Which.
+        error: Box<crate::mould::LeastDraftRefusal>,
     },
     /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
     /// M4 PR 4 pins the document semantics — a per-node failure
@@ -3641,15 +3762,16 @@ impl NodeErrorKind {
     }
 
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's, a blend's and a draft's own site, read
-    /// through a refusal that quotes one ([`Self::raised`]). Empty for every
+    /// ([`SiteEntry`]): a boolean's, a blend's, a shell's and a draft's own
+    /// site, read through a refusal that quotes one ([`Self::raised`]). Empty for every
     /// other arm, and for a refusal that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
         match self.raised() {
-            Self::Blend { site, .. } | Self::Boolean { site, .. } | Self::Draft { site, .. } => {
-                &site.entries
-            }
+            Self::Blend { site, .. }
+            | Self::Boolean { site, .. }
+            | Self::Shell { site, .. }
+            | Self::Draft { site, .. } => &site.entries,
             _ => &[],
         }
     }
@@ -3976,7 +4098,8 @@ impl crate::spoken::Say for NodeErrorKind {
                 match slot.kind() {
                     crate::SlotKind::Is(crate::VarKind::Body)
                     | crate::SlotKind::Placeable
-                    | crate::SlotKind::Cleared => "a body or a source",
+                    | crate::SlotKind::Cleared
+                    | crate::SlotKind::Leaning => "a body or a source",
                     crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
                     crate::SlotKind::Is(crate::VarKind::Path) => "a path",
                     _ => "something",
@@ -4348,12 +4471,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 "): ",
                 Said(refusal.as_ref(), by)
             ),
-            Self::Shell(e) => write!(
-                f,
-                "the shell op refused: {}",
-                // reads-at: build — a node's refusal is read at the build that ran it
-                e.render(geom_brep::recourse::Reading::Build)
-            ),
+            Self::Shell { error, site } => crate::verbs::shell::say_refusal(f, by, error, site),
             Self::ShellLaneUnsupported { scalar } => write!(
                 f,
                 "the shell door has no lane at the {scalar} scalar: hollowing validates what it \
@@ -4361,6 +4479,7 @@ impl crate::spoken::Say for NodeErrorKind {
                  base-scalar evaluation beside this one is where the shell is built"
             ),
             Self::Draft { error, site } => crate::verbs::draft::say_refusal(f, by, error, site),
+            Self::LeastDraft { error } => write!(f, "{error}"),
             Self::DraftLaneUnsupported { scalar } => write!(
                 f,
                 "a draft certifies what it built, and the {scalar} scalar certifies nothing. \
@@ -4460,7 +4579,7 @@ impl NodeErrorKind {
             }),
             // The operation that an allowance reaches
             // (`verbs::VerbOut::need`).
-            Self::Shell(refusal) => Holds::Own(refusal.capped()),
+            Self::Shell { error, .. } => Holds::Own(error.capped()),
             Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
                 Holds::Own(findings.capped())
             }
@@ -4522,6 +4641,7 @@ impl NodeErrorKind {
             | Self::ShellLaneUnsupported { .. }
             | Self::Draft { .. }
             | Self::DraftLaneUnsupported { .. }
+            | Self::LeastDraft { .. }
             | Self::WitnessBifurcation(_)
             | Self::SpaceMismatch { .. }
             | Self::CrossingUnverified { .. }
@@ -5995,12 +6115,11 @@ fn probe_env<'e, T: EvalScalar>(
         .var_ids()
         .into_iter()
         .filter(|var| !ev.env.bindings.contains_key(var) && !ev.env.refused.contains_key(var))
+        .filter(|&var| ev.env.size(var).is_err())
         .collect();
     let defined = unbound.iter().any(|&var| {
-        matches!(
-            doc.var(var).map(crate::Var::def),
-            Some(crate::var::VarDef::Defined(_))
-        )
+        let computed = doc.var(var).and_then(|held| held.def().computed());
+        computed == Some(crate::var::Computed::ByFormula)
     });
     let counts: Vec<(crate::VarId, crate::expr::ParamValue<T>)> = unbound
         .into_iter()
@@ -6274,8 +6393,8 @@ impl PriorSeat {
 /// ([`Evaluation::held_version`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HeldVersion {
-    /// The version's canonical bytes, which hash to its pin.
-    Version(Vec<u8>),
+    /// The version, of that pin.
+    Version(crate::persist::Version),
     /// A document read for the pin whose canonical bytes do not hash to
     /// it, or that does not serialize: no version of that pin.
     OffPin,
@@ -8379,15 +8498,6 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
     let reads = appearance::Reads {
         ports: doc.output_ports(),
         feeds: doc.feeds(),
-        parted: doc
-            .appearance()
-            .keys()
-            .filter(|key| {
-                doc.read_of(crate::doc::NameCarrier::of_key(key))
-                    .parts(&key.name)
-            })
-            .cloned()
-            .collect(),
     };
     let index_of = |node: RecipeNodeId, port: u8, body: u32| {
         nodes
@@ -9272,6 +9382,13 @@ where
                                 };
                                 NodeErrorKind::Expr { slot, source }
                             }
+                            crate::measure::Claim::LeastDraft { .. } => NodeErrorKind::Expr {
+                                slot: SlotId::LeastDraft,
+                                source,
+                            },
+                            crate::measure::Claim::Releases { .. } => {
+                                unreachable!("a release evaluates no expression")
+                            }
                             crate::measure::Claim::Value { .. } if index == 0 => {
                                 NodeErrorKind::PayloadExpr {
                                     what: "the assertion's value",
@@ -9311,6 +9428,10 @@ where
                 }
                 crate::measure::Claim::Clearance { .. } => {
                     wire::OpInput::Clearance { node, payload }
+                }
+                crate::measure::Claim::Releases { .. }
+                | crate::measure::Claim::LeastDraft { .. } => {
+                    wire::OpInput::Mould { node, payload }
                 }
             }
         }
@@ -9766,6 +9887,19 @@ mod tag {
             READS = 1,
             LEFT_OUT = 2,
             ROWS = 3,
+        }
+        /// The word of an extrude that states a slide
+        /// ([`super::slots::states_no_slide`]), written only by one: its
+        /// walls are read for a lean, though the slide come to zero.
+        slide {
+            STATED = 1,
+        }
+        /// The mode of a shell's opening ([`topo::OpeningMode`]), written
+        /// only by an opened one.
+        opening_mode {
+            FLAT = 1,
+            SQUARE = 2,
+            MITRED = 3,
         }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
@@ -10509,6 +10643,9 @@ where
                 crate::verbs::blend::CHAMFER_SLOTS,
             );
         }
+        // A closed shell feeds no name, and an opened one its names, at
+        // least one, and then its mode.
+        //
         // The open list feeds IN ORDER, because the order is meaning:
         // the first designated face of a chart carries the rim, so two
         // shells naming the same faces in different orders mint
@@ -10524,9 +10661,17 @@ where
                 &mut h,
                 node,
                 defs,
-                selected(selections, *open),
+                open.opening()
+                    .map_or(&[], |opening| selected(selections, opening.faces)),
                 crate::verbs::shell::SHELL_SLOTS,
             );
+            if let Some(opening) = open.opening() {
+                h.write_tag(match opening.mode {
+                    topo::OpeningMode::Flat => tag::opening_mode::FLAT,
+                    topo::OpeningMode::Square => tag::opening_mode::SQUARE,
+                    topo::OpeningMode::Mitred => tag::opening_mode::MITRED,
+                });
+            }
         }
         // The walls, as the shell's open faces; the plane and the pull
         // are pose reads, fed as a split's tool is.
@@ -10560,6 +10705,7 @@ where
                 // Tag 4 was a retired primitive's: a content-key tag is
                 // an identity, so it retired with it and is not reused.
                 P::Solids { .. } => 5,
+                P::Diameter { .. } => 6,
             });
             for &r in primitive.refs() {
                 let names = selected(selections, r);
@@ -10600,6 +10746,25 @@ where
                 }
             }
         }
+        // A claim about a mould: its pull is keyed with the poses, its
+        // angle's value is fed below, and its body is a read. A least
+        // draft of a whole body and one of a selection are told apart
+        // here, so that a selection of nothing is not every face.
+        Node::Assertion(crate::measure::Claim::Releases { body: _, pull: _ }) => h.write_tag(8),
+        Node::Assertion(crate::measure::Claim::LeastDraft {
+            faces,
+            pull: _,
+            angle: _,
+        }) => match selections(*faces) {
+            None => h.write_tag(9),
+            Some(select) => {
+                h.write_tag(10);
+                h.write_u64(select.names.len() as u64);
+                for name in &select.names {
+                    feed_stable_name(&mut h, name);
+                }
+            }
+        },
         // A tube's WINDOW VARIANT is recipe payload, not a slot: which
         // variant it is decides whether the node has window slots at
         // all, so re-authoring a full ring into an arc must move the
@@ -10691,10 +10856,10 @@ where
                 }
             }
         }
-        // The form of the motion, and how a screw's section stands to its
-        // axis: which numbers the slots are.
+        // The form of the motion, how a screw's section stands to its axis
+        // and what says how far it goes: which numbers the slots are.
         Node::Sweep { section: _, motion } => {
-            use crate::node::{ScrewStance, SweepMotion};
+            use crate::node::{ScrewExtent, ScrewStance, SweepMotion};
             h.write_tag(match motion {
                 SweepMotion::Path { .. } => 0,
                 SweepMotion::Screw { stance, .. } => match stance {
@@ -10703,6 +10868,12 @@ where
                     ScrewStance::Across { .. } => 3,
                 },
             });
+            if let SweepMotion::Screw { extent, .. } = motion {
+                h.write_tag(match extent {
+                    ScrewExtent::Turns(_) => 0,
+                    ScrewExtent::Length(_) => 1,
+                });
+            }
         }
         // Fully expressed by tag plus slots: their whole recipe payload
         // is either an input edge (excluded from the key by design — the
@@ -10711,9 +10882,15 @@ where
         Node::Extrude {
             profile: _,
             distance: _,
-            slide: _,
+            slide,
+        } => {
+            let nominal = [crate::SketchAxis::X, crate::SketchAxis::Y]
+                .map(|axis| slots::scalar(nominal_values, SlotId::Slide(axis)));
+            if !slots::states_no_slide(slide, defs, nominal) {
+                h.write_tag(tag::slide::STATED);
+            }
         }
-        | Node::Revolve {
+        Node::Revolve {
             profile: _,
             axis: _,
             angle: _,
@@ -11712,7 +11889,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::BandSection => 58,
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
-        S::Copy => 69,
+        S::OfPart => 69,
         S::Turn => 70,
         S::BandFace => 34,
         S::BandTrim => 35,
@@ -11723,6 +11900,9 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::Inner => 42,
         S::Rim => 43,
         S::HoleRim => 44,
+        S::RimStrip => 75,
+        S::RimCrossing => 76,
+        S::WallEnd => 77,
         S::Member => 57,
         // 40 was a part's entity qualifier's and 51 a placed copy's,
         // retired with them: a copy's names are its source's; 26 was a
@@ -11791,6 +11971,14 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(circle(*c));
             role(h, *r);
         }
+    };
+    let region = |h: &mut SegFeed<'a>, r: &crate::names::RegionRef| match r {
+        crate::names::RegionRef::Drawn { step, member: at } => {
+            member(h, at);
+            h.write_tag(1);
+            h.write_id(step.0);
+        }
+        crate::names::RegionRef::Section => h.write_tag(2),
     };
     // A run of pieces: one piece feeds as that piece, so a one-piece
     // run digests as the bare locator did; several feed under a tag no
@@ -11863,8 +12051,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
     h.write_tag(seg_content_tag(SegTag::of(seg)));
     match seg {
         RoleSeg::OutputBody => {}
-        RoleSeg::Cap(c) => {
+        RoleSeg::Cap(c, r) => {
             h.write_tag(cap(*c));
+            region(h, r);
         }
         RoleSeg::Lateral(r) => {
             run(h, r);
@@ -11959,8 +12148,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(mer(*m));
             pv(h, v);
         }
-        RoleSeg::RevolveCap(m) => {
+        RoleSeg::RevolveCap(m, r) => {
             h.write_tag(mer(*m));
+            region(h, r);
         }
         RoleSeg::Pole(v) => {
             pv(h, v);
@@ -12044,7 +12234,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         | RoleSeg::BandSection { vertex } => {
             h.name(vertex);
         }
-        RoleSeg::BandFace(names) => {
+        RoleSeg::BandFace(names) | RoleSeg::RimStrip(names) | RoleSeg::WallEnd(names) => {
             h.write_u64(names.len() as u64);
             for n in names {
                 h.name(n);
@@ -12054,20 +12244,23 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(edge);
             h.write_tag(rim(*support));
         }
-        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::Copy(n) => {
+        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::OfPart(n) => {
             h.name(n);
         }
         RoleSeg::BandCut(n) => {
             h.name(n);
         }
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+        RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
             h.name(edge);
             h.write_u64(band.len() as u64);
             for n in band {
                 h.name(n);
             }
+            if let RoleSeg::BandCross { sense, .. } = seg {
+                feed_sense(h, sense);
+            }
         }
-        // The shell's three roles. Each wraps one source name; the hole
+        // The shell's roles. Two wrap one source name; the hole
         // rim carries its pairing index beside it, the way `Instance`
         // carries `i`.
         RoleSeg::Inner(n) => h.name(n),
@@ -12075,6 +12268,15 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         RoleSeg::HoleRim { of, hole } => {
             h.write_u64(u64::from(*hole));
             h.name(of);
+        }
+        RoleSeg::RimCrossing {
+            edge,
+            hollow,
+            enters,
+        } => {
+            h.name(edge);
+            h.name(hollow);
+            h.write_u64(u64::from(*enters));
         }
     }
 }
@@ -12527,14 +12729,16 @@ mod tag_vocabulary_tests {
             seen.push((*seg, tag));
         }
         assert_eq!(seen.len(), SegTag::ALL.len());
-        // The newest words, pinned: the carried-in read key and the
-        // shell's three roles, read off the source the numbers were
-        // committed in.
+        // The carried-in read key and the shell's roles, pinned, read off
+        // the source the numbers were committed in.
         for (seg, want) in [
             (SegTag::From, 52),
             (SegTag::Inner, 42),
             (SegTag::Rim, 43),
             (SegTag::HoleRim, 44),
+            (SegTag::RimStrip, 75),
+            (SegTag::RimCrossing, 76),
+            (SegTag::WallEnd, 77),
         ] {
             assert_eq!(seg_content_tag(seg), want, "{seg:?}'s committed number");
         }
@@ -12714,7 +12918,7 @@ mod bundle_key {
     }
 
     fn key(bundle: &[Constraint]) -> crate::eval::ContentKey {
-        key_over(&|_| None, bundle)
+        key_over(&|_, _| crate::param_source::Known::Itself, bundle)
     }
 
     fn key_over(
@@ -12776,7 +12980,10 @@ mod bundle_key {
     #[test]
     fn a_values_constant_zero_form_moves_the_key() {
         let zero = crate::expr::Expr::zero(crate::expr::Dimension::Angle);
-        let defined = |var| (var == BY).then_some(&zero);
+        let defined = |var, _| match var == BY {
+            true => crate::param_source::Known::By(&zero),
+            false => crate::param_source::Known::Itself,
+        };
         let bundle = [value(Coord::SPIN)];
         assert_ne!(
             key_over(&defined, &bundle),
@@ -12849,8 +13056,56 @@ mod name_feed_tests {
         StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
         }
+    }
+
+    /// **Caps over two regions key apart**, by the step that opens each
+    /// and by its member. The key's other inputs are not enough to tell
+    /// two selections of one body apart: only the ids that the naming
+    /// key adds would, and an equal content key says equal content.
+    #[test]
+    fn a_caps_region_is_in_its_key() {
+        use crate::RegionRef::{Drawn, Section};
+        use crate::names::MeridianEnd;
+        use crate::node::StepId;
+        let step = |n| StepId::new(0, n);
+        let k = crate::VarId::new(1, 9);
+        let regions = [
+            Section,
+            Drawn {
+                step: step(3),
+                member: Vec::new(),
+            },
+            Drawn {
+                step: step(4),
+                member: Vec::new(),
+            },
+            Drawn {
+                step: step(3),
+                member: vec![(k, 0)],
+            },
+            Drawn {
+                step: step(3),
+                member: vec![(k, 1)],
+            },
+        ];
+        let keys: std::collections::BTreeSet<ContentKey> = regions
+            .iter()
+            .flat_map(|r| {
+                [
+                    RoleSeg::Cap(CapEnd::End, r.clone()),
+                    RoleSeg::RevolveCap(MeridianEnd::End, r.clone()),
+                ]
+            })
+            .map(|seg| {
+                key(&StableName {
+                    path: vec![seg],
+                    ..leaf(1)
+                })
+            })
+            .collect();
+        assert_eq!(keys.len(), 2 * regions.len());
     }
 
     /// `name` one level deeper, held in turn by each shape a segment
@@ -12866,6 +13121,7 @@ mod name_feed_tests {
             2 => RoleSeg::BandCross {
                 edge: NameRef::new(leaf(8)),
                 band: vec![name],
+                sense: crate::names::Sense::Enters,
             },
             3 => RoleSeg::SectionEdge { face: r },
             _ => RoleSeg::Seam {

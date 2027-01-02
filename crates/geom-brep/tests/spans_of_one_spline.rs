@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, StoresFoot};
-use geom_brep::curve_pair::{Hit, MeetRefusal, Meetings, Span, meet};
+use geom_brep::curve_pair::{AsOne, Hit, MeetRefusal, Meetings, Span, meet};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::{ParamSymbol, with_session_retry};
 use geom_core::{Band, Interval, Point3, Sym, SymBudget, SymRetry, SymRules};
@@ -52,7 +52,7 @@ fn a_run_beside_a_crossing_settles_only_with_the_crossing() {
         band(),
     );
     let crosses = |met: &Meetings<f64>| {
-        met.points.iter().chain(met.beside.iter()).any(|m| {
+        met.every().any(|m| {
             matches!((m.on_a, m.on_b), (Hit::On { t, .. }, Hit::On { t: u, .. })
                 if (t - 0.067).abs() < 1e-3 && (u - 0.933).abs() < 1e-3)
         })
@@ -65,7 +65,10 @@ fn a_run_beside_a_crossing_settles_only_with_the_crossing() {
 
 fn answered<T: StoresFoot>(met: &Result<Meetings<T>, MeetRefusal<T>>, n: usize, label: &str) {
     match met {
-        Ok(m) => assert_eq!((m.points.len(), m.shared), (n, None), "{label}"),
+        Ok(m) => {
+            assert_eq!(m.points.len(), n, "{label}");
+            assert!(matches!(m.as_one(), AsOne::Two), "{label}: a run");
+        }
         Err(r) => panic!("{label}: the pair settles: {:?}", r.fault),
     }
 }
@@ -172,10 +175,13 @@ fn a_crossing_where_the_run_ends_is_not_lost_over_a_box() {
             &Span::new(&d, (f(0.0), f(t))),
             band(),
         )
-        .map(|met| (met.shared, met.points.len(), met.beside.len()))
+        .map(|met| match met.as_one() {
+            AsOne::Two => 0,
+            AsOne::One { beside, .. } => beside.len(),
+        })
     });
     assert!(
-        said.as_ref().map_or(true, |&(_, _, beside)| beside > 0),
+        said.as_ref().map_or(true, |&beside| beside > 0),
         "settled without the crossing: {said:?}"
     );
 }

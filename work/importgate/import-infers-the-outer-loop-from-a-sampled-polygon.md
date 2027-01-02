@@ -38,3 +38,8 @@ A ring clear outside a candidate ends it (`contains_all = false; break`), and on
 ## Merged from `step-import-reads-area-signs-raw-outside-decide` (2026-12-24)
 
 The orientation check reads each polygon's shoelace area by its raw sign (`area == 0.0`, `is_sign_positive`), summed about the chart's origin, so a thin ring far along its chart can cancel to rounding and refuse a valid face as `OrientationContradicts`. `geom_brep::PolygonOrientation::of_polygon` (PR 8777) gives the exact sign.
+
+## Two more files that it refuses (2027-01-02, PR 12431)
+
+- **A hole close by a narrow cone's rim, where the cone is cut through its apex.** That bound is read along the cone's axis, at 256 samples to an edge. Half a cone of radius 0.25 and height 15 with a pocket 0.7 mm off its rim (12 µm, seen along the axis) refuses at `CAD_TOLERANCE_EPS=1e-6` where the file states no bound outer and begins the pocket at its second corner. Begun at its first it reads, and so does every beginning at 1e-9 and 1.37e-12, or with the pocket 1 mm off.
+- **A bound with an edge trimmed out of a longer spline.** `ring_samples` walks the spline's whole domain, and the polygon runs off the bound. The review of PR 12431 restated the conic edges of 1,634 cone walls so, and the chart refused 53 of them. The reading along the axis takes each edge's own stretch (`geometry::taken`); PR 11562 does it for every edge.

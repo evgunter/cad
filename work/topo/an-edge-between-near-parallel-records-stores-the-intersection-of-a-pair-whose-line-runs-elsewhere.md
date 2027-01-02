@@ -76,4 +76,4 @@ A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge
 - `crates/topo/README.md` `[topo.one-record.rest]`: two records at an edge are their intersection;
 - DESIGN `[topology.tiers]`: this body's boundary is legal, and it passes tier 3 at volume 103.
 
-Two open PRs change code on this path. PR 10868 (`restfront/open-edge`) changes `describe_edges` and certifies a line between two planes at any angle by incidence alone. PR 11333 (`lever/faces-stay-two`) lets undecided neighbours stand, which is where length 40 refuses today.
+Two open PRs change code on this path. PR 10868 (`restfront/open-edge`) changes `describe_edges` and certifies a line between two planes at any angle by incidence alone, so two planes within ε of each other over the whole edge pass with any line that lies in both. PR 11333 (`lever/faces-stay-two`) lets undecided neighbours stand, which is where length 40 refuses today.

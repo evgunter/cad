@@ -19,7 +19,7 @@
 //! one is a per-kind rule (a conic's axis, a plane's outward normal),
 //! stated where the map is applied.
 
-use geom_core::{Point3, Real, RigidMotion, UnitVec3, Vec3};
+use geom_core::{Point3, Real, RigidMotion, SwingPlane, UnitVec2, UnitVec3, Vec3};
 
 use crate::Line;
 
@@ -68,6 +68,31 @@ impl<T: Real> Frame<T> {
         Self { motion: *motion }
     }
 
+    /// **Whether `other` stores this frame's numbers, each read by
+    /// `same`**: the origin and all three axes. The content comparisons
+    /// ([`crate::Surface::shares_content_by`],
+    /// [`crate::Curve3::same_content_by`]) leave the second axis to the other
+    /// two, which state it to the frame's rounding; a reading of the stored
+    /// one can differ by that.
+    ///
+    /// The second axis is read without the sign of a zero in it, which says
+    /// which way a placement was written and not where it stands: a plane run
+    /// back stores `−0` where the same plane built there stores `0`.
+    #[must_use]
+    pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
+        // `−0 + 0` is `0`, and any other value is itself.
+        let unsigned = |v: Vec3<T>| Vec3::new(v.x + T::zero(), v.y + T::zero(), v.z + T::zero());
+        let (o, p) = (self.origin(), other.origin());
+        let [v, w] = [self, other].map(|frame| frame.motion.v().get());
+        same(o.x, p.x)
+            && same(o.y, p.y)
+            && same(o.z, p.z)
+            && vec(self.axis(), other.axis())
+            && vec(self.u_ref(), other.u_ref())
+            && vec(unsigned(v), unsigned(w))
+    }
+
     /// The motion this frame is.
     #[must_use]
     pub fn motion(&self) -> RigidMotion<T> {
@@ -83,7 +108,7 @@ impl<T: Real> Frame<T> {
     /// The third axis.
     #[must_use]
     pub fn axis(&self) -> Vec3<T> {
-        self.motion.w().get()
+        self.motion.linear().c2
     }
 
     /// The third axis, as the witness it is.
@@ -95,7 +120,7 @@ impl<T: Real> Frame<T> {
     /// The first axis, square to [`Self::axis`].
     #[must_use]
     pub fn u_ref(&self) -> Vec3<T> {
-        self.motion.u().get()
+        self.motion.linear().c0
     }
 
     /// The first axis, as the witness it is.
@@ -110,20 +135,20 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&self.motion.with_origin(origin))
     }
 
-    /// **The unit radial direction at azimuth `u`**, `u_ref·cos u +
-    /// v_ref·sin u`: the azimuthal frame's own reading
-    /// ([`crate::azimuth`]'s `Radial`), for a caller outside the crate.
+    /// **The radial direction at azimuth `u`**, `u_ref·cos u +
+    /// v_ref·sin u` ([`RigidMotion::swing`]).
     #[must_use]
-    pub fn radial(&self, u: T) -> Vec3<T> {
-        crate::azimuth::frame(self, u).radial.0
+    pub fn radial(&self, u: T) -> UnitVec3<T> {
+        self.motion
+            .swing(SwingPlane::Azimuth, UnitVec2::of_angle(u))
     }
 
     /// **The radial direction's derivative in the azimuth**, `u_ref·(−sin
-    /// u) + v_ref·cos u`: the azimuthal frame's `Tangential`, beside
-    /// [`Self::radial`].
+    /// u) + v_ref·cos u`: [`Self::radial`] a quarter turn on.
     #[must_use]
-    pub fn tangential(&self, u: T) -> Vec3<T> {
-        crate::azimuth::frame(self, u).tangential.0
+    pub fn tangential(&self, u: T) -> UnitVec3<T> {
+        let quarter_on = UnitVec2::of_angle(u).quarter_turn();
+        self.motion.swing(SwingPlane::Azimuth, quarter_on)
     }
 
     /// `axis × u_ref`, the second axis.
@@ -391,7 +416,7 @@ mod tests {
         );
         let placed = Frame::of_motion(&m);
         assert!(
-            (placed.v_ref() - m.v().get()).norm() < 1e-15,
+            (placed.v_ref() - m.linear().c1).norm() < 1e-15,
             "the frame a motion places derives the motion's own v"
         );
     }
@@ -490,7 +515,7 @@ mod tests {
                     .all(|(a, b)| a.to_bits() == b.to_bits()),
                 "step {k}: v_ref {v_ref:?} is axis × u_ref {cross:?}"
             );
-            let stored = m.v().get();
+            let stored = m.linear().c1;
             if [stored.x, stored.y, stored.z]
                 .iter()
                 .zip([cross.x, cross.y, cross.z])

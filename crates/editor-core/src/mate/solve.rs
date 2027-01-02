@@ -443,7 +443,7 @@ pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_cor
     let Some(axis) = on_an_axis(d.get()) else {
         return d;
     };
-    geom_core::UnitVec3::checked(read_exactly(axis.get(), || d.get()))
+    geom_core::UnitVec3::along(read_exactly(axis.get(), || d.get()))
 }
 
 /// [`SpanLocate::read_exactly`](geom_core::SpanLocate::read_exactly) of a vector's three coordinates.
@@ -1177,7 +1177,7 @@ pub(crate) fn written_as_zero(
     defs: crate::param_source::Definitions<'_, '_>,
     var: crate::VarId,
 ) -> bool {
-    defs(var).is_some_and(crate::expr::Expr::is_zero)
+    matches!(defs(var, None), crate::param_source::Known::By(by) if by.is_zero())
 }
 
 /// **A bundle's equations, read off its definitions** — what the doors

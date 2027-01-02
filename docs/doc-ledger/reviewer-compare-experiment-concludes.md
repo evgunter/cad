@@ -5,7 +5,8 @@ How the current Opus and the current Fable compare as reviewers
 quick look at its rows and not on a full readout. Single reviews run on
 the current Opus from now on (`memories/orchestration-model.md`), and
 the dual tier's second reviewer is measured by a new experiment
-(`docs/OPUS-FIRST-PROTOCOL.md`). Its protocol
+(since concluded,
+`docs/doc-ledger/opus-first-experiment-concludes.md`). Its protocol
 (`docs/REVIEWER-COMPARE-PROTOCOL.md`), its log of dated entries
 (`docs/REVIEWER-COMPARE-LOG.md`) and its rows
 (`docs/reviewer-compare-log/rows/`, one file per unit) are deleted.

@@ -1,13 +1,13 @@
 //! **A cone read from STEP splits along a parabola and a hyperbola**, each
-//! half holding its volume. A parabola's halves read back: the arc is
-//! written as the spline it is stored as, and imported on the two faces it
-//! parts. *Not yet* a hyperbola's, whose import refuses at the apex pass
-//! (`work/importgate/the-singularity-pass-refuses-boundary-carriers-its-meeting-reader-reads.md`).
+//! half holding its volume and reading back: the arc is written as the spline
+//! it is stored as, and imported on the two faces it parts. Each half holds
+//! its volume again where its cut face is moved on
+//! (`topo::replace_face_offset`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use geom_core::{Band, Point2, Point3, UnitVec3, Vec2, Vec3};
+use geom_core::{Band, Point2, Point3, UnitVec3, Vec2, Vec3, WorkAllowance};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::splitting::{SplitPart, SplitPlane, split};
@@ -46,14 +46,13 @@ fn a_read_cone_splits_along_an_open_conic() {
         .body;
     let whole = 7.0 * PI / 12.0;
     let read = round_trip("the frustum", &frustum, whole);
-    for (name, at, phi, comes_back) in [
+    for (name, at, phi) in [
         (
             "parabola",
             Point3::new(0.0, 0.5, 0.0),
             FRAC_PI_2 - 0.5f64.atan(),
-            true,
         ),
-        ("hyperbola", Point3::new(0.3, 0.0, 0.0), FRAC_PI_2, false),
+        ("hyperbola", Point3::new(0.3, 0.0, 0.0), FRAC_PI_2),
     ] {
         let normal = Vec3::new(phi.sin(), phi.cos(), 0.0);
         let band = Band::linear(tol()).unwrap();
@@ -64,20 +63,36 @@ fn a_read_cone_splits_along_an_open_conic() {
         let halves = split(&read, &cut, tol()).unwrap_or_else(|e| {
             panic!("{name}: {}", e.render(geom_brep::recourse::Reading::Build))
         });
-        let above = past(|y| at.x + (at.y - y) * phi.cos() / phi.sin());
-        for (side, half, want) in [
-            ("above", &halves.above, above),
-            ("below", &halves.below, whole - above),
+        let past_at = |at: Point3<f64>| past(|y| at.x + (at.y - y) * phi.cos() / phi.sin());
+        let above = past_at(at);
+        let on = 0.05;
+        let further = past_at(at + normal * on);
+        for (side, half, want, moved_want) in [
+            ("above", &halves.above, above, further),
+            ("below", &halves.below, whole - above, whole - further),
         ] {
             let SplitPart::Body(half) = half else {
                 panic!("{name}, {side}: no material");
             };
             let name = format!("{name}, {side}");
-            if comes_back {
-                round_trip(&name, half, want);
-            } else {
-                holds(&name, half, want);
-            }
+            let mut moved = topo::Body::clone(half);
+            let (face, along) = moved
+                .faces()
+                .find_map(|(key, _)| match moved.face_surface(key) {
+                    Ok(geom::Surface::Plane { frame, .. }) => {
+                        let along = frame.axis().dot(normal);
+                        (along.abs() > 1.0 - 1e-9).then_some((key, along.signum()))
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            topo::replace_face_offset(&mut moved, face, along * on, tol(), WorkAllowance::ONE)
+                .unwrap_or_else(|e| {
+                    panic!("{name}: {}", e.render(geom_brep::recourse::Reading::Build))
+                });
+            let moved = topo::test_support::finished("the moved half", moved, tol());
+            holds(&format!("{name}, moved on"), &moved, moved_want);
+            round_trip(&name, half, want);
         }
     }
 }

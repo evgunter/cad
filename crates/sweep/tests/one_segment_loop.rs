@@ -61,7 +61,7 @@ fn rect<T: Real>(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<T> {
     RawLoop::polygon([p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)])
 }
 
-fn validated<T: geom_core::Decide>(loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
     Profile::new(SketchPlane::<T>::xy(), loops)
         .validate(tol())
         .unwrap_or_else(|e| panic!("the fixture validates: {e}"))
@@ -647,34 +647,23 @@ fn a_lofted_one_segment_section_is_one_wall_cut_in_two() {
         );
         assert_eq!(one.joint_edges[li][0].len(), 1, "{what}: one joint");
         assert_eq!(wrap_edges(&one.body), Vec::new(), "{what}: no wrap edge");
-        // At `Interval` the loft is built there, and an arc's weight
-        // `cos(Δ/2)` is an enclosure no carrier holds yet
-        // (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
-        // Pinned, so the row goes red when that lands: once both loft,
-        // ask that they pass tiers 1 and 2 and that tier 3 reads the
-        // one-segment wall as it reads the two-arc walls.
-        for loops in [section, two_arcs] {
-            match sweep::loft_body::<Interval>(
+        // At `Interval`, where an arc's weight is an enclosure: both loft,
+        // pass tiers 1 and 2, and tier 3 reads the one-segment wall as it
+        // reads the two-arc walls.
+        let [one_ok, two_ok] = [section, two_arcs].map(|loops| {
+            let lofted = sweep::loft_body::<Interval>(
                 &sweep::test_support::lift_sections::<Interval>(&[loops.clone(), loops]),
                 &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
                 &sweep::LoftMatch::InOrder,
                 1,
                 tol(),
-            ) {
-                Err(sweep::LoftError::Skin(sweep::SkinError::Section {
-                    section: 0,
-                    source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
-                })) if matches!(
-                    e.refusal(),
-                    geom_core::spline::SplineError::CarrierWeightNotAPoint { .. }
-                ) => {}
-                other => panic!(
-                    "{what}: at Interval the loft refuses its arc weights at the carrier's \
-                     door; once it builds, ask its tiers here: {:?}",
-                    other.map(|_| ())
-                ),
-            }
-        }
+            )
+            .unwrap_or_else(|e| panic!("{what}: lofts at Interval: {e:?}"));
+            topo::validate_closed(&lofted.body)
+                .unwrap_or_else(|e| panic!("{what}: tiers 1/2 at Interval: {e:?}"));
+            topo::validate_geometric(&lofted.body, tol()).is_ok()
+        });
+        assert_eq!((one_ok, two_ok), (true, true), "{what}: tier 3 at Interval");
     }
 }
 

@@ -78,19 +78,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use sweep::blend::naming::{BlendNaming, RimSide};
+use sweep::blend::naming::{BandSense, BlendNaming, RimSide};
 use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use super::canonical;
 use super::defer::{Lineage, TieRows, put as put_row, upstream_name};
 use super::emit::{NamingError, ent, name1};
-use super::role::{EntityKind, NameRef, RimSupport, RoleSeg, StableName, edge_line};
+use super::emit_topo::edge_reading;
+use super::role::{EntityKind, NameRef, RimSupport, RoleSeg, Sense, StableName, edge_line};
 use super::table::{EntityKey, NameTable, Stretch};
 use crate::node::RecipeNodeId;
 
 /// **Names one blend result**, a fillet's or a chamfer's: `node` is the
-/// blending node, `target` its single operand's table (body index 0),
-/// `body` the blend output and `rec` its birth records.
+/// blending node, `target` its single operand's table (body index 0)
+/// over `target_body`, `body` the blend output and `rec` its birth records.
 ///
 /// # Errors
 ///
@@ -107,7 +108,7 @@ use crate::node::RecipeNodeId;
 pub(crate) fn name_blend<T: geom_core::Real>(
     node: RecipeNodeId,
     target_node: RecipeNodeId,
-    target: &NameTable,
+    (target, target_body): (&NameTable, &Body<T>),
     body: &Body<T>,
     rec: &BlendNaming,
 ) -> Result<Arc<NameTable>, NamingError> {
@@ -254,17 +255,32 @@ pub(crate) fn name_blend<T: geom_core::Real>(
         let v = up_v(*v)?;
         put(EntityKey::Vertex(*foot), RoleSeg::BandFoot(v.name), v.tied)?;
     }
-    for (v, m, band) in &rec.meridian_splits {
-        let m = up_e(*m)?;
-        let (band, band_tied) = band_set(band)?;
+    // A band takes each end of an edge at most once, so what is recorded
+    // twice of one edge is a fault and not a tie. A tie is between two
+    // edges of one line, or two that upstream left tied.
+    let mut crossed = BTreeSet::new();
+    for (v, source, band, sense) in &rec.meridian_splits {
+        let once = crossed.insert((source, band, sense));
+        let m = up_e(*source)?;
+        let (band, _) = band_set(band)?;
+        let stored = match sense {
+            BandSense::Enters => Sense::Enters,
+            BandSense::Leaves => Sense::Leaves,
+        };
+        let sense = edge_reading(target_body, target, *source, &m.name)
+            .read(stored, |side| NameRef::new(side.clone()))?;
         put(
             EntityKey::Vertex(*v),
             // A vertex cites the edge it lies on by its line (N2).
             canonical::minted_segment(RoleSeg::BandCross {
                 edge: edge_line(&m.name),
                 band,
+                sense,
             }),
-            m.tied || band_tied,
+            // Several of one sense on one line tie (N4), so each is
+            // deferred, and the flush narrows a lone one. A fault's second
+            // is strict, and refuses beside the first.
+            once,
         )?;
     }
     for (e, m) in &rec.meridian_remnants {
@@ -447,7 +463,7 @@ mod tie_tests {
         let named = name_blend(
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
-            &table,
+            (&table, &body),
             &body,
             &rec,
         );
@@ -461,6 +477,38 @@ mod tie_tests {
             ),
             "the stop case refuses typed"
         );
+    }
+
+    /// **One edge's crossing recorded twice is a fault and no tie**: a band
+    /// takes each end of an edge at most once, so a record that says one
+    /// sense of one edge at two vertices refuses, and one that says both
+    /// senses names two.
+    #[test]
+    fn one_edges_crossing_recorded_twice_refuses() {
+        let (body, table) = cube();
+        let edge = body.edges().next().unwrap().0;
+        let ends: Vec<VertexKey> = body.vertices().map(|(v, _)| v).take(2).collect();
+        let named = |second: BandSense| {
+            let cut = |v, sense| (v, edge, vec![edge], sense);
+            let rec = BlendNaming {
+                meridian_splits: vec![cut(ends[0], BandSense::Enters), cut(ends[1], second)],
+                ..sweep::test_support::unwritten_blend_naming()
+            };
+            name_blend(
+                RecipeNodeId::new(0, 2),
+                RecipeNodeId::new(0, 1),
+                (&table, &body),
+                &body,
+                &rec,
+            )
+        };
+        assert!(
+            matches!(named(BandSense::Enters), Err(NamingError::Duplicate { .. })),
+            "{:?}",
+            named(BandSense::Enters)
+        );
+        let two = named(BandSense::Leaves).expect("two senses are two crossings");
+        assert!(two.iter().all(|(_, e)| matches!(e, Entry::Unique(_))));
     }
 
     /// **A join over a trimline and a survivor names their flat set**:
@@ -490,7 +538,7 @@ mod tie_tests {
         let named = name_blend(
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
-            &table,
+            (&table, &body),
             &body,
             &rec,
         )
@@ -574,7 +622,7 @@ mod tie_tests {
         let out = name_blend(
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
-            &planted,
+            (&planted, &body),
             &blended.body,
             rec,
         )
@@ -603,7 +651,7 @@ mod tie_tests {
         let clean = name_blend(
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
-            &table,
+            (&table, &body),
             &blended.body,
             rec,
         )
@@ -626,7 +674,7 @@ mod tie_tests {
         let cout = name_blend(
             RecipeNodeId::new(0, 3),
             RecipeNodeId::new(0, 1),
-            &planted,
+            (&planted, &body),
             &chamfered.body,
             crec,
         )
@@ -650,7 +698,7 @@ mod tie_tests {
         let cclean = name_blend(
             RecipeNodeId::new(0, 3),
             RecipeNodeId::new(0, 1),
-            &table,
+            (&table, &body),
             &chamfered.body,
             crec,
         )

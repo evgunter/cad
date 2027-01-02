@@ -32,3 +32,10 @@ torus face, and one loop that passes both poles once each. A ball's, a lemon's
 or an apple's lune with its bit turned is refused by `NegativeVolume` alone, by
 the rays. Wanted is such a body whose rays do not settle, and a row on it; or a
 reason that there is none, and the rule out.
+
+**A turned lune can pass every check** (found in the review of PR 11362, on main
+alike): of a ball united with a 90 degree wedge, the lune turned gives volume
+24.4086, the wedge less the ball, which is a valid solid; but of that ball less
+two leaning cuts first (`random 2`, scene 48 of `examples/review_turned.rs` on
+`scalar/review-an-edge-on-both-sides-bounds-nothing`) it gives 24.3366, so a
+chunk of 0.072 that is no longer there counts as negative, and that is no solid.
