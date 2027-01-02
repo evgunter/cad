@@ -2781,9 +2781,10 @@ fn curved_face_read<T: Decide>(
         Surface::EllipticCylinder { frame, section } => {
             super::elliptic::face(surface, &frame, section, loops, band)
         }
-        Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
-            .face(loops, held, band)?
-            .measure(loops, sense, band),
+        Surface::Spheroid { frame, radii } => {
+            let by = spheroid::Stretch::of(frame, radii);
+            spheroid::face(by, surface, loops, held, sense, band)
+        }
         // The volume/area inventory is closed-form per analytic kind;
         // a spline has no entry and neither does an offset description
         // over one. `Approx` refuses here rather than answer as its

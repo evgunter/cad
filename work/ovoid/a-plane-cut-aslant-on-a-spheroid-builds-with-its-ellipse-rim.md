@@ -62,9 +62,9 @@ With a stand-in at each door, at `f64`, the default tolerance and the
 radii (1, 1.5) and (1.5, 1): all of the poses above built and passed
 tier 3 except the spheroid less the brick through its wall, which stops at
 `EdgeInFace`. The volumes added up. The area was a placeholder: the face
-that an aslant rim bounds is measured by
-`a-spheroid-face-with-a-hole-has-no-measure`, which these bodies need
-before they rest.
+that an aslant rim bounds is measured since
+`a-spheroid-face-with-a-hole-has-no-measure` closed. Bring a body with a hole
+in its spheroid face to rest at `Interval` too, which no row does.
 
 Review: **dual**. Difficulty **H**.
 

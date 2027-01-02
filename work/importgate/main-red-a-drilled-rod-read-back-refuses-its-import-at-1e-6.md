@@ -2,9 +2,12 @@
 id: main-red-a-drilled-rod-read-back-refuses-its-import-at-1e-6
 kind: issue
 title: Main red: a drilled rod read back refuses at the import at the default eps, one row of three
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
+closed: 2027-01-02
+pr: 12424
+branch: importgate/region-bounds-the-search
 ---
 
 **At 1e-6 the rows stand down now**, and print it: `common::read_back` admits these
@@ -44,3 +47,9 @@ describes, and its cure is this row's.
 
 **When it turned at the default ε.** `a_corner_nearer_the_far_side` passes at
 1e-9 at 0395ab8a0e8 and refuses at 2db5e2c2fe7, the merge of PR 11224.
+
+## Closed
+
+With PR 12424 a march ends where its curve crosses the ball and decides no
+margin there, so `a_corner_nearer_the_far_side` reads back and shells at 1e-9,
+and the second refusal above is gone.
