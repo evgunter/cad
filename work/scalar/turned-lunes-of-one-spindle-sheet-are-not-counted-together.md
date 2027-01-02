@@ -1,7 +1,7 @@
 ---
 id: turned-lunes-of-one-spindle-sheet-are-not-counted-together
 kind: issue
-title: The faces of one spindle sheet, each turned round, are not counted together
+title: The faces of one spindle sheet or of one spline net with two poles, each turned round, are not counted together
 status: open
 opened: 2026-12-25
 priority: P2
@@ -52,3 +52,16 @@ no wrong answer that a door is known to give.
 PR 11092's cover for a torus: what the members' areas leave, brought into
 one turn of the surface. A sheet closes round its axis as a torus does, and
 ends at its two apexes.
+
+## A spline net with a pole at each end (2026-12-26, SPLINEWALL)
+
+The same gap, since PR 11668 passes the bit of a net's lune unheld
+(`ChartSideUnread::Unencoded` in `crates/topo/src/spline_trim.rs`). Measured by
+that PR's review: the wall of a 1/8 wedge of an egg
+(`topo::test_support::PoledWall`) split into two lunes, both turned and their
+rows minted again, gives the volume −2.011, which check 7 refuses
+(`NegativeVolume`). On a body whose other volume keeps the sum positive no
+check would name the lunes. None was built.
+
+The count that mends a sheet serves here too: a net closes round its poles and
+ends at them.

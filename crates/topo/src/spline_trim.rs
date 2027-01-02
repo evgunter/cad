@@ -1539,6 +1539,11 @@ pub(crate) fn chart_side<T: Decide>(
 /// own bit. `None` where it has not two, and where the chart closes across
 /// that channel too: the two sides are then one line of a chart with no end
 /// there, and not its two ends, as a pole's is.
+///
+/// *Not yet*: a joint along such a side turns by the face's bit all the same
+/// (`crate::pcurves`), so a face that reaches it from both ways reads its own
+/// bit, and is not held to [`one_outline`]
+/// (`work/splinewall/a-face-past-both-ends-of-a-net-closed-both-ways-reads-its-own-bit.md`).
 fn net_poles<T: Decide>(
     chart: &NurbsSurface<T>,
     periods: [Option<T>; 2],

@@ -20,6 +20,10 @@ Only a meridian on the net's boundary column is accepted. So a cut of the egg
 through its poles could not state its section edges, and the joint at the pole
 is never asked.
 
+The same reading stops a sound body that no plane cuts: a wedge of an egg whose
+wall is two lunes does not rest, `MergeUndecidedAtRest` from
+`FootPointInconclusive` at the pole (measured by the same review).
+
 SPLICE's `a-plane-through-a-spline-walls-pole-refuses-to-split` stops the same
 cut earlier, at the corner's normal, and is another reading: this one is behind
 it. Likely, and not traced: the foot on the wall is searched for where the

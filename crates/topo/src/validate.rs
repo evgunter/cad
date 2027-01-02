@@ -1872,7 +1872,8 @@ pub enum ValidationError {
     ///   all** (the whole of one along its seam): the net's two collapsed sides
     ///   lie along a channel that it closes. No seam region is read for it: the
     ///   rest of the wall is as good a face, and nothing counts how often the
-    ///   two cover it;
+    ///   two cover it
+    ///   (`work/scalar/turned-lunes-of-one-spindle-sheet-are-not-counted-together.md`);
     /// * **a spline face whose loops wind one channel of a chart closed in
     ///   both**: they bound two bands of it, the one under either bit.
     ///
