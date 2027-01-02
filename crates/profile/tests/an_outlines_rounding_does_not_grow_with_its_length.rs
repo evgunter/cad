@@ -4,9 +4,8 @@
 //! displacements added since the last written number, and not by a
 //! rounding at the sketch's distance from its origin at every step.
 //!
-//! Each row draws hundreds of steps and reads every corner against a
-//! reference that adds nothing up: the `k`th corner of the outline in
-//! closed form from its written numbers.
+//! The rows that draw many steps read their corners against the written
+//! numbers, in closed form or summed without the rounding under test.
 //!
 //! The rows on arcs at the end hold what an endpoint-free arc's end owes
 //! the circle it is stored on, since the end is not spelled from the

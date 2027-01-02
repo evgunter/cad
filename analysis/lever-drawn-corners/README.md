@@ -19,11 +19,11 @@ BOX=1 survey ...    # the last corner's widest box at Interval instead, one line
 Starts: `H` heights written and headings by deflection, `T` heights written and
 each heading typed as a pair, `S` a height at the start and lengths and turns
 to a closing height, `N` nothing written after the first point, `Z` as `N` with
-corners of 0.4 to 1.2 rad and 10 m legs. The tables use seed 1.
+corners of 0.4 to 1.2 rad and 10 m legs. The tables use
+seed 1 and 400 drawings a cell, and 60 for `Z` at 2 km and longer.
 
-To compare two ways of holding a heading, build it against two checkouts.
-"Pen only" was `Heading::turned_by` in `crates/profile/src/path/pose.rs`
-answering `Self::from(turned(self.unit, delta))`.
+Corners are the same numbers at every ε. To compare two ways of holding a
+pen or a heading, build it against two checkouts.
 
 ## main.rs
 
@@ -39,7 +39,7 @@ use geom_core::{Bounds, Interval, Real};
 fn lift(s: &Step<f64>) -> Step<Interval> {
     let f = Interval::from_f64;
     match *s {
-        Step::At(p) => Step::At(Point2::new(f(p.x), f(p.y))),
+        Step::Start(p) => Step::Start(Point2::new(f(p.x), f(p.y))),
         Step::Turn(a) => Step::Turn(f(a)),
         Step::Angle(a) => Step::Angle(f(a)),
         Step::Toward { dx, dy } => Step::Toward { dx: f(dx), dy: f(dy) },
@@ -76,7 +76,7 @@ fn main() {
         let y0 = dec(y0 + r.f(), 3);
         let x0 = dec(-half * r.f(), 3);
         let (mut x, mut y, mut dir) = (x0, y0, 1.0_f64);
-        steps.push(Step::At(Point2::new(x0, y0)));
+        steps.push(Step::Start(Point2::new(x0, y0)));
         text += &format!("P {:016x} {:016x}\n", x0.to_bits(), y0.to_bits());
         let mut head: Option<f64> = None; // nominal heading as summed
         let mut done = 0.0;
