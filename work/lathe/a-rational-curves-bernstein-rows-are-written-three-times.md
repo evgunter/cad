@@ -13,7 +13,7 @@ Found by the review of PR 10996 (S7).
 A rational curve's weighted coordinates and weight over each knot span are formed
 in three places:
 
-- `skin::Spans` (`crates/sweep/src/skin.rs`), which `one_weight` multiplies;
+- `skin::Spans` (`crates/sweep/src/skin.rs`), which `one_weight_of` multiplies;
 - the rows inside `skin::apart`, in the same file;
 - `weighted_row::Form` and `RowSpans`
   (`crates/geom-brep/src/pcurve_cache/weighted_row.rs`), for the arc rim's

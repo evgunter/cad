@@ -266,7 +266,7 @@ those land first (PR of `lathe/spline-repeats`, and SECT's PR 10717).
 
 Item 1 of the above. The rule and its *Not yet* are in
 `crates/sweep/README.md`, "What a loft's wall is" and "Where a loft's walls
-are cut"; the form is `skin::one_weight`, and the limit is
+are cut"; the form is `skin::one_weight_of`, and the limit is
 `skin::EXACT_WALL_DEGREE`. 60°, 170° and 110° builds at ε 1e-6, 1e-9 and
 1e-12 with the volume of the definition, worked out from the outlines.
 
