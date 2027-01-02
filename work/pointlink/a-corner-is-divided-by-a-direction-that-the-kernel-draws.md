@@ -37,6 +37,96 @@ It holds the cause of the P0 row
 [a corner's divider along the partner's edge](../splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md),
 whose ball at the least ε is to be run on it.
 
+## What the pierce reads of its corners
+
+A corner of one solid at a point inside a face of the other
+(`vtxfac::read_vertex_on_face`), on c5f59104765 at ε = 1e-9. The tables are
+`probe/pierce/` on `pointlink/probe-the-pierce`. Each divided corner was read again
+beside the build, by `Star::undivided` and `corner_pass::sides_passed` off the sides
+that the build gives its two edges.
+
+**By run.** The default sets of `topo`'s unit rows, `sweep`'s and `editor-core`'s `all`, and
+351 of `sweep`'s slow rows, those of cones and poles among them, read 57 928 pierces
+and 100 907 divided corners.
+
+- *The sides come out the same in every one of them* that is not in the three groups below,
+  after the lumps and the folds.
+- A divider is off the plane in 56 879, in it at first order in 42 950, and in it by the
+  glue's record in 2 800. Of the 42 950 it reads a side one order down in 5 621.
+- *Where it reads one order down, nothing hangs on it.* Of the corners across the plane,
+  5 335 are straight with their edges on two sides: the plane crosses them once, and the
+  side says which half the crossing is put in. The other 40 are whole turns with both
+  edges on one side, and pass the other, as the undivided corner does.
+- A corner in the plane, with its divider, lumps in pieces that read alike, and alike with
+  the whole corner.
+- No run ends on a divider of a corner that is tangent to the face.
+
+**The rows that went red with the order turned down** are 74, 17 of them on two of the
+lists. Two are gone. Fourteen read no pierce: six are unit rows of `bound_side` and
+`sectors`, which read a bisector by hand. Five read one and divide nothing; in two no
+divider lies in the plane. In 22 a divider lies in it and reads no side, and in 29 it
+reads one. The undivided corner gives the built answer in all but these two, which refuse today and
+have to go on refusing:
+
+| Group | Row | Undivided |
+|---|---|---|
+| a wall all but along the face: one edge in the plane, one off it by its bend | `bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane` | its `sweep` is a decided zero |
+| a flat corner that is not glued | `germ_plane_torus_frame::a_touching_plane_keeps_its_on_carrier_refusal` | in the plane, and refuses as it does |
+
+**Three groups where the sides of the edges are not enough**:
+
+1. *A plane that grazes a cone along a ruling inside a corner at the apex*
+   (`a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed`, 32 corners). Both edges
+   are on one side and the ruling is in the plane. The split's reading leaves out a ruling
+   in the plane, and the pierce would take the vertex for a touch at a point. It is a touch
+   along a line, which nobody declared. The refusal is right, and has to stand on the
+   ruling's own zero once `bisector_zero_refusal` is not there.
+2. *A wall all but along the face*, the row above. The two planes are one to the band at
+   the corner's own reach, so there is no line to cross along. The refusal is right: a zero
+   `sweep` is a corner in the plane, unglued.
+3. *A corner that the glue holds in the face, its tilt in the band at its reach*
+   (`glued_pair_rows`, three rows). Asked how it stands to the plane, it has no answer. The
+   glue has answered: such a corner is in the face, and its stand is not asked.
+
+The split asks `sweep` at every edge of a curved wall that the plane holds. Here that is
+decided and not zero at 1 456 of 1 460 such edges; the other four are group 2's.
+
+**A cusp**, a corner whose two edges leave along one ray and bend apart. By run, its vertex in
+a wall (a horn and its complement, seven walls, six operations each: 168 pierces): the walk
+refuses each, and so each operation. `Star::undivided` holds the corner and asks nothing.
+`sides_passed` asks `turn` in all of them, and `corner_turn` refuses as the walk does, since
+it takes no bends. `link::tied` answers all: the horn is `AtStart` and its complement
+`FullTurn`. With `turn` under half a turn for the one and a whole turn for the other, the horn passes
+nothing and the complement passes the side that its edges are not on, which is right. So
+what answers a cusp in the walk has to answer `turn`, and nothing else of the corner.
+
+**By reading.**
+
+- *A direction inside a corner is wanted once*, by `fate::inside`, to say which piece of the
+  kept face lies over a dropped corner (`FateCorner`). It is a witness: the pierced face has
+  no edge at the point, and the join makes no edge through a corner that is in the face, so
+  any direction in it serves. Over half a turn the bounds' sum is none, and the outward
+  normal crossed with the next edge is.
+- *The germ's ray is the record's.* `germ_line` signs it by the side that the crossing
+  comes from, which holds however wide the corner is. `germ_locus` asks which bound is in the
+  plane, and of a whole corner that is an edge only for a crossing beside that edge: the
+  other ray of a corner over half a turn is inside the face. At an apex
+  `pierce_apex_germ` takes the ruling inside a piece; of a whole corner both may be inside,
+  and the way the cone crosses the plane tells them apart, as in the split.
+- `overlap::corners_meet` reads two real edges and no star: the pierce does not reach it.
+- `reduce::germ_in_corner` asks the two edges first and then `SectorShape`'s bisector, a
+  drawn direction. It belongs to the sweep's settling inside a face, and to no star.
+- At an apex `fan_within_signs` is read by vertex against vertex alone. The pierce reaches
+  `middle` only through `fate::inside`, of a corner in the face, which no corner at an
+  apex is. `apex_extrema_inside` takes the window it is given, a whole turn too.
+- *Three of the readers stay until vertex against vertex is done*, which has them as well:
+  `section_span` with `DividerSection` (`BoolSector::of_star`), `clear_dividers`
+  (`fate::inside` from `recl`) and `bisector_zero_refusal` (`recl::resolve_bisector_graze`).
+  `Around::plane`, and the pierce's entries with no edge that hold a direction, go with it.
+
+**Not established**: how whole records compare over a box, the other two tolerances, the
+rest of the slow rows, and `topo`'s `tests/`. The runs compare sides and not germs.
+
 ## Who needs a corner under half a turn
 
 Read off the code (the lane of PR 11794, 2026-12-27). Not every caller was
