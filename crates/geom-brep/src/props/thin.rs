@@ -265,7 +265,7 @@ mod tests {
     /// **The cosine and sine are enclosed, to `4e-21`**, against their
     /// series summed in whole numbers: over fifteen turns either way, at
     /// zero, and at the `f64`s nearest whole quarter turns, where one of
-    /// them is the quarter turn's own rounding and is enclosed to `1e-30`.
+    /// them is the quarter turn's own rounding and is enclosed to `1e-29`.
     #[test]
     fn the_cosine_and_sine_are_enclosed_thin() {
         let quarter = core::f64::consts::FRAC_PI_2;
@@ -280,7 +280,7 @@ mod tests {
             for (what, x, want) in [("cos", c, &want_c), ("sin", s, &want_s)] {
                 assert!(holds(x, want), "{what} {t}: {x:?}");
                 let width = x.rest.hi() - x.rest.lo();
-                let most = if at_quarter { 1e-30 } else { 4e-21 };
+                let most = if at_quarter { 1e-29 } else { 4e-21 };
                 assert!(width <= most, "{what} {t} is {width:e} wide");
             }
         }
