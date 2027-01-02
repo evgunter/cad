@@ -481,3 +481,28 @@ proved to be that branch. Dispatched. Tier: single, full.
 - **The brief was wrong in one fact**: it gave the cones' holes as a corner of four.
   The probable cause is a defect that needs no ruling: a whole loop is cut at the
   *printed* vertex before its vertex is built (`opened`). It is being traced.
+
+## 2027-01-02, 21:45Z — Ev on rounded files: 2 and 3 yes, and a corner is to stay by its print
+
+Ev on PR 12541: faces move so that they meet at the file's corners (yes), together
+and least, whatever the file's order (yes). That a corner may be built farther than
+ε_in from its print: doubted, since a user sees it. The three designers weighed the
+least move with each corner also kept within ε_in of its print, and all took it. What
+it rests on (planes, drawn; nothing run in the kernel; u = ε_in):
+
+- **One corner can always be had**: shift each face by its own miss, at most u. In the
+  tracker's example the corner comes from 1.63 to 1 u by shifts of about 0.12 u.
+- **Many corners, a writer that rounds exact numbers**: possible in all 240 solids
+  drawn; faces move 0.72 u at most.
+- **Many corners, a writer as loose as u** (each corner anywhere within u of its
+  faces): not possible for 17 to 20 of 20 shallow caps, whose least is 1.2 to 5.4 u;
+  possible for ordinary polyhedra. So the refusal must not blame the file.
+- **Curved edges cannot be held so**: a fitted edge at 0.3 rad can stand 3.3 u from
+  any edge that its faces can make, and 20 u at 0.05 rad. Asking it would lose files
+  that main reads, our own exports among them.
+- **Nothing read today is lost**: today's test refuses each such corner.
+- **The loft walls** (26 of 48 files): a flat spline wall is read as a plane already,
+  and moving the two planes with the drill still brings 1,023 of 1,076 single corners
+  back.
+- **To count before building**: the corners of the corpus that stand past their file's
+  own ε_in, and how many have no such move.
