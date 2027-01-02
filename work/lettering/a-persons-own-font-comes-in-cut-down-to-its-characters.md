@@ -50,6 +50,16 @@ and gives the same cut on every machine.
 | no subsetting (0x100) | keeps the file whole |
 | bitmaps only (0x200) | refuses, by name |
 
+**Two costs in a store grow with the font.** Nothing was measured, and the
+font that ships is 6 KB. Measure both with a font of many megabytes, which
+`no subsetting` still keeps whole:
+
+- `write_version` (`crates/pncad/src/workspace.rs`) reads the whole file
+  back and compares it, at every state that is saved.
+- `with_files` (the same file) reads and hashes the file for every state
+  that is loaded, and each such state keeps a copy of its own. States of
+  one session share one copy, and the store has one.
+
 ## Done when
 
 A person writes a word in a font of their own from Rust and from Python,
