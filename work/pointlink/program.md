@@ -2,7 +2,7 @@
 id: pointlink
 kind: program
 title: POINTLINK — what a solid holds at a point is one link, with no direction that the kernel drew in it
-status: ready
+status: active
 opened: 2026-12-28
 group: kernel/boolean/contact
 prefix: pointlink/
