@@ -64,9 +64,8 @@ use std::sync::Arc;
 
 use geom_core::{Real, RigidMotion, Tol};
 
-use crate::body::Body;
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::ContactRecords;
+use crate::body::Body;
 use crate::face_boxes::HeldBoxes;
 use crate::finish::{FinishedBody, KeptVerdict, KernelOnly, MoveError, NotFinished};
 use crate::props::AtRestPolicy;
@@ -169,7 +168,6 @@ type FinishedOver<S> = OverBase<S, <<S as Real>::Value as AtRestPolicy>::Finishe
 /// The copy's refusal ([`copied`]), or the base's finish's.
 pub(crate) fn finish_completed<S>(
     body: crate::Completed<S>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     tol: Tol,
 ) -> Result<FinishedOver<S>, NotFinished>
@@ -191,7 +189,6 @@ where
 /// The copy's refusal ([`copied`]), or the base's gate's.
 pub(crate) fn finish_made_completed<S>(
     body: crate::Completed<S>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     made: &crate::Made,
     tol: Tol,
@@ -361,7 +358,6 @@ where
         Self::into_body(self)
     }
 
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn records(&self) -> &ContactRecords {
         self.base.records()
     }
@@ -621,7 +617,6 @@ mod rows {
         };
         let mut gather = crate::Assembled::<T>::new();
         let grafted = match gather.graft_finished(&finished, Some(far), tol()) {
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             Err(crate::AssembleError::Graft(crate::graft::PlacedGraftError::Move(
                 crate::MoveError::NotFinished(found),
             ))) => found.into_findings(),

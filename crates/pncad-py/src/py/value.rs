@@ -1349,19 +1349,22 @@ impl Measurement {
 /// Three states, kept three: `holds` is `True`, `False`, or `None`
 /// where there is no verdict — a value claim whose measurement the
 /// run's tolerance could not separate from its bound (`Unevaluated`),
-/// or a clearance claim the engine refused (`Refused`). Nothing
+/// a clearance claim the engine refused (`Refused`), or a release or a
+/// least draft the kernel did not decide (`NotDecided`). Nothing
 /// collapses the third into a silent pass — that is the whole reason
 /// the state exists.
 ///
 /// A value claim carries `measured` and `bound` when decided. A
 /// clearance claim carries neither, because no clearance value exists:
 /// it carries the `pair` that decided it when one did, and its
-/// refusal's class as `refusal`. `reason` says why there is no
-/// verdict in either case. Reading a verdict changes nothing: a
+/// refusal's class as `refusal`. A release that does not hold carries
+/// its `undercut`, and a least draft its `short` face. `reason` says why
+/// there is no verdict in every case. Reading a verdict changes nothing: a
 /// failing assertion gates no build and moves no product (D10).
 #[pyclass(frozen, module = "pncad")]
 pub(crate) struct Verdict {
-    /// `"Holds"`, `"Violated"`, `"Unevaluated"` or `"Refused"`.
+    /// `"Holds"`, `"Violated"`, `"Unevaluated"`, `"Refused"` or
+    /// `"NotDecided"`.
     #[pyo3(get)]
     status: &'static str,
     /// `True`/`False` for a decided verdict, `None` for an undecided
@@ -1398,6 +1401,122 @@ pub(crate) struct Verdict {
     /// from one side of it to the other (`Violated`). `None` otherwise.
     #[pyo3(get)]
     side_change: Option<SideChange>,
+    /// The line that shows a body does not release (`Violated`). `None`
+    /// otherwise.
+    #[pyo3(get)]
+    undercut: Option<Undercut>,
+    /// The face that shows a least draft does not hold (`Violated`).
+    /// `None` otherwise.
+    #[pyo3(get)]
+    short: Option<ShortFace>,
+}
+
+/// **A line along a claim's pull that leaves the body and enters it
+/// again**, in the pull's direction, in the body's space.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone)]
+pub(crate) struct Undercut {
+    /// The name of the face it leaves by; `None` for a face with none.
+    #[pyo3(get)]
+    leaves: Option<String>,
+    /// The name of the face it enters again by; `None` for a face with
+    /// none.
+    #[pyo3(get)]
+    enters: Option<String>,
+    /// Where it leaves.
+    #[pyo3(get)]
+    start: (Length, Length, Length),
+    /// Where it enters again.
+    #[pyo3(get)]
+    end: (Length, Length, Length),
+    /// At least how far apart the two are, on this one line.
+    #[pyo3(get)]
+    gap: Length,
+    /// A distance within which every other line along the pull leaves and
+    /// enters again too.
+    #[pyo3(get)]
+    reach: Length,
+}
+
+#[pymethods]
+impl Undercut {
+    fn __repr__(&self) -> String {
+        format!("Undercut(gap={} m)", self.gap.0.meters())
+    }
+}
+
+/// **A face that leans by less than a claim asks**, in the body's space.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone)]
+pub(crate) struct ShortFace {
+    /// The face's name; `None` for a face with none.
+    #[pyo3(get)]
+    face: Option<String>,
+    /// The point of it that leans the least, of those read.
+    #[pyo3(get)]
+    at: (Length, Length, Length),
+    /// The angle it leans by there.
+    #[pyo3(get)]
+    lean: super::quantity::Angle,
+    /// How far sideways it falls behind the asked angle: at least the
+    /// first and at most the second.
+    #[pyo3(get)]
+    behind: (Length, Length),
+    /// How tall the part of it that falls behind is, along the pull: at
+    /// least the first and at most the second.
+    #[pyo3(get)]
+    tall: (Length, Length),
+}
+
+#[pymethods]
+impl ShortFace {
+    fn __repr__(&self) -> String {
+        format!("ShortFace(behind={} m)", self.behind.0.0.meters())
+    }
+}
+
+/// A length of `x` metres.
+fn metres(x: f64) -> Length {
+    Length(pncad::quantity::Length::from_meters(x))
+}
+
+/// A face a claim tells, by its name's text.
+fn claimed_face(py: Python<'_>, face: &d::ClaimedFace) -> PyResult<Option<String>> {
+    match &face.cited {
+        d::SiteName::Named(name) => super::doc::name_text(py, name).map(Some),
+        d::SiteName::NotNamed { .. } => Ok(None),
+    }
+}
+
+impl Undercut {
+    fn of(py: Python<'_>, line: &d::ReleaseUndercut) -> PyResult<Self> {
+        let point = |p: [f64; 3]| (metres(p[0]), metres(p[1]), metres(p[2]));
+        Ok(Self {
+            leaves: claimed_face(py, &line.leaves)?,
+            enters: claimed_face(py, &line.enters)?,
+            start: point(line.from),
+            end: point(line.to),
+            gap: metres(line.gap),
+            reach: metres(line.reach),
+        })
+    }
+}
+
+impl ShortFace {
+    fn of(py: Python<'_>, short: &d::DraftShort) -> PyResult<Self> {
+        let between = |b: &pncad::topo::Bracket<f64>| (metres(b.below), metres(b.above));
+        Ok(Self {
+            face: claimed_face(py, &short.face)?,
+            at: (
+                metres(short.at[0]),
+                metres(short.at[1]),
+                metres(short.at[2]),
+            ),
+            lean: super::quantity::Angle(pncad::quantity::Angle::from_radians(short.lean)),
+            behind: between(&short.behind),
+            tall: between(&short.tall),
+        })
+    }
 }
 
 #[pymethods]
@@ -1415,6 +1534,17 @@ impl Verdict {
             }
             _ => format!("Verdict({})", self.status),
         }
+    }
+
+    /// A verdict has three states and no truth value: an object is true in
+    /// Python unless it says otherwise, so a failed claim would pass an
+    /// `assert`.
+    fn __bool__(&self) -> PyResult<bool> {
+        Err(pyo3::exceptions::PyTypeError::new_err(format!(
+            "a verdict has no truth value, and this one is {}: read `.holds`, which is True, \
+             False, or None where nothing was decided",
+            self.status
+        )))
     }
 }
 
@@ -1521,6 +1651,23 @@ pub(crate) struct Value {
     /// member's index values, outermost first, and its value. Empty for
     /// a node evaluated once.
     members: Vec<(Vec<u32>, Value)>,
+    /// Why a claim about a mould was not decided, in the evaluated
+    /// document's words. `None` for every other value.
+    undecided: Option<String>,
+}
+
+/// Why `payload`, a claim about a mould, was not decided, as `doc` says
+/// it.
+fn undecided(payload: &d::ValuePayload<f64>, doc: &d::ProfileDoc) -> Option<String> {
+    let d::ValuePayload::Assertion(verdict) = payload else {
+        return None;
+    };
+    match verdict {
+        _ if verdict.holds().is_some() => None,
+        d::AssertionVerdict::Releases(v) => Some(d::spoken_by(&**v, doc).to_string()),
+        d::AssertionVerdict::LeastDraft(v) => Some(d::spoken_by(&**v, doc).to_string()),
+        _ => None,
+    }
 }
 
 /// **What a [`Value`] holds**: one value, or a family of bodies — the
@@ -1557,11 +1704,12 @@ impl Held {
 
 impl Value {
     /// `node`'s value as the evaluation holds it.
-    pub(crate) fn of(node_value: &d::NodeValue<f64>, node: NodeId) -> Self {
+    pub(crate) fn of(node_value: &d::NodeValue<f64>, node: NodeId, doc: &d::ProfileDoc) -> Self {
         Self {
             held: Held::One(node_value.payload.clone()),
             node,
             members: Vec::new(),
+            undecided: undecided(&node_value.payload, doc),
         }
     }
 
@@ -1570,7 +1718,11 @@ impl Value {
     /// members, each as [`Self::of`] reads it. `None` for a family whose
     /// members are not each one body — a split's, whose two halves are
     /// two ports, or a measure's — which is no one value.
-    pub(crate) fn family(family: &d::FamilyResult<f64>, node: NodeId) -> Option<Self> {
+    pub(crate) fn family(
+        family: &d::FamilyResult<f64>,
+        node: NodeId,
+        doc: &d::ProfileDoc,
+    ) -> Option<Self> {
         let bodies = family.bodies_of_family().ok()?;
         let members = &family.members.members;
         Some(Self {
@@ -1585,8 +1737,9 @@ impl Value {
             node,
             members: members
                 .iter()
-                .map(|(at, member)| (at.clone(), Self::of(member, node)))
+                .map(|(at, member)| (at.clone(), Self::of(member, node, doc)))
                 .collect(),
+            undecided: None,
         })
     }
 
@@ -1740,6 +1893,13 @@ impl Value {
                     (None, None, Some(r.to_string()), Some(r.name()), None)
                 }
             },
+            d::AssertionVerdict::Releases(_) | d::AssertionVerdict::LeastDraft(_) => {
+                let reason = match verdict.holds() {
+                    Some(_) => None,
+                    None => self.undecided.clone(),
+                };
+                (None, None, reason, None, None)
+            }
         };
         let buried = match verdict {
             d::AssertionVerdict::Clearance(report) => match report.verdict() {
@@ -1760,6 +1920,20 @@ impl Value {
             },
             _ => None,
         };
+        let undercut = match verdict {
+            d::AssertionVerdict::Releases(release) => match &**release {
+                d::ReleaseVerdict::Undercut(line) => Some(Undercut::of(py, line)?),
+                _ => None,
+            },
+            _ => None,
+        };
+        let short = match verdict {
+            d::AssertionVerdict::LeastDraft(draft) => match &**draft {
+                d::DraftVerdict::Short(short) => Some(ShortFace::of(py, short)?),
+                _ => None,
+            },
+            _ => None,
+        };
         Ok(Verdict {
             status: verdict.label(),
             holds: verdict.holds(),
@@ -1770,6 +1944,8 @@ impl Value {
             pair,
             buried,
             side_change,
+            undercut,
+            short,
         })
     }
 
@@ -2100,8 +2276,8 @@ impl Evaluation {
     /// raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
         let read = match self.stand(py, *node)? {
-            d::Stand::Value(value) => Some(Value::of(value, *node)),
-            d::Stand::Family(family) => Value::family(family, *node),
+            d::Stand::Value(value) => Some(Value::of(value, *node, &self.doc)),
+            d::Stand::Family(family) => Value::family(family, *node, &self.doc),
         };
         read.ok_or_else(|| {
             let standing = d::NodeStanding::Members { node: node.0 };
@@ -2270,7 +2446,9 @@ impl Evaluation {
     /// is an identifier, not a value).
     ///
     /// Empty when `node` has no value, no name table, or nothing
-    /// matches; a node the run stopped before raises ([`Self::at`]).
+    /// matches; a node the run stopped before raises ([`Self::at`]), and
+    /// so does a pattern that matches nothing for want of the mark of the
+    /// instance whose copy `node` reads.
     fn select(
         &self,
         py: Python<'_>,
@@ -2289,7 +2467,9 @@ impl Evaluation {
             super::doc::SelectAt::Plain(at) => {
                 let at = at.at();
                 self.one_body(py, at)?;
-                pncad::select::select(run, at, &selector.0)
+                pncad::select::select(run, at, &selector.0).map_err(|refusal| {
+                    super::select::select_refusal(py, &refusal, &self.doc, run)
+                })?
             }
         };
         names(py, found)
@@ -3984,6 +4164,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Measurement>()?;
     m.add_class::<Verdict>()?;
     m.add_class::<ClearancePair>()?;
+    m.add_class::<Undercut>()?;
+    m.add_class::<ShortFace>()?;
     m.add_class::<SideChange>()?;
     m.add_function(wrap_pyfunction!(evaluate, m)?)?;
     m.add_function(wrap_pyfunction!(import_step, m)?)?;

@@ -279,11 +279,11 @@ fn start_class(start: f64) -> Start {
 /// a hyperbola whose branches start `0.9·ε/D` (`D = sin α ≈ 1/64`, so
 /// `≈ 58·ε`) from the apex, past the band. The cap's wall edge runs from
 /// the apex vertex, so the line pair through the apex is not its
-/// section there: the edge refuses typed, naming the hyperbola,
-/// where the door had planned the old generator. The cap's other edges,
-/// against planes, plan.
+/// section there: the edge plans on the hyperbola's arc, which stands on
+/// the moved plane and the cone, where a generator would not. The cap's
+/// other edges, against planes, plan.
 #[test]
-fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
+fn a_cap_moved_off_a_needle_apex_plans_on_the_hyperbola() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     let body = apex_wedge(1.0 / 64.0);
@@ -301,10 +301,11 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
         let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
         for d in [0.9 * eps, -0.9 * eps] {
             let moved = origin + normal * d;
-            let Surface::Cone(held_cone) = cone else {
+            let Surface::Cone(held_cone) = &cone else {
                 unreachable!("a cone")
             };
             let apex = held_cone.apex();
+            let (sin_a, cos_a) = held_cone.slope().sin_cos();
             let moved_gap = (apex - moved).dot(normal);
             let (.., far) = nappe_starts(&cone, moved, normal);
             assert!(
@@ -320,22 +321,40 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
                 tol,
                 geom_core::WorkAllowance::ONE,
             ) {
-                match plan {
-                    Err(topo::ReplaceFaceError::EdgeSection {
-                        other_kind: geom::SurfaceKind::Cone,
-                        verdict:
-                            topo::SectionVerdict::OpenConic {
-                                conic: geom_brep::OpenConic::Hyperbola,
-                            },
-                        ..
-                    }) => walls += 1,
-                    Ok(None) => {}
-                    other => panic!("{face:?} by {d:e}, {edge:?}: got {other:?}"),
+                assert!(
+                    matches!(plan, Ok(None)),
+                    "{face:?} by {d:e}, {edge:?}: got {plan:?}"
+                );
+            }
+            for (edge, spec) in topo::offset_edge_specs_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
+                let spec =
+                    spec.unwrap_or_else(|e| panic!("{face:?} by {d:e}, {edge:?}: refused {e:?}"));
+                let geom::Curve3::Nurbs(arc) = spec.carrier.curve() else {
+                    continue;
+                };
+                walls += 1;
+                let (lo, hi) = arc.domain();
+                for i in 0..=64 {
+                    let q = arc.eval(lo + (hi - lo) * f64::from(i) / 64.0);
+                    let off = q - apex;
+                    let along = off.dot(held_cone.axis());
+                    let wall =
+                        (off - held_cone.axis() * along).norm() * cos_a - along.abs() * sin_a;
+                    assert!(
+                        wall.abs() <= eps && (q - moved).dot(normal).abs() <= eps,
+                        "{face:?} by {d:e}, {edge:?}: the arc stands {wall:e} off the wall"
+                    );
                 }
             }
             assert_eq!(
                 walls, 1,
-                "{face:?} by {d:e}: the cap's one wall edge refuses"
+                "{face:?} by {d:e}: the cap's one wall edge is the hyperbola's arc"
             );
         }
     }
@@ -817,7 +836,7 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
         let [(frustum, sf), (boxed, sb)] =
             frustum_and_virtual_apex_box((apex_y, 0.25), &pose, (1e-6, 0.0));
         let cone = cone_of(&frustum);
-        let Surface::Cone(held_cone) = cone else {
+        let Surface::Cone(held_cone) = &cone else {
             unreachable!("a cone")
         };
         let frame = held_cone.held_frame();
@@ -842,7 +861,7 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
         let (plus, minus, far) = nappe_starts(&cone, origin, normal);
         let (eps, k) = (tol.eps(), tol.k());
         let rims = [0.25, 1.0].map(|y| (pose.transform_point(p(0.0, y, 0.0)) - apex).dot(axis));
-        let Surface::Cone(held_cone) = cone else {
+        let Surface::Cone(held_cone) = &cone else {
             unreachable!("a cone")
         };
         let slope = held_cone.slope();
@@ -917,7 +936,7 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
             let [(frustum, sf), (boxed, sb)] =
                 frustum_and_virtual_apex_box((apex_y, 0.25), &pose, (w, off * eps));
             let cone = cone_of(&frustum);
-            let Surface::Cone(held_cone) = cone else {
+            let Surface::Cone(held_cone) = &cone else {
                 unreachable!("a cone")
             };
             let frame = held_cone.held_frame();
@@ -1069,7 +1088,7 @@ fn a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op() {
                 let [(frustum, sf), (boxed, sb)] =
                     frustum_and_virtual_apex_box((apex_y, y0), &pose, (w, off * eps));
                 let cone = cone_of(&frustum);
-                let Surface::Cone(held_cone) = cone else {
+                let Surface::Cone(held_cone) = &cone else {
                     unreachable!("a cone")
                 };
                 let frame = held_cone.held_frame();
@@ -1115,6 +1134,55 @@ fn a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op() {
                     4.0 * eps,
                 );
             }
+        }
+    }
+}
+
+/// **A funnel cut aslant is embedded, a hundred times the size too**: the 45°
+/// cone from its apex to its rim at height `size`, cut half-way up by a plane
+/// `0.3` off square to its axis, both halves asked. The cone's wall and the cut
+/// share a whole ellipse, its one vertex on the cone's wrap seam.
+///
+/// The wall is presented in no cell at that vertex, so the pair is signed there
+/// by the cone, off the cut. Formed over the whole ellipse, the cone's value
+/// along it is `1.5e-12` of rounding at size 100, in a cell of any size: past
+/// the least ε a run may state, `1.37e-12`. Read about the middle of a small
+/// cell it is a point's rounding. Red there, refused for the wall and the cut
+/// naming their edge, if the value is read by the first alone.
+#[test]
+fn a_funnel_cut_aslant_is_embedded_at_a_hundred_times_its_size() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    for size in [1.0, 100.0] {
+        let meridian = ProfileLoop::polygon([
+            Point2::new(0.0, 0.0),
+            Point2::new(size, size),
+            Point2::new(0.0, size),
+        ]);
+        let funnel = revolve(&validated(vec![meridian]), axis_y(), Revolution::Full, tol)
+            .expect("the meridian revolves")
+            .body;
+        let normal = Vec3::new(0.3_f64.sin(), 0.3_f64.cos(), 0.0);
+        let plane = topo::test_support::split_plane(p(0.0, 0.5 * size, 0.0), normal, tol);
+        let split = topo::splitting::split(&finished("the funnel", funnel, tol), &plane, tol)
+            .expect("the cut splits");
+        for (side, part) in [("above", &split.above), ("below", &split.below)] {
+            let half = part.body().expect("a half carries material");
+            let report = embedded(
+                &half.geometric(),
+                half.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol).expect("a band"),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            assert_eq!(
+                report.verdict,
+                Embedding::Embedded,
+                "size {size}, {side}: {:?}",
+                report.receipt
+            );
         }
     }
 }

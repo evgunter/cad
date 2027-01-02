@@ -38,6 +38,7 @@ use pncad::profile::{ArcSweep, Center, ClosedLoop};
 use pncad::select::{ProfilePieces, band, band_rim};
 use pncad::topo::readback::euler_counts;
 use pncad::topo::{AtRestBody, ContactRecords};
+use pncad::topo::{Opening, OpeningMode};
 
 use crate::{SceneBody, TourStop, View};
 
@@ -400,10 +401,10 @@ pub fn build_doc(tol: Tol) -> Recipe {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("teapot", tol);
 
     let solid_pot = revolved(&mut doc, &pot_meridian(tol), tol);
-    let open = vec![mouth(&doc, solid_pot, tol)];
+    let open = Opening::of([mouth(&doc, solid_pot, tol)], OpeningMode::Flat);
     let pot = insert(
         &mut doc,
-        Node::shell(Operand::output(solid_pot, 0), len(WALL), open),
+        Node::shell(Operand::output(solid_pot, 0), len(WALL), Some(open)),
         tol,
     );
 

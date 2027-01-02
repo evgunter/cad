@@ -151,13 +151,7 @@ fn the_product_of_a_side_holds_its_records() {
 #[test]
 fn a_shell_carries_its_operands_records() {
     let (doc, union, _) = split_by([0.5, 0.5, 0.5], [1.0, 0.0, 0.0]);
-    let (doc, shell) = insert(
-        doc,
-        Node::Shell {
-            thickness: fixture::len(0.1),
-            open: Operand::select(union, Vec::new()),
-        },
-    );
+    let (doc, shell) = insert(doc, Node::shell(union, fixture::len(0.1), None));
     let ev = run(&doc);
     assert_eq!(held(&ev, union, "the union"), 3, "the union's records");
     assert_eq!(

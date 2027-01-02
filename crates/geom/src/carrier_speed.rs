@@ -162,7 +162,7 @@ pub fn param_reach<T: SpanLocate>(carrier: &crate::Curve3<T>, metres: T) -> Opti
 /// ([`crate::Conic::speed_lo`], either stored order; a non-positive
 /// semi-axis keeps the floor non-positive, so no span is forward at it),
 /// a spiric's minor radius
-/// (`|C′|² = r²(1 + (d/f)²·sin²v)`), a periodic cubic's bound over its
+/// (`|C′|² = r²(1 + (d/f)²·sin²v)`), a periodic spline's bound over its
 /// whole loop ([`crate::PeriodicNurbs3::speed_lower_bound`]). `None` on
 /// a line or a clamped spline, which have no period.
 pub fn speed_floor<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<InfSpeed<T>> {
@@ -379,6 +379,15 @@ pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> 
         crate::Curve3::Nurbs(n) => n.accel_upper_bound_over(run),
         _ => accel_hi(carrier),
     }
+}
+
+/// Bounds over every `t` on a carrier whose rates have closed forms: its greatest speed,
+/// and a length that neither `|C″|` nor `|C‴|` passes. That is zero on a line, and on a
+/// conic its larger semi-axis, since its third derivative is its first turned back.
+/// `None` on a spiric or a spline.
+pub fn closed_rates_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<[T; 2]> {
+    let kind = Kind::of(carrier);
+    kind.closed_hi().map(|speed| [speed, kind.accel_hi()])
 }
 
 /// A bound on the carrier's curvature over every `t`: zero on a line,

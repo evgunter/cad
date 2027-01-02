@@ -287,9 +287,13 @@ fn bridged_tubes_lose_their_self_contact() {
 /// [`bridged_tubes_lose_their_self_contact`] times `1e-4`. Which face the
 /// end arcs leave of the self-touching cap is the cap is decided as a
 /// length, so it reads at this scale as it does at a metre.
+///
+/// A tenth of a millimetre is 100,000 tolerances at `1e-9`. At a wider one
+/// the tubes are that many tolerances ([`small`]), a tenth of a metre at
+/// `1e-6`, where lengths of a smaller body would lie in the band.
 #[test]
 fn bridged_tubes_build_alike_at_a_tenth_of_a_millimetre() {
-    let s = 1e-4;
+    let s = small(1e-4);
     let a = slab_h(vec![circle((0.0, 0.0), s, PI / 2.0)], s);
     let b = slab_h(vec![circle((2.0 * s, 0.0), s, PI / 2.0)], s);
     let block = slab_h(vec![rect(-0.5 * s, 0.5 * s, 2.5 * s, 1.5 * s)], s);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Name the merge that turned each newly red nightly test red.
 
-    scripts/nightly-attribution.py --run <run-id> [--junit <dir>] [--archive <file>] [--dry-run]
+    scripts/nightly-attribution.py --run <run-id> [--junit <dir>] [--archive <file>]... [--dry-run]
     scripts/nightly-attribution.py --selftest
 
 <run-id> is a run of `.github/workflows/nightly.yml` that uploaded its
@@ -18,7 +18,7 @@ past the nightly's per-test end (`.config/nextest-nightly.toml`) is a red
 Each newly red test is attributed over EVERY first-parent commit after its
 baseline's sha (good) up to this run's sha (bad):
 
-1. Retried once at the bad sha, from `--archive` (the nightly's own test
+1. Retried once at the bad sha, from the `--archive`s (the nightly's own test
    binaries) when given. A pass there is `flaky`.
 2. One commit in the range: that commit, with no probe.
 3. Otherwise a bisection in the PROBE CONFIGURATION: the test's own target
@@ -85,7 +85,7 @@ MERGE = re.compile(r"^Merge pull request #(\d+)")
 PANIC = "test failure with exit code 101"
 TIMEOUT = "test timeout"
 NO_TESTS_RUN = 4
-PASS, FAIL = "pass", "fail"
+PASS, FAIL, ABSENT = "pass", "fail", "absent"
 progress = print  # the selftest silences it
 
 
@@ -312,7 +312,7 @@ def sh(cmd: list[str], cwd: Path, env: dict, timeout: float) -> tuple[int | None
 def verdict_of(r: Red, case: ET.Element | None) -> str:
     """A junit testcase as a probe result for `r`."""
     if case is None:
-        return "absent"
+        return ABSENT
     ft = failure_type(case)
     if not ft:
         return PASS
@@ -413,6 +413,21 @@ class Runner:
             for r in these:
                 got[id(r)] = verdict_of(r, cases.get(r.test))
         return got
+
+
+def from_archives(
+    run_archive: Callable[[Path, list[Red]], dict[int, str]], archives: list[Path], reds: list[Red]
+) -> dict[int, str]:
+    """{id(red): result} for `reds`, each from the one of `archives` that holds
+    it: the nightly builds its crates in several. An archive that fails or
+    times out leaves its reds to the next, and its error stands only for those
+    that no other holds. One that no archive holds is `ABSENT`."""
+    got = {id(r): ABSENT for r in reds}
+    for archive in archives:
+        left = [r for r in reds if got[id(r)] not in (PASS, FAIL)]
+        if left:
+            got.update({red: res for red, res in run_archive(archive, left).items() if res != ABSENT})
+    return got
 
 
 # ---- the bisection --------------------------------------------------------
@@ -577,7 +592,7 @@ def attribute(reds: list[Red], args, clock: Clock, out: Path, log: list[str]) ->
         if args.archive:
             todo = [r for r in reds if r.open]
             runner.checkout(len(commits) - 1)
-            got = runner.run_archive(Path(args.archive), todo)
+            got = from_archives(runner.run_archive, [Path(a) for a in args.archive], todo)
             for r in todo:
                 res = got[id(r)]
                 log.append(f"retry {r.test} @ {r.row} at {head[:10]} from the nightly's archive: {res}")
@@ -810,6 +825,24 @@ def selftest() -> int:
         bases = [(1, "s1", read_junit_dir(t / "n1")), (2, "s2", read_junit_dir(t / "n2"))]
         reds, unreported, stopped = newly_red(head, bases)
         got = {(r.test, r.row, r.base_run) for r in reds}
+        # The retry reads each red from the one archive that holds it.
+        held = {"one": {"a::all x": FAIL}, "two": {"b z": PASS}}
+        asked: list[tuple[str, list[str]]] = []
+
+        def fake_archive(archive: Path, these: list[Red]) -> dict[int, str]:
+            asked.append((archive.name, [r.test for r in these]))
+            if archive.name == "broken":
+                return {id(r): "nextest exited 96 with no report" for r in these}
+            return {id(r): held[archive.name].get(r.test, verdict_of(r, None)) for r in these}
+
+        three = [Red(name, "default", 1.0) for name in ("a::all x", "b z", "c gone")]
+        retried = from_archives(fake_archive, [Path("one"), Path("two")], three)
+        assert [retried[id(r)] for r in three] == [FAIL, PASS, ABSENT], retried
+        assert asked == [("one", ["a::all x", "b z", "c gone"]), ("two", ["b z", "c gone"])], asked
+        retried = from_archives(fake_archive, [Path("broken"), Path("one"), Path("two")], three)
+        assert [retried[id(r)] for r in three] == [FAIL, PASS, "nextest exited 96 with no report"], retried
+        assert parse(["--run", "1", "--archive", "one", "--archive", "two"]).archive == ["one", "two"]
+
         # x @ default: green at n1. x @ 1e-12: n1's stopped leg was running it,
         # so its baseline is n2, green. y: red before. z @ 1e-12: n1 lacks the
         # row, n2 has it green. c: in no baseline. d @ 1e-12: this run's
@@ -872,7 +905,7 @@ def parse(argv: list[str]):
     p.add_argument("--selftest", action="store_true")
     p.add_argument("--run", type=int, help="the nightly run to attribute")
     p.add_argument("--junit", help="its junit artifacts, already downloaded (else fetched)")
-    p.add_argument("--archive", help="that run's nextest archive, for the retry at the bad sha")
+    p.add_argument("--archive", action="append", help="a nextest archive of that run, for the retry at the bad sha; repeatable")
     p.add_argument("--out", default="attribution")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--only", help="attribute only the newly red tests matching this regex")

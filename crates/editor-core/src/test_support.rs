@@ -74,6 +74,20 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
     [len(v[0]), len(v[1])]
 }
 
+/// **The names of `at` that match `sel`** ([`crate::select`]), for a
+/// pattern that leaves out no instance's mark.
+///
+/// # Panics
+///
+/// Where the pattern leaves one out.
+pub fn selected<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &crate::Evaluation<T>,
+    at: impl Into<crate::At>,
+    sel: &crate::Selector,
+) -> Vec<crate::StableName> {
+    crate::select(ev, at, sel).expect("no pattern here leaves out an instance's mark")
+}
+
 /// **A straight path** ([`Node::Path`]): one line leg `metres` long,
 /// from its own origin along its own x — the least path a sweep reads.
 ///
@@ -380,12 +394,87 @@ fn place_of(
     (applied.doc, placement)
 }
 
-/// **The body a node defines, as a placement reads it**: a revolve's
-/// `body` port, any other node itself.
+/// **The role of the sweep `node`'s cap at `end`**, over its profile's
+/// first region ([`swept_region`]).
+///
+/// # Panics
+///
+/// As [`swept_region`].
+pub fn cap_role(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    end: crate::CapEnd,
+    tol: geom_core::Tol,
+) -> crate::RoleSeg {
+    crate::RoleSeg::Cap(end, swept_region(doc, node, end, tol))
+}
+
+/// A cap's role in a name that no document holds, for a test of what is
+/// read off the name alone.
+pub fn synthetic_cap(end: crate::CapEnd) -> crate::RoleSeg {
+    crate::RoleSeg::Cap(end, crate::RegionRef::Section)
+}
+
+/// The region [`cap_role`] names, as the profile that `node` sweeps
+/// draws it: the first its validation lists, whatever loop is written
+/// first. A node that carries another's faces answers for the sweep above
+/// it, a tube for its section, and a loft at the section `end` stands at.
+///
+/// # Panics
+///
+/// Where no sweep of a written profile stands at `node` or above it, or
+/// that profile has several loops and does not validate.
+pub fn swept_region(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    end: crate::CapEnd,
+    tol: geom_core::Tol,
+) -> crate::RegionRef {
+    let at = |id: RecipeNodeId| {
+        doc.node(id)
+            .unwrap_or_else(|| panic!("node {id} is not live"))
+    };
+    match at(node) {
+        Node::Tube { .. } | Node::HollowTube { .. } => crate::RegionRef::Section,
+        // One loop drawn once opens the one region, at any values, so a
+        // profile that does not validate alone (one that reads a face)
+        // has its cap named too.
+        Node::Profile(program) | Node::Path(program)
+            if matches!(
+                program.loops[..],
+                [ref one] if matches!(one, crate::LoopEntry::Drawn(_))
+            ) =>
+        {
+            crate::RegionRef::Drawn {
+                step: *(program.ids.first())
+                    .and_then(|steps| steps.first())
+                    .unwrap_or_else(|| panic!("profile {node} opens no loop")),
+                member: Vec::new(),
+            }
+        }
+        Node::Profile(program) => program
+            .pieces_listed(&doc.var_env::<f64>(), tol, doc)
+            .and_then(|pieces| pieces.region(0))
+            .unwrap_or_else(|| panic!("profile {node} draws no region")),
+        other => {
+            let above = doc.upstream(node);
+            let input = match (other, end) {
+                (Node::Loft { .. }, crate::CapEnd::End) => above.last(),
+                _ => above.first(),
+            };
+            let input = input.unwrap_or_else(|| panic!("node {node} sweeps no profile"));
+            swept_region(doc, *input, end, tol)
+        }
+    }
+}
+
+/// **The body a node defines, as a placement reads it**: the `body` port
+/// of one that defines its axis beside it (a revolve, a screw), any other
+/// node itself.
 #[must_use]
 pub fn body_of(doc: &ProfileDoc, node: RecipeNodeId) -> crate::Operand {
     match doc.node(node) {
-        Some(Node::Revolve { .. }) => crate::Operand::output(node, 0),
+        Some(at) if at.axis_port().is_some() => crate::Operand::output(node, 0),
         _ => crate::Operand::Node(node),
     }
 }
@@ -1217,7 +1306,7 @@ pub enum VerbatimKind {
     Drafted,
     /// `VerbatimEdge::Continued`: what a cut, a blend or a shell keeps.
     Continued,
-    /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
+    /// `VerbatimEdge::Copied`: a placement's copy.
     Copied,
 }
 
@@ -2003,7 +2092,7 @@ pub fn node_error_witnesses(
 /// uniform spread of ±1 mm), measured cap to cap — the thickness, whose
 /// derivative in `depth` is 1.
 pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSlab {
-    use crate::{CapEnd, DocEdit, Formula, Node, RoleSeg, SitedRef, StableName};
+    use crate::{CapEnd, DocEdit, Formula, Node, SitedRef, StableName};
     let push = |doc: &crate::doc::Doc<ProfileProgram>, edit: DocEdit<ProfileProgram>| {
         let applied = crate::apply(doc, &edit, tol).expect("the edit applies");
         (applied.doc, applied.record.minted)
@@ -2061,7 +2150,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
             StableName {
                 kind: crate::EntityKind::Face,
                 node: block,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![cap_role(&doc, block, end, tol)],
             },
         )
     };

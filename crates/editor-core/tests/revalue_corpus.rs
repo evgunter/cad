@@ -1144,7 +1144,7 @@ rows! {
     // In step: moved apart, an `EntersRead::Enters` is exactly 0 at the
     // nominal and the builds part after it
     // (`revalue_plate_param_apart_to_its_parting`).
-    revalue_plate_param: "plate_param", InStep, 3938, [];
+    revalue_plate_param: "plate_param", InStep, 3270, [];
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
     revalue_declared_tangency: "declared_tangency", Apart, 1217, [];
 }
@@ -2189,7 +2189,10 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let top = fixture::fname(upright, editor_core::RoleSeg::Cap(CapEnd::End));
+    let top = fixture::fname(
+        upright,
+        editor_core::test_support::cap_role(&doc, upright, CapEnd::End, geom_core::Tol::witness()),
+    );
     let cap = editor_core::all_faces(&ev, cylinder)
         .into_iter()
         .find(|n| n.path == top.path)

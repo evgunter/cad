@@ -70,11 +70,11 @@ pub enum Door {
     /// A line or a conic against a plane: the pose's plane arm and its
     /// closed-form roots (`plane_crossing`'s rows).
     PlaneCrossing,
-    /// A line against a cylinder, a cone, a sphere or a torus: the
+    /// A line against a cylinder, a cone, a sphere, a spheroid or a torus: the
     /// certified roots of the surface's residual along the line
     /// ([`line_quadric`]).
     LineRoots,
-    /// A circle or an ellipse against a cylinder, a cone or a sphere: the
+    /// A circle or an ellipse against a cylinder, a cone, a sphere or a spheroid: the
     /// residual's trigonometric polynomial in the conic's angle
     /// ([`conic_quadric`]).
     ConicQuadric,
@@ -99,7 +99,7 @@ pub enum Door {
     Spiric,
     /// Any span against a spindle sheet's face: no lane yet.
     Sheet,
-    /// Any span but a line's against a spheroid's face: no lane yet.
+    /// A spiric or a spline span against a spheroid's face: no lane yet.
     Spheroid,
     /// A span on any carrier but a line against an elliptic cylinder's
     /// face: a conic's shown clear of it, and the rest with no lane yet.
@@ -145,7 +145,7 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::LineRoots,
             "the certified roots of the surface's residual along the line",
         ),
-        (Circle | Ellipse, Cylinder | EllipticCylinder | Cone | Sphere) => built(
+        (Circle | Ellipse, Cylinder | EllipticCylinder | Cone | Sphere | Spheroid) => built(
             Door::ConicQuadric,
             "the residual's trigonometric polynomial in the conic's angle",
         ),
@@ -188,9 +188,9 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::EllipticCylinder,
             "a spline or a spiric span against an elliptic cylinder's face, which has no lane yet",
         ),
-        (Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
+        (Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
             Door::Spheroid,
-            "a curved span against a spheroid's face, which has no lane yet",
+            "a spiric or a spline span against a spheroid's face, which has no lane yet",
         ),
         (Periodic, Plane | Cylinder | Cone | Sphere | Torus) => {
             unbuilt(Door::SplineComposite, PERIODIC_READS_ITS_VIEW)
@@ -201,10 +201,10 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
     }
 }
 
-/// Why no door takes a periodic cubic: an edge on one is read on its
+/// Why no door takes a periodic spline: an edge on one is read on its
 /// clamped view over the edge's span (`EdgeCurve::carrier`), which is a
 /// spline and routes as one.
-const PERIODIC_READS_ITS_VIEW: &str = "a periodic cubic's span is read on its clamped view, \
+const PERIODIC_READS_ITS_VIEW: &str = "a periodic spline's span is read on its clamped view, \
      which routes as a spline";
 
 /// Whether `predicate` is decided by the curve × face table or one of
@@ -928,7 +928,7 @@ pub fn cross<T: crate::ScalarLanes>(
 pub(crate) use cross::Held;
 pub use cross::{
     Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, Meeting, MeetingKind, OnChart,
-    OnSpan, Place, Proposal, Selection, cross_read_of_windows, ends_agree,
+    OnSpan, Place, Proposal, Selection, cross_read_of_windows, crossings_alone, ends_agree,
 };
 pub use pose::{Form, Pose, PoseMargin, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{

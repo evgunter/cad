@@ -601,6 +601,13 @@ fn every_registered_assertion_holds_over_the_certified_leaves_within_budget() {
                         node.0,
                         report.render()
                     ),
+                    AssertionVerdict::Releases(_) | AssertionVerdict::LeastDraft(_) => assert_eq!(
+                        verdict.holds(),
+                        Some(true),
+                        "{}: claim node {} over a certified leaf: {verdict:?}",
+                        entry.name,
+                        node.0
+                    ),
                 }
             }
         }
@@ -922,11 +929,24 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// profile's record came to hold each pair of segments' answer
 /// (`profile::Gate::SegmentsMeet`) in place of the readings that settled it.
 ///
+/// All four keys moved, and not the filter (`dropped=1` held on both), when
+/// the certificate of a line in two planes came to ask incidence alone: of
+/// each such edge, 36 on the neck and 12 on `plain_distance`, its seven
+/// stations' `geom_brep::WedgeRead::Arm` and `geom_brep::WedgeRead::Wedge`
+/// and its one `geom_brep::ContactRead::Crossing` left the vector, and no
+/// other row moved.
+///
 /// All four keys hold a profile's joint rows ahead of its pair rows, since
 /// the form of a nearly round ellipse arc is chosen between the two
 /// (`profile::validate`, step 2b). The key hashes the rows in order, and
 /// the joints asked after the pairs put back the keys before: no row or
 /// verdict differs, and not the filter (`dropped=1` held on both).
+///
+/// `min_clearance_neck`'s full key moved, and not the filter
+/// (`dropped=1` held, its certifying key and `plain_distance` unmoved),
+/// when a cap's name came to say its region (`Cap(end, region)`): its
+/// mint and its rows spell one. With the region left out of the mint's
+/// preimage, the key is the one held before.
 ///
 /// They moved again, the filter still held, when a sweep's finish came to be logged at its own node at every
 /// scalar: each document's extrude holds its finish's rows beside its

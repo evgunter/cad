@@ -1992,7 +1992,13 @@ where
                     SpanEnd::Start => (t0, t0),
                     SpanEnd::Stop => (t1, t1),
                 }),
-                OnSpan::Inside => (m.place.value(), m.place.value()),
+                // A touch stands for its whole arc within the band.
+                OnSpan::Inside => match m.kind {
+                    super::MeetingKind::Touch { arc } => {
+                        (arc.0.without_tangent(), arc.1.without_tangent())
+                    }
+                    super::MeetingKind::Cross => (m.place.value(), m.place.value()),
+                },
             };
             let own = m.on_span.end() == Some(from);
             if forward {

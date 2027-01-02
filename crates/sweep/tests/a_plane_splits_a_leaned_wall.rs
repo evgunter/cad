@@ -192,8 +192,10 @@ fn beside(y: f64, r: f64, a: f64, d: f64) -> HalfSpace {
 }
 
 /// **A plane that touches the wall along a ruling leaves the post whole**,
-/// to within ε of it; one in the band refuses typed; and one cut in past it
-/// builds.
+/// to within ε of it, and so does one clear of it by a few, but where its
+/// nearest point is a vertex
+/// (`work/sectarms/a-plane-a-few-eps-clear-of-a-bodys-nearest-vertex-refuses.md`);
+/// one cut in by a few refuses typed; and one cut in past the band builds.
 #[test]
 fn a_plane_beside_a_leaned_wall_is_read_by_the_wall() {
     let eps = tol().eps();
@@ -207,16 +209,29 @@ fn a_plane_beside_a_leaned_wall_is_read_by_the_wall() {
             assert!(got.above.body().is_none(), "{what}: material past the wall");
             same(&what, halves(&what, &got)[1], whole);
         }
-        for d in [3.0 * eps, -3.0 * eps] {
-            let what = format!("in band at {a}, off by {d:e}");
-            match cut(d) {
+        match cut(3.0 * eps) {
+            Ok(got) => {
+                let what = format!("clear at {a}");
+                assert!(got.above.body().is_none(), "{what}: material past the wall");
+                same(&what, halves(&what, &got)[1], whole);
+            }
+            Err(e) => assert!(
+                a == FRAC_PI_2
+                    && matches!(e, SplitError::Reduce(SplitReduceError::SliverVertex { .. })),
+                "clear at {a}: {e:?}"
+            ),
+        }
+        let got = cut(-3.0 * eps);
+        assert!(
+            matches!(
+                got,
                 Err(SplitError::Reduce(
                     SplitReduceError::CrossingEscalated { .. }
-                    | SplitReduceError::SliverVertex { .. },
-                )) => {}
-                other => panic!("{what}: {other:?}"),
-            }
-        }
+                        | SplitReduceError::SliverVertex { .. },
+                ))
+            ),
+            "in band at {a}: {got:?}"
+        );
         let what = format!("cut in at {a}");
         let got = halves(&what, &cut(-0.05).unwrap_or_else(|e| panic!("{what}: {e}")));
         assert!(got[0].0 > 0.0, "{what}: nothing cut off");

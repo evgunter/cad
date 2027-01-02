@@ -176,6 +176,14 @@ pub enum ScrewSweepError {
     Band(BandError),
     /// The profile has no loops.
     EmptyProfile,
+    /// The profile bounds several regions. Each would sweep a solid of its
+    /// own, and whether one region's turns stand clear of another's is not
+    /// asked yet
+    /// (`work/newverbs/a-screw-sweep-builds-one-region-of-several.md`).
+    SeveralRegions {
+        /// How many regions the profile bounds.
+        regions: usize,
+    },
     /// A segment is an ellipse arc, whose wall is not built yet: the
     /// profile may be valid.
     EllipseUnbuilt {
@@ -380,6 +388,10 @@ impl ScrewSweepError {
         let said = match self {
             Self::Band(e) => Parts::said(e),
             Self::EmptyProfile => Parts::said(crate::EMPTY_PROFILE),
+            Self::SeveralRegions { regions } => Parts::said(format_args!(
+                "the profile bounds {regions} separate regions, and a screw sweep builds one. \
+                 Recourse: sweep each region from a profile of its own"
+            )),
             Self::EllipseUnbuilt { segment } => Parts::said("the section's ")
                 .segment(*segment)
                 .words(format_args!(" {}", crate::swept::ELLIPSE_UNBUILT)),
@@ -554,7 +566,6 @@ impl<T: Decide> Flat<T> {
         Ok(Self {
             loops: profile
                 .loops()
-                .iter()
                 .enumerate()
                 .map(segs)
                 .collect::<Result<_, _>>()?,
@@ -1087,6 +1098,17 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
     assemble(&screw, rise, &loops, walls, tol)
 }
 
+/// Refuses a profile that does not bound one region
+/// ([`ScrewSweepError::SeveralRegions`]). Of one that does, loop 0 is the
+/// outer loop, which [`walls_apart`] and [`assemble`] read.
+fn one_region<T: Real>(profile: &ValidatedProfile<T>) -> Result<(), ScrewSweepError> {
+    match profile.regions().len() {
+        0 => Err(ScrewSweepError::EmptyProfile),
+        1 => Ok(()),
+        regions => Err(ScrewSweepError::SeveralRegions { regions }),
+    }
+}
+
 /// The section in its plane and how it stands to the axis, with what is
 /// asked of that.
 fn stand<T: geom::StoresFoot>(
@@ -1097,9 +1119,7 @@ fn stand<T: geom::StoresFoot>(
 ) -> Result<Stood<T>, ScrewSweepError> {
     let (flat, axis, plane, runs_on) = match *section {
         ScrewSection::Across { profile, at } => {
-            if profile.loops().is_empty() {
-                return Err(ScrewSweepError::EmptyProfile);
-            }
+            one_region(profile)?;
             let flat = Flat::of_profile(profile)?;
             let motion = flat.motion;
             let on_axis = motion.transform_point(Point3::new(at.x, at.y, T::zero()));
@@ -1112,9 +1132,7 @@ fn stand<T: geom::StoresFoot>(
             });
         }
         ScrewSection::Beside { profile, axis } => {
-            if profile.loops().is_empty() {
-                return Err(ScrewSweepError::EmptyProfile);
-            }
+            one_region(profile)?;
             (Flat::of_profile(profile)?, axis, *profile.plane(), None)
         }
         ScrewSection::Around {

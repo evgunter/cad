@@ -239,7 +239,7 @@ fn a_spline_capped_box_shells_sealed_and_open() {
         (volume - want).abs() <= pad + 10.0 * eps,
         "eps {eps:e}: the sealed shell weighs {volume} against its closed form {want}"
     );
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &at_rest,
         T,
         &[cap],

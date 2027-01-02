@@ -99,8 +99,7 @@ const HOLE: [(f64, f64); 3] = [(0.3, 0.3), (1.1, 0.4), (0.5, 0.9)];
 /// **A holed leaning prism holds its base area times its height**, on
 /// `xy` and on a plane no axis of which is a world axis, on both sides
 /// of the plane, from a slight lean to one of nearly 80°, and its top cap
-/// is the sketch's frame carried along the vector. The body is finished:
-/// the door's leaf at `f64` is tier 3's.
+/// is the sketch's frame carried along the vector. The body is finished.
 #[test]
 fn a_holed_leaning_prism_holds_its_base_times_its_height() {
     let base = area(&ELL) - area(&HOLE);
@@ -115,7 +114,7 @@ fn a_holed_leaning_prism_holds_its_base_times_its_height() {
                     .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 assert_eq!(built.reversed, rise < 0.0, "{what}: the side");
                 let geom::Surface::Plane { frame: top } =
-                    built.body.face_surface(built.top).unwrap()
+                    built.body.face_surface(built.regions[0].top).unwrap()
                 else {
                     panic!("{what}: a cap is a plane")
                 };
