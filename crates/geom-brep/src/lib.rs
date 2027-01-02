@@ -225,7 +225,7 @@ pub use conic_distance::ConicDistanceRead;
 pub use contact::{ContactRead, EdgeOnRow};
 pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
-    uniform_curvature_arm, within_carrier_bend,
+    spheroid_radius_beside, uniform_curvature_arm, within_carrier_bend,
 };
 pub use curve_face::{
     CircleTorusRead, CompositeRead, ConicQuadricRead, CrossRead, EdgeFacePose, EllipseTorusRead,
@@ -267,7 +267,7 @@ pub use edge_nurbs::{
     analytic_rung3, analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs,
     first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
     plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
-    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
+    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, Change, ChangeKind, EachChange, EdgeEnd, SideImage, WedgeClass, WedgeRefusal,
@@ -306,11 +306,11 @@ pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
     cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
-    conic_quadric_residual, conic_sphere_form, conic_torus_form, elliptic_stand_off,
-    graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
-    implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
-    implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
-    min_radius_of_curvature_toward, one_sheet_radius,
+    conic_quadric_residual, conic_sphere_form, conic_spheroid_form, conic_torus_form,
+    elliptic_stand_off, graph_acceleration, implicit_gradient, implicit_graph_acceleration,
+    implicit_hessian, implicit_hessian_form, implicit_max_normal_curvature,
+    implicit_outward_normal, implicit_residual, implicit_section_acceleration,
+    min_radius_of_curvature, min_radius_of_curvature_toward, one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
