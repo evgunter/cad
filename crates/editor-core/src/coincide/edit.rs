@@ -945,6 +945,18 @@ mod tests {
         assert_eq!(to_edit(&doc, &[]).mint.log(), drawn);
     }
 
+    /// Review probe (PR 12429): the same row with a text in the document.
+    #[test]
+    fn rv_a_cut_holding_a_text_keeps_its_characters_ids() {
+        let doc = ProfileDoc::empty_derived("rv", Tol::witness());
+        let edit = crate::DocEdit::DeclareVar {
+            name: crate::VarName::from_static("w"),
+            def: crate::VarDecl::text("AB"),
+        };
+        let doc = crate::apply(&doc, &edit, Tol::witness()).unwrap().doc;
+        assert_eq!(to_edit(&doc, &[]).mint.log(), doc.mint.log());
+    }
+
     /// **A re-asked proof answers for the edited document's own Zeros.**
     /// The bore is one cylinder on the Zero `foot − top`, and holds one
     /// of the two as its radius. Read for `shaft`, that one makes the two

@@ -2791,6 +2791,7 @@ dependencies = [
  "pncad",
  "profile",
  "quantity",
+ "serde_json",
  "step-export",
  "step-import",
  "stl",

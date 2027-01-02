@@ -31,6 +31,8 @@ fn p_hollow_font_writes_over_a_good_file() {
     let bad = hollow(&ws_part_at("rv-bad", 3.0), "face", b"one font");
     println!("create of the hollow one {:?}", ws.create(&bad, &[], Missing::Refuse, t()).is_ok());
     println!("file now {:?}", std::fs::read(store::file_path(&dir.0, d::FileHash::of_bytes(b"one font"))));
+    let moved = ws_part_at("rv-good", 9.0);
+    ws.resave(&moved, Replaces::Overwrite, &[], Missing::Refuse, t()).unwrap();
     println!("good version {:?}", ws.resolve(&r, t()).map(|_| ()).map_err(|e| e.to_string()));
 }
 
@@ -101,7 +103,7 @@ fn p_part_pinned_and_inlined() {
     let r: std::sync::Arc<dyn d::PartResolver> = std::sync::Arc::new(w2.clone());
     let out = d::inline(&asm, ids[0], &r, t()).unwrap();
     println!("inlined files {:?}", out.doc.files());
-    for (id, v) in out.doc.vars() { if let Some(x) = v.def().text() { println!("text {:?} {:?} was {:?}", out.doc.var_name(id), x.ids(), part.var(part.var_named("word").unwrap()).unwrap().def().text().unwrap().ids()); } }
+    for (id, v) in out.doc.vars() { if let Some(x) = v.def().text() { println!("text {:?} {:?} was {:?}", out.doc.var_name(*id), x.ids(), part.var(part.var_named("word").unwrap()).unwrap().def().text().unwrap().ids()); } }
     let back = d::load(&d::save(&out.doc, t()).unwrap(), t()).unwrap();
     println!("round trip {}", back == out.doc);
 }
@@ -120,7 +122,7 @@ fn p_two_writers() {
         } }) }).collect();
     for h in hs { h.join().unwrap(); }
     println!("two writers: {:?}", std::fs::read_dir(dir.0.join(".pncad-store/files")).unwrap().count());
-    let b = DirBackend::new(&dir.0); let _ = b.version(Area::History, d::ContentPin::of_bytes(b"x"));
+    let b = DirBackend::new(dir.0.clone()); let _ = b.version(Area::History, d::ContentPin::of_bytes(b"x"));
 }
 /// Files for the old build.
 #[test]
