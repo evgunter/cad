@@ -613,7 +613,7 @@ impl Refused {
             Decided {
                 sign,
                 margin: cause.margin,
-                predicate: cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+                predicate: cause.predicate,
             },
             cause.band,
         )
@@ -913,7 +913,7 @@ impl SizedDecision {
                 margin,
                 band,
                 predicate,
-            }) => (margin, band, Some(predicate)),
+            }) => (margin, band, predicate),
             RefusedArm::Undecided(cause) => (cause.margin, cause.band, cause.predicate),
             RefusedArm::Straddle => return Ok(Refusal::InBand),
             RefusedArm::SignCertain(_) => return self.words(at).sign_certain_standing(),
@@ -1468,7 +1468,7 @@ mod tests {
                             let cause = Indeterminate {
                                 margin,
                                 band,
-                                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                                predicate: geom_core::test_support::StandIn::Reading.erased(),
                                 terminal_sliver: false,
                             };
                             let undecided = end(RefusedArm::Undecided(&cause));
@@ -1523,7 +1523,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let ends =
@@ -1711,7 +1711,7 @@ mod tests {
             let untagged = Indeterminate {
                 margin,
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             };
             let zero = Refused::rejected(&tagged).unwrap().arm();
@@ -1768,7 +1768,7 @@ mod tests {
         let in_band = asked(5e-9).unwrap_err().erased();
         for arm in [zero.arm(), RefusedArm::Undecided(&in_band)] {
             let named = match row.standing(arm, Reading::Build) {
-                Ok(Refusal::Margin(read)) => read.predicate,
+                Ok(Refusal::Margin(read)) => Some(read.predicate),
                 _ => None,
             };
             assert_eq!(named, Some(StandIn::Another.erased()), "{arm:?}");
@@ -1828,7 +1828,7 @@ mod tests {
         let cause = |m: f64| Indeterminate {
             margin: MarginDiag::value(m),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let (untagged, in_band) = (cause(-1e-3), cause(-5e-9));
@@ -1965,7 +1965,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let (offer, in_band, poisoned) = (
@@ -2056,7 +2056,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let zero = |margin| {
@@ -2120,7 +2120,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::INVALID,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let zero = RefusedArm::Zero(Classified {
@@ -2157,7 +2157,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::INVALID,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let zero = RefusedArm::Zero(Classified {

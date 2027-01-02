@@ -2,10 +2,13 @@
 id: whether-the-backstop-names-two-solids-turns-on-whether-one-box-holds-a-corner-in-band
 kind: issue
 title: Whether the backstop names two solids turns on whether one's box holds a corner of the other, so a box over a clear pair is refused
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
+pr: 11705
+branch: boxfinish/two-solids-shown-apart-leave-no-name
 ---
 
 
@@ -54,3 +57,11 @@ two pairs' names, which the comment rules out. A change has to say what replaces
 The gate's own doubt is narrower than the table suggests: `any` stops at the first negative axis,
 so one sliding side matters only where no earlier axis has parted the pair, and the margins read
 before it are on the record either way.
+
+## Closed by PR 11705
+
+The name does rest on the probe's answer now, and the objection above is met by
+`geom_core::k_stats::step`: the gate and the probe are read inside the candidate, and where the two
+solids are shown apart every reading of both is dropped with the candidate. So no verdict of the probe
+lies between two pairs' names. A pair that is not shown apart keeps its name, and the readings stay
+inside it.

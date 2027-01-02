@@ -1,7 +1,7 @@
 ---
 id: cut-in-refusals-no-probe-reaches
 kind: issue
-title: "Three of the cut-in's refusals have no row: a pole inside the circle, ends on two loops, a circle across an earlier cut of its face"
+title: "Two of the cut-in's refusals have no probe: a pole inside the circle, and a circle across an earlier cut of its face"
 status: open
 opened: 2026-10-06
 priority: P3
@@ -49,6 +49,12 @@ The cut-in's population has widened: closed balls now take it too, with every es
 `boolean/ops.rs` now refuses in two of the four places: the section
 circle that holds a pole, and the ends on two loops. No row pins either.
 
+## 2026-12-26: the ends on two loops are reached
+
+A ball with a slot above a flat and one below it reaches that refusal
+(`work/borders/a-flat-between-two-slots-of-a-ball-refuses.md`, with its probe). The
+section circle that holds a pole is left.
+
 ## Merged from a-sphere-cut-in-circle-across-a-cut-of-its-face-refuses-in-the-voice-of-a-kernel-bug
 
 Carried from
@@ -77,3 +83,15 @@ Whether any input reaches it (a probe, as
 siblings). If one does, read the placement or refuse in a typed voice
 that names it; if none can, say why and make it the invariant it
 claims to be.
+
+## 2026-12-28: a pose that reaches the hole inside the circle
+
+The unit ball poled on `z`, less two balls of radius 0.2 about
+`(−0.48, ±0.8, 0.36)`, then cut across `y` three times: the part above −0.5,
+of that the part below 0.5, of that the part above −0.2. The last meet
+refuses `FallbackExtentUnsupported`, "the sphere face's boundary meets the
+cut's meridian inside the section", at ε 1e-6, 1e-9 and 1.37e-12. The rim at
+−0.5 is the hole inside the circle: the two circles run about one axis, and
+the meridian through the middle of the second crosses the first. The solid is
+plain (a slice of the ball between two planes), so the refusal is a
+buildable body's. Poled on `x` and on `y` it builds.

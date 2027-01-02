@@ -2,11 +2,14 @@
 id: a-piece-of-a-pinned-wall-clear-of-its-collapsed-side-refuses-the-singularity-unread
 kind: issue
 title: A piece cut off a pinned loft's wall, clear of the wall's collapsed side, refuses ChartSingularityUndecided, so a pinned loft does not finish when a brick takes its pinned corner off
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [a-closed-collapsed-side-has-no-turn-or-side-reading, the-region-arm-is-silent-on-spline-faces-and-off-admits-edges]
+closed: 2026-12-30
+pr: 12336
+branch: restfront/collapsed-side
 ---
 
 Filed by LATHE's `lathe/ringed-spline-face`, measured on PR 10291's head
@@ -71,3 +74,14 @@ switched off, four level cuts are right against the closed form
 | egg in one wall, its edge 0.3125 of a turn off | 0.8 | 1.035631056 | 0.036913737 |
 | egg in two walls | 0.5 | 0.665332665 | 0.407212127 |
 | cup | 0.5 | 0.662614032 | 1.591405883 |
+
+## Closed
+
+Closed with `a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest`,
+which says how the point is placed. The three combinations of the pinned loft
+with each brick above build, with the volume between their planes (`sweep`
+`a_wall_cut_clear_of_its_collapsed_side`).
+
+`Trim::place`, the lead above, does not answer here: it holds a chart point off
+the trim by the chart's least stretch, which is zero at a collapsed side, so it
+never decides there.

@@ -37,7 +37,7 @@ fn at(lo: f64, hi: f64) -> Interval {
 struct Said<T: Real> {
     got: Result<Crossings<T>, CrossRefusal<T>>,
     record: Vec<(geom_core::Predicate, Sign)>,
-    open: Vec<Option<geom_core::Predicate>>,
+    open: Vec<geom_core::Predicate>,
 }
 
 impl<T: Real> Said<T> {
@@ -79,7 +79,7 @@ fn read<T: crate::ScalarLanes>(
 fn beside_the_wall<T: crate::ScalarLanes>((x0, x1): (T, T)) -> Said<T> {
     let start = Point3::new(x0, T::zero(), T::zero());
     let along = Point3::new(x1, T::zero(), T::one()) - start;
-    let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
+    let carrier = Curve3::line(start, geom_core::UnitVec3::along(along));
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(T::one(), Tol::witness()),
@@ -95,7 +95,7 @@ fn near_a_touch<T: crate::ScalarLanes>(x: T, (before, lean, run): (f64, f64, f64
     let along = Vec3::new(T::zero(), k(lean), T::one());
     let line = Curve3::line(
         Point3::new(x, k(before), T::zero()),
-        geom_core::UnitVec3::squared(along),
+        geom_core::UnitVec3::along(along),
     );
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -199,9 +199,9 @@ fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
         ("about the top", about.got.is_err(), about.open),
     ] {
         assert!(refused, "{what}");
-        assert!(open.contains(&Some(clearance)), "{what}: {open:?}");
+        assert!(open.contains(&clearance), "{what}: {open:?}");
         assert!(
-            open.contains(&Some(EdgeFacePose::BellyGraze.erased())),
+            open.contains(&EdgeFacePose::BellyGraze.erased()),
             "{what}: {open:?}"
         );
     }
@@ -214,7 +214,7 @@ fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
 /// it is recorded first.
 #[test]
 fn a_clearance_left_open_stands_ahead_of_the_reading_behind_it() {
-    let clearance = Some(EdgeFacePose::Clearance.erased());
+    let clearance = EdgeFacePose::Clearance.erased();
     let edge = band().escalate();
     let about = |middle: f64| at(middle - 0.5 * edge, middle + 0.5 * edge);
     let line = beside_the_wall((about(1.0 + edge), about(1.0 + edge)));
@@ -308,7 +308,7 @@ fn a_far_line_read_clear_is_farther_off_than_the_zero() {
         let len = rng.log_uniform(1e-2, 90.0);
         let lean = [0.0, 3.0 * eps, 20.0 * eps][rng.below(3)] / len;
         let [a, b] = [0, 1].map(|_| lean * rng.range(-1.0, 1.0));
-        let dir = geom_core::UnitVec3::squared(Vec3::new(a, b, 1.0));
+        let dir = geom_core::UnitVec3::along(Vec3::new(a, b, 1.0));
         let origin = Point3::new(x, y, 0.0);
         let carrier = Curve3::Line(geom::Line { origin, dir });
         let wall = Surface::Cylinder {
@@ -357,7 +357,7 @@ fn a_ray_clear_of_a_wall_says_what_its_members_say() {
     fn cast<T: geom_core::Decide>(x: f64, lean: T) -> Cast<T> {
         let line = |origin, dir| geom::Line {
             origin,
-            dir: geom_core::UnitVec3::squared(dir),
+            dir: geom_core::UnitVec3::along(dir),
         };
         let bracket = geom_core::k_stats::Bracket::open();
         let got = line_wall_roots(
@@ -400,7 +400,7 @@ fn a_ray_keeps_a_crossing_behind_its_datum() {
     use crate::curve_face::line_quadric::{WallRoots, line_wall_roots};
     let line = |origin, dir| geom::Line {
         origin,
-        dir: geom_core::UnitVec3::squared(dir),
+        dir: geom_core::UnitVec3::along(dir),
     };
     let ray = line(Point3::new(1.5, 0.0, 0.0), Vec3::unit_x());
     let wall = line(Point3::origin(), Vec3::unit_z());
@@ -426,7 +426,7 @@ fn a_ray_that_misses_a_wall_has_no_point_of_its_window_on_it() {
         let axis = Vec3::new(k(axis.x), k(axis.y), k(axis.z));
         let line = |origin, dir| geom::Line {
             origin,
-            dir: geom_core::UnitVec3::squared(dir),
+            dir: geom_core::UnitVec3::along(dir),
         };
         let ray = line(Point3::new(x, y, z), Vec3::new(a, b, c));
         let wall = line(Point3::origin(), axis);
@@ -497,7 +497,7 @@ fn a_run_not_clear_of_a_wall_keeps_its_question_open() {
     }
     let about = beside_the_wall((at(1.0, 1.0), at(1.0 - 3e-6, 1.0 + 3e-6)));
     assert!(about.got.is_err(), "{:?}", about.got);
-    assert!(about.open.contains(&Some(clearance)), "{:?}", about.open);
+    assert!(about.open.contains(&clearance), "{:?}", about.open);
 }
 
 /// **A line's touch past its run does not speak for the run**: a line that

@@ -154,6 +154,7 @@ impl<T: Decide> PiecedArc<T> for SpiricArc<T> {
             center: b.center,
             reach: b.reach,
             on: b.center,
+            at: None,
         }
     }
 }
@@ -409,7 +410,7 @@ mod tests {
                 assert!(matches!(got, Ok(Some(1))), "gap {frac}: {got:?}");
             } else {
                 assert!(
-                    matches!(got, Err(d) if d.predicate == Some(geom::SpiricSite::CurveFaceTwoOvals.erased())),
+                    matches!(got, Err(d) if d.predicate == geom::SpiricSite::CurveFaceTwoOvals.erased()),
                     "gap {frac}: {got:?}"
                 );
             }

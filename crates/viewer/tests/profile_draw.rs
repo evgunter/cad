@@ -457,8 +457,8 @@ fn a_hole_refused_at_its_one_step_lights_a_place() {
 /// nothing (`display::box_check` reads each committed outline's value).
 #[test]
 fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
-    use pncad::document::{Frame, Node, NodeStanding};
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::document::{Node, NodeStanding};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     use viewer::session::{DocSession, FaceSelection, SessionOp};
 
     let tol = Tol::witness();
@@ -480,7 +480,7 @@ fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
         assert!(begun.refusal.is_none(), "begin: {:?}", begun.refusal);
         let moved = session.perform(SessionOp::PreviewFreeMove {
             node: cube,
-            frame: Frame::translation([0.001, 0.0, 0.0]),
+            frame: editor_core::test_support::shift([0.001, 0.0, 0.0]).into(),
         });
         session.perform(SessionOp::CancelFreeMove);
         moved.refusal
@@ -494,7 +494,12 @@ fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         },
         node: cube,
         body: 0,
@@ -672,7 +677,7 @@ fn a_crossing_written_hole_first_lights_the_crossing() {
 /// The two-crossing-rectangles profile drawn on a cube's top face.
 fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, RecipeNodeId) {
     use pncad::document::Node;
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     use viewer::session::{DocSession, FaceSelection, SessionOp};
     let doc = Doc::empty_derived("profile-draw-on-face", tol);
     let (doc, square) = inserted(&doc, common::square(0.02), tol);
@@ -691,7 +696,12 @@ fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, Rec
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         },
         node: cube,
         body: 0,
@@ -714,7 +724,6 @@ fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, Rec
 /// commits with a failed profile standing in on its face.
 #[test]
 fn a_stand_in_on_a_face_does_not_refuse_the_free_move_commit() {
-    use pncad::document::Frame;
     use viewer::session::SessionOp;
     let tol = Tol::witness();
     let (mut session, cube, profile) = failed_on_a_face(tol);
@@ -731,7 +740,7 @@ fn a_stand_in_on_a_face_does_not_refuse_the_free_move_commit() {
     assert!(begun.refusal.is_none(), "begin: {:?}", begun.refusal);
     let moved = session.perform(SessionOp::PreviewFreeMove {
         node: cube,
-        frame: Frame::translation([0.001, 0.0, 0.0]),
+        frame: editor_core::test_support::shift([0.001, 0.0, 0.0]).into(),
     });
     assert!(moved.refusal.is_none(), "preview: {:?}", moved.refusal);
     let committed = session.perform(SessionOp::CommitFreeMove { node: cube });

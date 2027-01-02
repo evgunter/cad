@@ -740,7 +740,7 @@ mod rows {
         let start = down * half.cos() + side * half.sin();
         let apex = ConeApex::stated(
             Point3::new(0.0, 1.0, 0.0),
-            geom_core::UnitVec3::checked(down * -1.0),
+            geom_core::UnitVec3::along(down * -1.0),
             half,
             side,
             geom_brep::FaceSense::ALONG,
@@ -808,7 +808,7 @@ mod rows {
                         Coincide::CornerCrossing,
                         DeclarationRead::Moot,
                     )
-                ) && diag.predicate == Some(FanRead::Parallel.erased()) =>
+                ) && diag.predicate == FanRead::Parallel.erased() =>
             {
                 *diag
             }
@@ -858,7 +858,7 @@ mod rows {
                     Coincide::Sectors,
                     DeclarationRead::Moot
                 ),
-                Some(FanRead::SheetsParallel.erased())
+                FanRead::SheetsParallel.erased()
             ),
         );
         for bend in [plane, fitted] {

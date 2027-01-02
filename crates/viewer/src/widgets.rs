@@ -74,7 +74,7 @@ pub(crate) mod tabbing;
 pub(crate) mod typing;
 
 use eframe::egui;
-use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
+use pncad::document::{Dimension, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget, Direction, SpecForms,
@@ -1441,7 +1441,7 @@ type BoxedPreview<'a> = Box<dyn Fn([f64; 3]) -> SessionOp + 'a>;
 /// the only part of the probe's vocabulary that is not the name's.
 pub(crate) fn free_move_gesture<'a>(
     node: RecipeNodeId,
-    frame_of: impl Fn([f64; 3]) -> Frame + Copy + 'a,
+    frame_of: impl Fn([f64; 3]) -> crate::session::ProbeFrame + Copy + 'a,
 ) -> ProbeOps<'a> {
     let name = FreeMoveName { node };
     let gesture = GestureName::FreeMove(name);
@@ -2935,7 +2935,7 @@ fn directed_target_fields(
     (args, row): (&mut dyn ArgDoors, usize),
     target: &mut DirectedTarget<f64>,
 ) {
-    const COORDINATES: [StepArg; 2] = [StepArg::TargetX, StepArg::TargetY];
+    let (x, y) = (StepArg::TargetX, StepArg::TargetY);
     let writes = |toward: bool| {
         if toward {
             vec![StepArg::DirX, StepArg::DirY]
@@ -2948,7 +2948,7 @@ fn directed_target_fields(
     let form = target.dir().unwrap_or_else(sketch::fresh_direction);
     let was = matches!(form, Direction::Toward { .. });
     let holds = |option: TargetKind| match option {
-        TargetKind::Point => [COORDINATES.to_vec(), writes(was)].concat(),
+        TargetKind::Point => [vec![x, y], writes(was)].concat(),
         TargetKind::Start => writes(was),
         TargetKind::StartArriving => Vec::new(),
     };
@@ -2957,7 +2957,7 @@ fn directed_target_fields(
         *target = sketch::re_ended(target, sketch::fresh_target(kind));
     }
     if let DirectedTarget::Point { p, .. } = target {
-        point_args(ui, args, row, COORDINATES.into(), p);
+        point_args(ui, args, row, (x, y), p);
     }
     let (DirectedTarget::Point { dir, .. } | DirectedTarget::Start { dir }) = target else {
         return;
@@ -4853,7 +4853,7 @@ mod tests {
     };
     use crate::session::{SessionOp, ValueGestureName};
     use eframe::egui;
-    use pncad::document::{Frame, LineMove, RecipeNodeId, SlotId};
+    use pncad::document::{LineMove, RecipeNodeId, SlotId};
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
@@ -5088,7 +5088,9 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| {
                 let laid_out = ui.horizontal(|ui| match vocabulary {
                     Vocabulary::FreeMove => {
-                        let frame_of = |mm: [f64; 3]| Frame::translation(mm.map(|v| v * 1.0e-3));
+                        let frame_of = |mm: [f64; 3]| {
+                            editor_core::test_support::shift(mm.map(|v| v * 1.0e-3)).into()
+                        };
                         let ProbeOps { gesture, typed } = free_move_gesture(NODE, frame_of);
                         let writing = crate::forms::FieldWriting::of(
                             pncad::document::Dimension::Length,
@@ -5222,7 +5224,7 @@ mod tests {
             .expect("the pointer drag moved the component it is holding");
 
         let mut emitted: Vec<&'static str> = Vec::new();
-        let mut steered: Option<Frame> = None;
+        let mut steered: Option<pncad::geom_core::RigidMotion<f64>> = None;
         // Tab walks the focus over the three components and the
         // surrounding chrome; the bound is a budget, not a measurement
         // of where the focus lands on any particular step.
@@ -5231,10 +5233,11 @@ mod tests {
             let bumped = probe.key(egui::Key::ArrowUp);
             emitted.extend(bumped.iter().map(kind));
             if let Some(frame) = bumped.iter().find_map(|op| match op {
-                SessionOp::PreviewFreeMove { frame, .. } => Some(*frame),
+                SessionOp::PreviewFreeMove { frame, .. } => frame.motion().ok(),
                 _ => None,
             }) && frame
-                .translation
+                .origin()
+                .to_array()
                 .iter()
                 .enumerate()
                 .any(|(axis, moved)| axis != held && *moved != 0.0)
@@ -5253,10 +5256,10 @@ mod tests {
              frames under the held drag carried {emitted:?}"
         );
         assert!(
-            steered.translation[held] != 0.0,
+            steered.origin().to_array()[held] != 0.0,
             "and what it previews is the WHOLE frame — the pointer's own component is \
              still in it, at {:?}",
-            steered.translation
+            steered.origin().to_array()
         );
     }
 
@@ -5456,10 +5459,12 @@ mod tests {
             named.windows(2).all(|pair| pair[0] == pair[1]),
             "the typed triple drove more than one gesture: {named:?}"
         );
-        let drawn = free_move_gesture(NODE, |mm: [f64; 3]| Frame::translation(mm))
-            .gesture
-            .commit
-            .names_gesture();
+        let drawn = free_move_gesture(NODE, |mm: [f64; 3]| {
+            editor_core::test_support::shift(mm).into()
+        })
+        .gesture
+        .commit
+        .names_gesture();
         assert_eq!(
             named.first(),
             drawn.as_ref(),
@@ -5481,7 +5486,7 @@ mod field_tests {
 
     use super::{install_number_formatter, number_field, number_text};
     use eframe::egui;
-    use pncad::document::{Frame, RecipeNodeId};
+    use pncad::document::RecipeNodeId;
 
     /// **Every text a frame painted** — what a person actually reads
     /// off the row.
@@ -5597,8 +5602,9 @@ mod field_tests {
                     .into_iter()
                     .fold(0.0, f32::max)
                 });
-                let frame_of =
-                    |shown: [f64; 3]| Frame::translation(shown.map(|v| writing.authored(v)));
+                let frame_of = |shown: [f64; 3]| {
+                    editor_core::test_support::shift(shown.map(|v| writing.authored(v))).into()
+                };
                 let super::ProbeOps { gesture, typed } =
                     super::free_move_gesture(RecipeNodeId::new(0, 7), frame_of);
                 let panel = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(pane, 100.0));
@@ -5681,7 +5687,9 @@ mod field_tests {
         let mut shown = over.map(crate::props::FieldNumber::shown);
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let frame_of = |shown: [f64; 3]| Frame::translation(shown.map(|v| writing.authored(v)));
+            let frame_of = |shown: [f64; 3]| {
+                editor_core::test_support::shift(shown.map(|v| writing.authored(v))).into()
+            };
             let super::ProbeOps { gesture, typed } =
                 super::free_move_gesture(RecipeNodeId::new(0, 7), frame_of);
             ui.horizontal(|ui| {

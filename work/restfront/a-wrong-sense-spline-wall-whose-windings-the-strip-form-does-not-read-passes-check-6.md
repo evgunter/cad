@@ -79,7 +79,7 @@ winds the wall. Its side is not read under either bit. Two are built in
 `a_seamless_spline_tube_reads_its_sense`:
 
 - with nothing at the point, it is refused for that as well, a chart
-  singularity that no vertex stands at (`ChartSingularityUndecided`);
+  singularity that no vertex stands at (`ChartSingularityNotAVertex`);
 - **with a wrap edge up to the point, so that a vertex stands there, it is
   refused for its side alone** (built by PR 10970's review). `topo::geometric`
   passed it, and refuses it since. `validate_geometric` refused it before, at

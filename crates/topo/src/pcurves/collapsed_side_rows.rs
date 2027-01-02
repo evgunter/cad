@@ -191,10 +191,7 @@ fn turn<T: Decide>(
         at0: entry.y,
         rate: T::zero(),
     };
-    let edge = geom::Curve3::line(
-        Point3::origin(),
-        geom_core::UnitVec3::checked(Vec3::unit_x()),
-    );
+    let edge = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
     let reach = || {
         let length = geom_core::Lever::curvature_radius(T::one());
         Some(TurnReach::exact(length))
