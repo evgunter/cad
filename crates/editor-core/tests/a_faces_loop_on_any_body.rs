@@ -18,11 +18,11 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
-    Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
-    FaceLoopFault, FaceLoopKind, Formula, LoftMatch, LoftSection, LoopProgram, Node, NodeErrorKind,
-    OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution, ResolveError, RoleSeg,
-    RunCtx, ScrewStance, SketchAxis, StableName, StepId, SweepMotion, Took,
+    AuthoredNode, Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions,
+    Evaluation, FaceLoopFault, FaceLoopKind, Formula, LoftMatch, LoftSection, LoopProgram, Node,
+    NodeErrorKind, OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram,
+    ProfileVertexRef, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution,
+    ResolveError, RoleSeg, RunCtx, ScrewStance, SketchAxis, StableName, StepId, SweepMotion, Took,
 };
 use geom_core::{Decide, Point3, Real, Tol};
 use topo::AtRestPolicy;
@@ -633,7 +633,7 @@ fn a_rounded_tops_outline_reads_alike_off_its_points() {
 /// blended by `round` at 0.1: the document, the box and the blended body. A
 /// section edge of two bands ends at each top corner of each side wall.
 fn a_box_rounded_twice(
-    round: fn(RecipeNodeId, Formula, Vec<StableName>) -> Node<ProfileProgram>,
+    round: fn(RecipeNodeId, Formula, Vec<StableName>) -> AuthoredNode,
 ) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("own-loop-fourth", Tol::witness());
     let (doc, plate) = extruded(doc, vec![slot((0.0, 0.0), (4.0, 3.0)).into()], len(1.0));
@@ -654,45 +654,64 @@ fn side_walls(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<StableName> {
 }
 
 /// **A corner is a corner whatever else ends there**: each side wall of a
-/// box whose uprights and then top rim are blended lends its outline, on the
-/// body as built, on its mirror image and on a turned copy.
+/// box whose uprights and then top rim are blended lends its outline.
 #[test]
 fn a_wall_lends_its_outline_where_two_blends_meet_at_its_corner() {
     for round in [Node::fillet, Node::chamfer] {
-        let (doc, plate, rounded) = a_box_rounded_twice(round);
-        let plane = crate::fixture::plane_on(&doc, plate, [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-        let body = Operand::output(rounded, 0).into();
-        let (doc, image) = insert(doc, Node::Mirror { body, plane });
-        let (doc, turned) =
-            crate::fixture::xform(doc, rounded, [1.0, 2.0, 3.0], [1.0, 1.0, 0.5], 1.1);
-        for (what, node) in [("built", rounded), ("mirrored", image), ("turned", turned)] {
-            let ev = run(&doc);
-            let mut volumes: Vec<f64> = (side_walls(&doc, node).iter())
-                .map(|wall| {
-                    let (doc, _, solid) = whole_raised(&doc, &ev, node, wall, 0);
-                    volume(&run(&doc), solid)
-                })
-                .collect();
-            volumes.sort_by(f64::total_cmp);
-            // What the uprights' blends leave of a wall, by what the rim's does.
-            let (short, long) = (2.4 * 0.9 * 0.25, 3.4 * 0.9 * 0.25);
-            for (read, want) in volumes.into_iter().zip([short, short, long, long]) {
-                near(read, want, what);
-            }
-        }
+        let (doc, _, rounded) = a_box_rounded_twice(round);
+        each_side_wall_raises("as built", &doc, rounded);
     }
 }
 
-/// The same wall at a point, at `Interval` and in the replay. Over a box its
-/// two blends alone take minutes, and a smaller body is read there
-/// ([`a_corner_beside_a_notch_sweeps_alike_at_every_scalar`]).
+/// The same walls on the body's mirror image and on a turned copy.
 #[test]
-fn a_wall_beside_two_blends_reads_alike_off_its_points() {
+fn a_mirrored_or_turned_wall_beside_two_blends_lends_its_outline() {
+    let (doc, plate, rounded) = a_box_rounded_twice(Node::fillet);
+    let plane = crate::fixture::plane_on(&doc, plate, [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let body = Operand::output(rounded, 0).into();
+    let (mirrored, image) = insert(doc.clone(), Node::Mirror { body, plane });
+    each_side_wall_raises("mirrored", &mirrored, image);
+    let (doc, turned) = crate::fixture::xform(doc, rounded, [1.0, 2.0, 3.0], [1.0, 1.0, 0.5], 1.1);
+    each_side_wall_raises("turned", &doc, turned);
+}
+
+/// Each side wall of `node`, a copy of [`a_box_rounded_twice`], raised by a
+/// quarter is a prism on what the blends leave of it.
+fn each_side_wall_raises(what: &str, doc: &ProfileDoc, node: RecipeNodeId) {
+    let ev = run(doc);
+    let mut volumes: Vec<f64> = (side_walls(doc, node).iter())
+        .map(|wall| {
+            let (doc, _, solid) = whole_raised(doc, &ev, node, wall, 0);
+            volume(&run(&doc), solid)
+        })
+        .collect();
+    volumes.sort_by(f64::total_cmp);
+    let (short, long) = (2.4 * 0.9 * 0.25, 3.4 * 0.9 * 0.25);
+    for (read, want) in volumes.into_iter().zip([short, short, long, long]) {
+        near(read, want, what);
+    }
+}
+
+/// One side wall of [`a_box_rounded_twice`] raised, with what it is named at
+/// `f64`. Over a box its two blends alone take minutes, and a smaller body is
+/// read there ([`a_corner_beside_a_notch_sweeps_alike_at_every_scalar`]).
+fn a_wall_raised() -> (ProfileDoc, RecipeNodeId) {
     let (doc, _, rounded) = a_box_rounded_twice(Node::fillet);
     let wall = side_walls(&doc, rounded).remove(0);
     let (doc, _, solid) = whole_raised(&doc, &run(&doc), rounded, &wall, 0);
+    (doc, solid)
+}
+
+#[test]
+fn a_wall_beside_two_blends_reads_alike_at_interval() {
+    let (doc, solid) = a_wall_raised();
+    assert_eq!(names(&at_interval(&doc), solid), names(&run(&doc), solid));
+}
+
+#[test]
+fn a_wall_beside_two_blends_reads_alike_in_the_replay() {
+    let (doc, solid) = a_wall_raised();
     let read = names(&run(&doc), solid);
-    assert_eq!(names(&at_interval(&doc), solid), read);
     assert_eq!(in_the_replay(&doc, |ev| names(ev, solid)), read);
 }
 
@@ -735,7 +754,8 @@ fn edges_at_the_notch(ev: &Evaluation<f64>, node: RecipeNodeId, x: f64) -> usize
 }
 
 /// **One corner at every scalar**: a prism's top, at whose corner three
-/// edges of a notch end beside the prism's own three.
+/// edges of a notch end beside the prism's own three. The wall beside it
+/// leans out, clear of the edge that the notch leaves inside.
 #[test]
 fn a_corner_beside_a_notch_sweeps_alike_at_every_scalar() {
     let doc = ProfileDoc::empty_derived("own-loop-notched", Tol::witness());
@@ -743,7 +763,7 @@ fn a_corner_beside_a_notch_sweeps_alike_at_every_scalar() {
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([x, y]));
     let chain = vec![
         ProgramStep::Start(len2([0.0, 0.0])),
-        to(len(0.0), h.clone()),
+        to(len(0.5), h.clone()),
         to(len(-2.0), h),
         to(len(-2.0), len(0.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -755,7 +775,7 @@ fn a_corner_beside_a_notch_sweeps_alike_at_every_scalar() {
     let top = end_cap(&doc, prism);
     let (doc, _, solid) = whole_raised(&doc, &ev, body, &top, 0);
     let ev = run(&doc);
-    near(volume(&ev, solid), 4.0 * 0.25, "the top's prism");
+    near(volume(&ev, solid), 4.5 * 0.25, "the top's prism");
     let read = names(&ev, solid);
     assert_eq!(names(&at_interval(&doc), solid), read);
     assert_eq!(over_the_box(&doc, |ev| names(ev, solid)), read);
@@ -796,7 +816,7 @@ fn a_smooth_joint_beside_a_notch_is_refused_by_its_sides() {
     assert_eq!(*between[1], edges[(at + 1) % edges.len()]);
     let said = why(&run(&doc), profile);
     for words in [
-        "the two sides do not clearly turn there",
+        "ends, and the two sides do not clearly turn",
         "draw this loop's sides, or draw on the body before that edge was made",
     ] {
         assert!(said.contains(words), "{said}");
