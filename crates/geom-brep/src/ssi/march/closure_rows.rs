@@ -143,7 +143,7 @@ fn a_loop_round_a_steep_hill_is_one_lap() {
 /// than a step. The trace goes on to the seed.
 ///
 /// Red where any strand within a step of the seed is read as a return: the
-/// one going back refuses as a self-crossing.
+/// one going back refuses as the locus near itself.
 #[test]
 fn a_strand_that_runs_back_past_the_seed_does_not_close_the_loop() {
     for narrow in [5.0e-3, 1.0e-3] {
@@ -207,7 +207,7 @@ fn oblong(height: f64, side: f64, (stretch, reach): (f64, f64)) -> NurbsSurface<
 ///
 /// Red where the way a march goes on, or the way it came back, is read off
 /// the chart's directions and not the trace's in space: the trace turns
-/// round, or refuses as a self-crossing.
+/// round, or refuses as the locus near itself.
 #[test]
 fn a_march_runs_on_where_its_chart_swings_round() {
     let ball = Surface::Sphere {

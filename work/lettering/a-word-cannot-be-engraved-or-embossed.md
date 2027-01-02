@@ -2,16 +2,18 @@
 id: a-word-cannot-be-engraved-or-embossed
 kind: issue
 title: no text: a word cannot be engraved or embossed from a font
-status: open
+status: parked
 opened: 2026-12-23
 priority: P0
 cost: H
 refs: [a-word-sketched-as-one-profile-refuses-multiple-outer-loops, a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it]
+blocked_on: [a-letter-of-curves-is-drawn-as-its-font-states-it, the-viewer-writes-text-in-a-sketch]
 ---
 
 There is no text verb. A label is made by drawing each letter's outline
-by hand and extruding and cutting it separately, as the tour's tilted cut
-does for C, U and T (`demos/tour/src/curvedcut.rs`).
+by hand, as the tour's tilted cut does for C, U and T
+(`demos/tour/src/curvedcut.rs`), though the word is one profile, extruded
+once and cut once.
 
 The design is settled (PR 10202): `docs/DESIGN.md` `[variables.text]` and
 `[variables.elsewhere]`, and the profile README's V4.

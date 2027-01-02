@@ -4,7 +4,7 @@ kind: issue
 title: A march steps, turns and settles in its chart's units, and a stretched chart refuses grazes for it
 status: open
 opened: 2026-12-27
-priority: P1
+priority: P3
 cost: H
 ---
 
@@ -42,3 +42,43 @@ One metric for the state, in every reading of it:
 
 It follows the second branch's row, whose cause decides how a thin loop's end is
 marched.
+
+## Measured again on 2027-01-02, and re-banded P3
+
+**Main answers most of these poses now.** On `7be8f2974de`, of 1,152 rods grazing
+stretched strips and walls, along their long way and across it, 725 give their
+loop: 452 of 576 at ε 1e-9 and 273 of 576 at 1e-6, and none gives a wrong branch.
+Of the strips at 1e-9 it is 278 of 288. What changed since the count above was not
+bisected.
+
+**A march in one metric answers no more of them.** A prototype took the state's
+correction, tangent and turn in metres, by choosing in each correction the multiple
+of the locus's tangent that leaves the point's motion in space square to the curve.
+No answer of it was wrong.
+
+| | Main | The settle alone | All of it |
+|---|---|---|---|
+| ε 1e-9, of 576 | 452 | 444 (loses 14, gains 6) | 441 (loses 17, gains 6) |
+| ε 1e-6, of 576 | 273 | 278 (gains 5) | 285 (loses 5, gains 17) |
+
+**Why it loses.** Two of its losses were traced, both on a strip stretched 100
+times. The correction that is shortest in space runs from a seed well past the loop
+to the loop's tip, where the two surfaces are nearly tangent. The one that is
+shortest in the chart lands on the loop's side.
+
+- 100 ε deep, none of four seeds settles, where main's given seed settles on the
+  side and its march closes in 72 steps.
+- 30 ε deep, the seed settles just past the tip, with a residual of 1.9e-11 m and
+  1.3e-7 m off the curve. The march goes round for its 20,000 steps and never meets
+  it.
+
+A march in one metric would have to mend that first: seed the loop's side, or
+refuse a seed that settles at a tip.
+
+**`settle_crossing`'s correction is no reason.** Its system is three equations in
+three unknowns, of full rank where the crossing is transversal, so its solution does
+not depend on a metric there.
+
+**What would still be a reason:** a body that is refused for it, a march that runs
+near a pole, or a chart sheared far enough to matter. None was met here. Whether any
+march reaches a pole was not checked.

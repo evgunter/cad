@@ -43,7 +43,7 @@ this one, debug at opt-level 1, and run alone on main `1d75033cb6d`.
 - **A fuzz seed, held on NEWVERBS at P1:** `draft_fuzz::a_served_draft_is_the_oracles` at
   `0x748104bded2e3ebb` serves a draft whose boundary winds twice about a point, at all three
   ε, and did so at the 12-30 nightly's main too:
-  `work/newverbs/a-served-draft-of-a-steep-angle-winds-its-boundary-twice-at-one-seed.md`.
+  `work/demould/a-served-draft-of-a-steep-angle-winds-its-boundary-twice-at-one-seed.md`.
 
 None traces to nearpoint.
 

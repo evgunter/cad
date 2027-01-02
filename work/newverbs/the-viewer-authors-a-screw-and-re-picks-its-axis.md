@@ -24,8 +24,8 @@ but no gesture makes one.
   revolve may turn about, which a side of the profile itself is and a screw's axis never is
   (`LineFault::OwnPiece`).
 - **The axis drawn.** The picture draws a revolve's from its `axis` output
-  (`crates/viewer/src/sketch.rs`, `revolve_axis`). A screw defines none:
-  `a-screw-sweep-defines-no-axis`.
+  (`crates/viewer/src/sketch.rs`, `revolve_axis`). A screw's sweep has the
+  same output, and `revolve_axes` asks a revolve's alone.
 
 **Done when** a first-time author makes a spring and a threaded rod from the viewer's doors
 alone, and re-picks and sees a screw's axis as a revolve's.

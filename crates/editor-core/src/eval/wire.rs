@@ -1722,7 +1722,7 @@ fn value_as<'v, T: topo::AtRestPolicy + Decide>(
 ///
 /// [`NodeErrorKind::WrongOperand`] for a member that holds no body.
 pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
-    family: RecipeNodeId,
+    family: &super::FamilyResult<T>,
     member: &super::NodeValue<T>,
     port: u8,
 ) -> Result<super::FamilyPlace<T>, NodeErrorKind> {
@@ -1751,16 +1751,16 @@ pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
             carry: member.carry.clone(),
             names: names(),
         }),
-        // A port past a one-body member's one is a split's.
-        (_, Some(_)) => Err(wrong_operand(member, family, super::family::SPLIT)),
-        _ => Err(wrong_operand(member, family, super::family::BODY)),
+        // An axis or a space beside the member's body.
+        (_, Some(_)) => Err(not_of_bodies(family)),
+        _ => Err(wrong_operand(member, family.node, super::family::BODY)),
     }
 }
 
-/// **The refusal of a family that is not of bodies**, read by place
-/// alone ([`super::FamilyResult::bodies_of_family`]): a family of splits,
-/// of measures or of anything else, whose members are not one body each,
-/// in the family's own word.
+/// **The refusal of a family that is not of bodies**, in the family's
+/// own word: one read by place alone whose members are not one body each
+/// ([`super::FamilyResult::bodies_of_family`]), or one read at a port
+/// where its members hold an axis or a space ([`member_port`]).
 pub(super) fn not_of_bodies<T: topo::AtRestPolicy + Decide>(
     family: &super::FamilyResult<T>,
 ) -> NodeErrorKind {
@@ -1785,7 +1785,7 @@ pub(super) fn gather_bodies<T: topo::AtRestPolicy + Decide>(
         .members
         .iter()
         .map(|(at, member)| {
-            member_port(family.node, member, port).map(|place| super::FamilyPlace {
+            member_port(family, member, port).map(|place| super::FamilyPlace {
                 at: at.clone(),
                 ..place
             })
@@ -2243,8 +2243,8 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
 }
 
 /// **The line a revolve or a screw turns about**, in its section's
-/// coordinates: the one reading a revolve's body ([`wire_revolve`]), its
-/// `axis` output ([`pose`]) and a screw's body ([`wire_screw`]) share. A
+/// coordinates: the one reading a revolve's body ([`wire_revolve`]), a
+/// screw's ([`wire_screw`]) and either's `axis` output ([`pose`]) share. A
 /// line along a piece is the piece's own start and ray, as its profile's
 /// finished outline drew them, read in `results`, the view of the seat the line is read at; an axis moved is through the
 /// point its slides reach, `vals` holding its numbers, along the axis
@@ -2991,7 +2991,8 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
         }
     })?;
     let payload = (verb.build)(args);
-    let bundle = (verb.run)(&payload, &vp.validated, tol).map_err(verb_refused)?;
+    let bundle = (verb.run)(&payload, &vp.validated, tol)
+        .map_err(|e| sweep_refused(verb_refused(e), &vp.pieces))?;
     // Eager N4 emission, BEFORE the structural handoff is taken apart.
     let out = (verb.read)(id, bundle, &vp.pieces)?;
     let body = Arc::new(out.body);
@@ -3217,6 +3218,19 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
         verbs::VerbError::Draft(_) => unreachable!(
             "a draft's refusal is read in its operand's names where it is run (`wire_draft`)"
         ),
+    }
+}
+
+/// **An extrude's or a revolve's refusal in the document's numbers**: a
+/// loop the kernel counts among its validated profile's is said as the
+/// loop the author wrote (`pieces`, the profile's). Any other refusal of
+/// theirs names no loop.
+fn sweep_refused(refusal: NodeErrorKind, pieces: &super::ProfilePieces) -> NodeErrorKind {
+    let at = |l| pieces.written_loop(l);
+    match refusal {
+        NodeErrorKind::Extrude(e) => NodeErrorKind::Extrude(e.renumbered(&at)),
+        NodeErrorKind::Revolve(e) => NodeErrorKind::Revolve(e.renumbered(&at)),
+        other => other,
     }
 }
 
@@ -4920,10 +4934,11 @@ fn selection_table<T: topo::AtRestPolicy + Decide>(
     let Some((family, at)) = member else {
         return Ok(read_table(value_as(results, at, super::family::BODY)?));
     };
-    let (_, own) = results.member(*family, at)?;
+    let held = results.holder(*family, at)?;
+    let (_, own) = member_at(*family, &held.members, at)?;
     // The member's own names at the port the selection reads: a split's
     // half's own, at its half's port.
-    let place = member_port(*family, own, port)?;
+    let place = member_port(held, own, port)?;
     if place.body.is_none() {
         return Err(NodeErrorKind::EmptyOperand { input: *family });
     }
@@ -7353,19 +7368,21 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
     let built =
-        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| match e {
-            sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-                error: Box::new(error),
-                sections: profiles
-                    .iter()
-                    .zip(&pieces)
-                    .map(|(&profile, pieces)| super::SkinSection {
-                        profile,
-                        pieces: pieces.clone(),
-                    })
-                    .collect(),
-            },
-            other => NodeErrorKind::Loft(other),
+        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| {
+            match e.renumbered(&|l| pieces[0].written_loop(l)) {
+                sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+                    error: Box::new(error),
+                    sections: profiles
+                        .iter()
+                        .zip(&pieces)
+                        .map(|(&profile, pieces)| super::SkinSection {
+                            profile,
+                            pieces: pieces.clone(),
+                        })
+                        .collect(),
+                },
+                other => NodeErrorKind::Loft(other),
+            }
         })?;
     // Eager N4 emission, BEFORE the structural handoff is dropped. Wall
     // `k` lies between struts `k` and `k + 1`, so it is named by the piece
@@ -7629,6 +7646,7 @@ fn wire_path_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     )
     .map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol).map_err(|e| {
+        let e = e.renumbered(&|l| section.pieces.written_loop(l));
         NodeErrorKind::PathSweep(path_refusal(
             e,
             &places,
@@ -8037,7 +8055,11 @@ mod union_row_tests {
 
     /// Member `m`'s entity of `kind`, a cap role at `end`.
     fn member(m: u64, kind: EntityKind, end: CapEnd) -> StableName {
-        name(kind, RecipeNodeId::new(0, m), vec![RoleSeg::Cap(end)])
+        name(
+            kind,
+            RecipeNodeId::new(0, m),
+            vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
+        )
     }
 
     /// The row that a step's own is, in member space.
@@ -8314,7 +8336,7 @@ mod union_row_tests {
             name: name(
                 kind,
                 RecipeNodeId::new(0, m),
-                vec![RoleSeg::Cap(CapEnd::Start)],
+                vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
             ),
         };
         let at = |margin: f64, pair: [u32; 2]| {
