@@ -4,10 +4,11 @@ kind: issue
 title: An edge that runs through the start of the closed spline it is stated on refuses at import
 status: closed
 opened: 2026-12-26
-closed: 2026-12-27
-pr: 11743
 priority: P2
 cost: M
+closed: 2026-12-27
+pr: 11562
+branch: importgate/marched-results
 ---
 
 Found by `importgate/marched-results` (2026-12-26, PR 11562). STEP states no
@@ -40,10 +41,11 @@ The spline is opened off the edge, as `build::opened` opens a marched loop, and
 the file above comes back with the body it was made from, in both senses of the
 edge. Held by a row in `crates/step-import/tests`.
 
-## Closed (2026-12-27)
+## Closed
 
-`spline_trim` answers the whole of a closed spline whose edge runs through its
-start, and the build reads the printed curve across that start
-(`between_vertices`, PR 11709). Held in every sense by
-`a_folded_printed_edge_reads_back::an_arc_may_cross_the_start_of_its_closed_printed_curve`
-and `::an_arc_printed_as_its_whole_closed_curve_reads_back_from_any_start`.
+`spline_trim` hands such an edge on with the whole loop, and
+`build::between_vertices` (PR 11709) reads the print across its own start. The
+crossing rods come back with each arc stated on its whole loop, started inside
+the arc and outside it: `a_marched_edge_reads_back_across_its_closed_splines_start`
+in `crates/step-import/tests/a_marched_edge_reads_back.rs`. The rims of a cut bar
+come back in both senses (`a_folded_printed_edge_reads_back.rs`).

@@ -98,7 +98,7 @@
 //! decided once, and
 //! every reader of the pair
 //! reads it: the C5 table's pose question ([`crate::route_pose`]), the
-//! ℝ³ march ([`crate::ssi::cylinder_sphere_ssi`],
+//! ℝ³ march ([`PairSection::carry`]'s, and the torus pairs' own doors:
 //! [`crate::ssi::sphere_torus_ssi`], [`crate::ssi::cylinder_torus_ssi`],
 //! [`crate::ssi::torus_torus_ssi`], [`crate::ssi::cone_torus_ssi`],
 //! [`crate::ssi::plane_torus_ssi`]), and
@@ -738,8 +738,8 @@ impl ComponentShape {
 pub struct ComponentEnds {
     /// The rectangle sides it reaches on each surface.
     pub rims: [ChartReach; 2],
-    /// The region cuts it: a marched branch ends on the march domain's
-    /// cube, or a closed form runs past the region (it is carried whole,
+    /// The region cuts it: a marched branch ends on the region's
+    /// sphere, or a closed form runs past the region (it is carried whole,
     /// its carrier exact there).
     pub cut: bool,
     /// The nodes its ends stand at.
@@ -1535,7 +1535,7 @@ impl<T: Decide> PairPose<T> {
         }
     }
 
-    /// **A ball holding the whole section**, the march's domain
+    /// **A ball holding the whole section**, what the march searches
     /// ([`SsiLane`]): every point of the section lies on both surfaces,
     /// so inside the ball of either that is bounded. A sphere is its own
     /// ball, and is taken where the pair has one; a ring torus lies in
@@ -1546,7 +1546,10 @@ impl<T: Decide> PairPose<T> {
     /// neither is ever the ball: two cylinders, and a plane and a
     /// cylinder, are read over the region
     /// ([`CylinderCylinderPose::region`], [`PlaneCylinderPose::region`]),
-    /// which holds every section point the operation can use.
+    /// which holds every section point the operation can use. Their
+    /// section may be listed over a wider ball
+    /// ([`CylinderCylinderPose::domain`]); this one is what a direction's
+    /// angle to it is levered at.
     pub fn ball(&self) -> ExtentBall<T> {
         match self {
             Self::CylinderSphere(p) => p.ball(),
@@ -1570,50 +1573,6 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneCone(p) => p.region(),
             Self::Door(p) => p.ball(),
         }
-    }
-
-    /// Whether the domain cuts the section, so that a marched branch may
-    /// end on its boundary: only where the region bounds it. A plane
-    /// pair's components are its closed forms and no march ends them.
-    pub fn cut(&self) -> bool {
-        match self {
-            Self::CylinderCylinder(p) => p.cut(),
-            // Neither side is bounded: the region may cut any branch.
-            Self::ConeCylinder(_) | Self::ConeCone(_) => true,
-            Self::CylinderSphere(_)
-            | Self::SphereTorus(_)
-            | Self::CylinderTorus(_)
-            | Self::TorusTorus(_)
-            | Self::ConeTorus(_)
-            | Self::ConeSphere(_)
-            | Self::PlaneTorus(_)
-            | Self::SplineImplicit(_)
-            | Self::SplinePair(_)
-            | Self::PlaneSphere(_)
-            | Self::SphereSphere(_)
-            | Self::PlaneCylinder(_)
-            | Self::PlaneElliptic(_)
-            | Self::PlaneCone(_)
-            | Self::Door(_) => false,
-        }
-    }
-}
-
-impl PairPose<f64> {
-    /// **The march's domain**: the cube about [`Self::ball`], padded by
-    /// a hundredth of its radius so the slab's faces stand off the ball,
-    /// which the bounding surface reaches (a sphere everywhere, a torus
-    /// round its outer equator); the feature extent the ball's diameter,
-    /// the standard accounting floor. For two cylinders it is the cube of
-    /// region's ball ([`CylinderCylinderPose::region`]), a superset of their
-    /// ball cut by the region, which their branches end at.
-    #[must_use]
-    pub fn domain(&self) -> SsiDomain {
-        if let Self::SplineImplicit(p) = self {
-            return p.domain();
-        }
-        let ball = self.ball();
-        domain_about(ball.center(), ball.radius() * 1.01, ball.radius() * 2.0)
     }
 }
 
@@ -1645,7 +1604,7 @@ pub(crate) fn side_ball<T: Decide>(surface: &Surface<T>) -> ExtentBall<T> {
     covered_ball(&surface.cover())
 }
 
-/// **A march's domain**: the cube of half-width `half_extent` about
+/// **A chart lane's domain**: the cube of half-width `half_extent` about
 /// `center`, its feature extent `extent`, at the standard accounting
 /// floor.
 fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain {
@@ -1733,6 +1692,9 @@ pub enum SectionRead<T: Real> {
 /// plane and a cylinder) is read over it; a pair with a sphere or a
 /// torus side is read over that side's own ball and does not read it.
 ///
+/// The section is listed over the region too; [`pair_section_over`] lists
+/// it over another ball.
+///
 /// `lane` is the march door: a spline wall (an approximating surface read
 /// as its fit) and an implicit surface (a plane, cylinder, cone, sphere or
 /// torus) are classified through it ([`spline_implicit`]), and two spline
@@ -1744,9 +1706,37 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
+    dispatched(a, b, region.map(|r| (r, r.into())), lane, band)
+}
+
+/// [`pair_section`], its pose levered across `region` and the section of a
+/// ruled pair (two cylinders, a cone and a cylinder, two cones) listed over
+/// `domain`: swept, cut and marched there ([`crate::section_domain`]). No
+/// other pair reads `domain`.
+///
+/// # Errors
+///
+/// As [`pair_section`].
+pub fn pair_section_over<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    (region, domain): (ExtentBall<T>, crate::SectionDomain<T>),
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
+    dispatched(a, b, Some((region, domain)), lane, band)
+}
+
+fn dispatched<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    over: Option<(ExtentBall<T>, crate::SectionDomain<T>)>,
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
-    let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
+    let region_of = |pair| over.ok_or(SectionError::NoRegion { pair });
     match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => cylinder_sphere(pose?, band).map(SectionRead::Built),
@@ -1779,15 +1769,16 @@ pub fn pair_section<T: Decide>(
             None => wrong("a plane and a torus"),
         },
         Arm::CylinderCylinder => {
-            let region = region_of("cylinder×cylinder")?;
-            match CylinderCylinderPose::decide(a, b, &crate::Reach::Ball(region), band) {
+            let (region, domain) = region_of("cylinder×cylinder")?;
+            match CylinderCylinderPose::decide_over(a, b, &crate::Reach::Ball(region), domain, band)
+            {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),
             }
         }
         Arm::ConeRuled => {
-            let region = region_of("a cone against a cylinder or a cone")?;
-            match ConeRuledPose::decide(a, b, region, band) {
+            let (region, domain) = region_of("a cone against a cylinder or a cone")?;
+            match ConeRuledPose::decide_over(a, b, region, domain, band) {
                 Some(Ok(ConeRead::Pose(pose))) => {
                     cones::cone_ruled(pose, band).map(SectionRead::Built)
                 }
@@ -1812,14 +1803,14 @@ pub fn pair_section<T: Decide>(
             None => wrong("two spheres"),
         },
         Arm::PlaneCylinder => {
-            let region = region_of("plane×cylinder")?;
+            let (region, _) = region_of("plane×cylinder")?;
             match PlaneCylinderPose::decide(a, b, region, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_cylinder(pose?, band))),
                 None => wrong("a plane and a cylinder"),
             }
         }
         Arm::PlaneElliptic => {
-            let region = region_of("plane×elliptic cylinder")?;
+            let (region, _) = region_of("plane×elliptic cylinder")?;
             match PlaneEllipticPose::decide(a, b, region, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_elliptic(pose?, band))),
                 None => wrong("a plane and an elliptic cylinder"),
@@ -1834,7 +1825,7 @@ pub fn pair_section<T: Decide>(
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
         Arm::PlaneCone => {
-            let region = region_of("plane×cone")?;
+            let (region, _) = region_of("plane×cone")?;
             match PlaneConePose::decide(a, b, region, band) {
                 Some(pose) => plane_cone::plane_cone(pose?, band).map(SectionRead::Built),
                 None => wrong("a plane and a cone"),
@@ -2589,7 +2580,7 @@ impl<T: Decide> PairSection<T> {
             Components::Marched => distinct(
                 branches()?
                     .into_iter()
-                    .map(|b| b.component(self.pose.cut()))
+                    .map(FittedCarrier::component)
                     .collect::<Result<_, _>>()?,
                 band,
             )?,
@@ -2608,7 +2599,7 @@ impl<T: Decide> PairSection<T> {
                     .iter()
                     .any(|c| matches!(c.carrier, ClassCarrier::General));
                 let fitted = if general { branches()? } else { Vec::new() };
-                let carried = Self::matched(listed, fitted, self.pose.cut(), band)?;
+                let carried = Self::matched(listed, fitted, band)?;
                 held_per_set(&self.node_sets, listed, &carried)?;
                 carried
             }
@@ -2637,7 +2628,6 @@ impl<T: Decide> PairSection<T> {
     fn matched(
         listed: &[SectionComponent<T>],
         branches: Vec<FittedCarrier<T>>,
-        cut: bool,
         band: Band,
     ) -> Result<Vec<CarriedComponent<T>>, CarryError>
     where
@@ -2654,7 +2644,7 @@ impl<T: Decide> PairSection<T> {
         let branches = distinct(
             branches
                 .into_iter()
-                .map(|b| b.component(cut))
+                .map(FittedCarrier::component)
                 .collect::<Result<_, _>>()?,
             band,
         )?;
@@ -2702,7 +2692,7 @@ impl<T: Decide> PairSection<T> {
             }
             if listed[i].shape == ComponentShape::Loop && !branches[j].closed() {
                 return Err(CarryError::Desync(
-                    "a listed loop's witness lies on a branch the domain cuts",
+                    "a listed loop's witness lies on a branch that does not close",
                 ));
             }
             if !claims(listed[i].winds, branches[j].winds) {
@@ -3026,7 +3016,8 @@ pub struct FittedCarrier<T: Real> {
     /// The fitted carrier, its span and the three-limb certificate over
     /// them.
     proved: Proved<T>,
-    /// How the march ended it: closed on itself, or cut by the domain.
+    /// How the march ended it: closed on itself, cut by the
+    /// region, or ended at a node.
     pub end: BranchEnd,
     /// A point of it (`carrier(mid)`).
     pub witness: Point3<T>,
@@ -3069,36 +3060,25 @@ impl<T: Real> FittedCarrier<T> {
 }
 
 impl<T: Decide> FittedCarrier<T> {
-    /// The branch as a carried component: a closed one where the
-    /// march's box holds the whole section, and one cut by the domain
-    /// where the domain is `cut` ([`PairPose::cut`]).
-    fn component(self, cut: bool) -> Result<CarriedComponent<T>, CarryError> {
-        let shape = match (self.end, cut) {
-            (BranchEnd::Closed, _) => ComponentShape::Loop,
-            (BranchEnd::Cut, true) => ComponentShape::Open {
-                ends: ComponentEnds::cut(),
+    /// The branch as a carried component, its ends the march's: an open
+    /// one is cut by the operation's region or ends at a node, and only a
+    /// march in a region that cuts the section has a cut end to give
+    /// (`ssi::march`'s exits).
+    fn component(self) -> Result<CarriedComponent<T>, CarryError> {
+        let open = |cut, nodes| ComponentShape::Open {
+            ends: ComponentEnds {
+                cut,
+                nodes,
+                ..ComponentEnds::default()
             },
-            (BranchEnd::Cut, false) => {
-                return Err(CarryError::Desync(
-                    "the march left the ball's box, which holds the whole section",
-                ));
+        };
+        let shape = match self.end {
+            BranchEnd::Closed => ComponentShape::Loop,
+            BranchEnd::Cut => open(true, NodeEnds::default()),
+            BranchEnd::Node { from, to } => {
+                open([from, to].contains(&crate::ssi::BranchTip::Cut), self.nodes)
             }
-            (BranchEnd::Node { from, to }, _) => {
-                let cut_tip = [from, to].contains(&crate::ssi::BranchTip::Cut);
-                if cut_tip && !cut {
-                    return Err(CarryError::Desync(
-                        "the march left the ball's box, which holds the whole section",
-                    ));
-                }
-                ComponentShape::Open {
-                    ends: ComponentEnds {
-                        cut: cut_tip,
-                        nodes: self.nodes,
-                        ..ComponentEnds::default()
-                    },
-                }
-            }
-            (BranchEnd::Rim { .. }, _) => {
+            BranchEnd::Rim { .. } => {
                 return Err(CarryError::Desync(
                     "an ℝ³ march ended on a chart's side, which it does not trace",
                 ));
@@ -3409,12 +3389,12 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
     }
 }
 
-/// **The ℝ³ march of `section`'s pose over its ball's box**
-/// ([`PairPose::domain`]). Where the ball holds every component of the
-/// section no branch reaches the box's faces, so every branch the march
-/// finds closes; a pose the ruling sweep counts is marched from the
+/// **The ℝ³ march of `section`'s pose over its ball**
+/// ([`PairPose::ball`]). Where the ball holds every component of the
+/// section a branch closes or ends at a node, having no boundary to
+/// meet; a pose the ruling sweep counts is marched from the
 /// count's witnesses ([`PairSection::seeds`]), its branches ending at the
-/// ball the sweep cut the section by ([`PairPose::cut`]). Each closed
+/// ball the sweep cut the section by. Each closed
 /// branch's winding about each operand is read over its narrow chain
 /// ([`winds`]), the narrowest rung limb 3 proves one arc over, which
 /// the carry asks of each branch ([`LocusCertificate::narrowed`]).
@@ -3423,34 +3403,23 @@ fn march_over_the_ball(
     band: Band,
 ) -> Result<Vec<FittedCarrier<f64>>, CarryError> {
     let pose = section.pose();
-    let domain = pose.domain();
     let branches = |o: crate::ssi::SsiOutcome| o.branches;
     let out = match pose {
-        PairPose::CylinderSphere(p) => {
-            crate::ssi::march_cylinder_sphere(p, &section.seeds(), domain, band)
-        }
-        PairPose::SphereTorus(p) => crate::ssi::march_sphere_torus(p, domain, band).map(branches),
-        PairPose::CylinderTorus(p) => {
-            crate::ssi::march_cylinder_torus(p, domain, band).map(branches)
-        }
-        PairPose::TorusTorus(p) => crate::ssi::march_torus_torus(p, domain, band).map(branches),
-        PairPose::ConeTorus(p) => crate::ssi::march_cone_torus(p, domain, band).map(branches),
-        PairPose::PlaneTorus(p) => crate::ssi::march_plane_torus(p, domain, band).map(branches),
+        PairPose::CylinderSphere(p) => crate::ssi::march_cylinder_sphere(p, &section.seeds(), band),
+        PairPose::SphereTorus(p) => crate::ssi::march_sphere_torus(p, band).map(branches),
+        PairPose::CylinderTorus(p) => crate::ssi::march_cylinder_torus(p, band).map(branches),
+        PairPose::TorusTorus(p) => crate::ssi::march_torus_torus(p, band).map(branches),
+        PairPose::ConeTorus(p) => crate::ssi::march_cone_torus(p, band).map(branches),
+        PairPose::PlaneTorus(p) => crate::ssi::march_plane_torus(p, band).map(branches),
         PairPose::CylinderCylinder(p) => {
-            crate::ssi::march_cylinder_cylinder(p, &section.seeds(), domain, band)
+            crate::ssi::march_cylinder_cylinder(p, &section.seeds(), band)
         }
         // The ℝ³ march ends a branch at the section's nodes: the apex's,
         // its closed form, where the apex is one, and each crossing
         // tangency's, about the point the section lists it at.
         PairPose::ConeCylinder(p) | PairPose::ConeCone(p) | PairPose::ConeSphere(p) => {
             let nodes: Vec<Point3<f64>> = section.nodes().iter().map(|n| n.point).collect();
-            crate::ssi::march_cone_ruled(
-                p,
-                (section.tangency(), &nodes),
-                &section.seeds(),
-                domain,
-                band,
-            )
+            crate::ssi::march_cone_ruled(p, (section.tangency(), &nodes), &section.seeds(), band)
         }
         // Its whole reading marches it and lists every component with
         // its carrier or why it has none, so no component asks the march.
@@ -7093,13 +7062,13 @@ mod wiring {
             let twice = vec![branch.clone(), branch.clone()];
             assert!(
                 matches!(
-                    PairSection::matched(&listed, twice, false, band()),
+                    PairSection::matched(&listed, twice, band()),
                     Err(CarryError::Desync(_))
                 ),
                 "branch {order} twice"
             );
             assert!(
-                PairSection::matched(&listed, fitted.clone(), false, band()).is_ok(),
+                PairSection::matched(&listed, fitted.clone(), band()).is_ok(),
                 "the march's own two, listed in order {order}"
             );
             listed.reverse();
@@ -7113,7 +7082,7 @@ mod wiring {
         let theirs = march_over_the_ball(&elsewhere, band()).expect("the march");
         assert!(
             matches!(
-                PairSection::matched(listed, theirs, false, band()),
+                PairSection::matched(listed, theirs, band()),
                 Err(CarryError::Desync(_))
             ),
             "a witness on no branch the march found"
@@ -7197,7 +7166,7 @@ mod wiring {
         assert_eq!(fitted.len(), 2, "two branches");
         for (k, branch) in fitted.iter().enumerate() {
             let twice = halves(branch).to_vec();
-            let got = PairSection::matched(&listed, twice, true, band());
+            let got = PairSection::matched(&listed, twice, band());
             assert!(
                 matches!(got, Err(CarryError::Desync(_))),
                 "arc {k} as two branches, the other missed: {:?}",
@@ -7207,7 +7176,7 @@ mod wiring {
         let mut reversed = fitted.clone();
         reversed.reverse();
         for (order, branches) in [("in order", fitted), ("reversed", reversed)] {
-            let got = PairSection::matched(&listed, branches, true, band());
+            let got = PairSection::matched(&listed, branches, band());
             assert!(
                 got.is_ok(),
                 "the march's own two, {order}: {:?}",
@@ -7409,7 +7378,7 @@ mod wiring {
             ("one arc's two ends at one end", with([a[0], a[0]], b)),
             ("a cut arc listed as a loop", loop_listed),
         ] {
-            let got = PairSection::matched(&bad, fitted.clone(), true, band());
+            let got = PairSection::matched(&bad, fitted.clone(), band());
             assert!(
                 matches!(got, Err(CarryError::Desync(_))),
                 "{what}: {:?}",
@@ -7417,7 +7386,7 @@ mod wiring {
             );
         }
         assert!(
-            PairSection::matched(&listed, fitted, true, band()).is_ok(),
+            PairSection::matched(&listed, fitted, band()).is_ok(),
             "the arcs as listed"
         );
     }
@@ -7476,7 +7445,7 @@ mod wiring {
         };
         fitted[0].winding = [turn, turn];
         fitted[1].winding = [turn, Winding::default()];
-        let carried = PairSection::matched(&listed, fitted, false, band())
+        let carried = PairSection::matched(&listed, fitted, band())
             .unwrap_or_else(|e| panic!("a matching exists: {e:?}"));
         assert_eq!(
             carried.iter().map(|c| c.winds).collect::<Vec<_>>(),
@@ -7841,13 +7810,8 @@ mod wiring {
             panic!("a cylinder × sphere pose");
         };
         let pair = pose.operands();
-        let branches = crate::ssi::march_cylinder_sphere(
-            pose,
-            &section.seeds(),
-            section.pose().domain(),
-            coarse,
-        )
-        .expect("the march");
+        let branches =
+            crate::ssi::march_cylinder_sphere(pose, &section.seeds(), coarse).expect("the march");
         assert_eq!(branches.len(), 2, "two rings");
         for branch in branches {
             assert!(

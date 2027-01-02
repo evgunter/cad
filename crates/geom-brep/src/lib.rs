@@ -163,6 +163,7 @@ pub mod rows;
 pub(crate) mod screw_contact;
 pub mod screw_stand;
 pub mod section_circle;
+pub mod section_domain;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
@@ -355,8 +356,8 @@ pub use pair_section::{
     TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding,
     WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_kinds,
-    coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
-    square_part, tangent_curve, tori_coincide,
+    coaxial_touch_sites, line_tilt, pair_section, pair_section_over, plane_torus_closed_form,
+    spline_pair_section, square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -415,6 +416,7 @@ pub use row_contact::{
     RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
 };
 pub use section_circle::SectionCircleRead;
+pub use section_domain::SectionDomain;
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_curves::{
@@ -433,16 +435,18 @@ pub use ssi::{
     Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
     JetFrame, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionAt, SectionReading,
     SectionRoot, SettleStop, SplineRect, SsiBoundaryContact, SsiBranch, SsiCertificate,
-    SsiDecision, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiTube, StepFault,
-    StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, Unsettled,
-    boundary_section, certify_rung3, cone_torus_ssi, cylinder_sphere_ssi, cylinder_torus_ssi,
-    idealized_trace_r3, march_cone_torus, march_cylinder_torus, march_torus_torus, plane_nurbs_ssi,
-    sphere_torus_ssi, spline_is_c1_in, spline_jet, torus_torus_ssi, trace_plane_nurbs_uncertified,
+    SsiDecision, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiScale, SsiTube,
+    StepFault, StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, Unsettled,
+    boundary_section, certify_rung3, cone_torus_ssi, cylinder_torus_ssi, plane_nurbs_ssi,
+    plane_torus_ssi, sphere_torus_ssi, spline_is_c1_in, spline_jet, torus_torus_ssi,
+    trace_plane_nurbs_uncertified,
 };
 pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLimbRead};
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
-pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
+pub use ssi::{
+    charted_nurbs_mints, cylinder_sphere_ssi, idealized_trace_r3, implicit_pair_marches,
+};
 pub use stated_curve::{Restated, StatedCurve};
 pub use tangent::TangentRead;
 pub use tangent::{

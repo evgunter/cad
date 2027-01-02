@@ -70,22 +70,21 @@ more than that.
 **The six results.** The ball's three come back at both, before this branch.
 The crossing rods'
 three come back at 1e-9, at 90 and at 45 degrees, since PR 11494 mended the
-Boolean that refused them (they are among the 36 above). At 1e-6 import refuses
-the union and the subtraction
-(`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`), so
-this row waits on that one.
+Boolean that refused them (they are among the 36 above). At 1e-6 the union and
+the subtraction refused in the table above for
+`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`, which
+the same PR closes: they come back there too.
 
 **Mended here: a cross hole that clips a shaft's chamfer.** Our writer states a
 marched section whole, past the edge's vertices, and import read every spline
 edge over its carrier's whole knot domain. It reads the edge's part off its
 vertices now (`geometry::spline_trim`), and refuses where they place none.
 Four chamfered shafts come back that did not at 1e-9, and all four at 1.37e-12;
-three of the four at 1e-6, where the fourth meets the P0 row below.
+three of the four at 1e-6, where the fourth waited on
+`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`.
 
 **What still refuses at import**, each with a row:
 
-- `an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands` (P0),
-  the commonest, at 1e-6;
 - `rods-of-nearly-one-radius-crossing-do-not-re-import-from-our-own-step`;
 - `a-rod-cut-by-a-rod-of-its-own-radius-does-not-re-import-its-pieces-touch-at-points`.
 

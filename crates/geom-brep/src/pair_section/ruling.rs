@@ -88,7 +88,7 @@ use geom_core::{
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 
-use crate::{ExtentBall, SectionError};
+use crate::{SectionDomain, SectionError};
 
 /// The cells the first cut makes of the turn: an eighth of a radian
 /// each, fine enough that a branch point's cell is cut in a few halvings
@@ -1863,10 +1863,10 @@ enum Event<T: Real> {
 /// [`SweepRefusal`].
 pub(crate) fn sweep<T: Decide<Value = T>, R: Ruled<T>>(
     ruled: &R,
-    ball: ExtentBall<T>,
+    ball: impl Into<SectionDomain<T>>,
     band: Band,
 ) -> Result<Sweep<T>, SweepRefusal> {
-    Sweeper::new(ruled, ball, band, None).run()
+    Sweeper::new(ruled, ball.into(), band, None).run()
 }
 
 /// [`sweep`], each loop the ball holds whole also read for its winding
@@ -1880,11 +1880,11 @@ pub(crate) fn sweep<T: Decide<Value = T>, R: Ruled<T>>(
 /// claims nothing ([`Sweep::unclaimed`]).
 pub(crate) fn sweep_about<T: Decide<Value = T>, R: Ruled<T>>(
     ruled: &R,
-    ball: ExtentBall<T>,
+    ball: impl Into<SectionDomain<T>>,
     band: Band,
     about: Option<geom::Frame<T>>,
 ) -> Result<Sweep<T>, SweepRefusal> {
-    Sweeper::new(ruled, ball, band, about).run()
+    Sweeper::new(ruled, ball.into(), band, about).run()
 }
 
 /// **An end of an arc of a sheet** ([`Swept::ends`]): a cut end on the
@@ -1916,12 +1916,12 @@ pub(crate) struct Divided<T: Real> {
 /// [`SweepRefusal`].
 pub(crate) fn sweep_divided<T: Decide<Value = T>>(
     cone: &RuledCone<T>,
-    ball: ExtentBall<T>,
+    ball: impl Into<SectionDomain<T>>,
     band: Band,
     about: Option<geom::Frame<T>>,
 ) -> Result<Divided<T>, SweepRefusal> {
     let side = DividedCone(cone);
-    let mut sweeper = Sweeper::new(&side, ball, band, about);
+    let mut sweeper = Sweeper::new(&side, ball.into(), band, about);
     let cells = sweeper.tiled()?;
     let mut events = Vec::new();
     for &(cell, disc) in &cells {
@@ -2065,7 +2065,7 @@ enum Stuck {
 
 struct Sweeper<'a, T: Real, R> {
     ruled: &'a R,
-    ball: ExtentBall<T>,
+    ball: SectionDomain<T>,
     band: Band,
     /// The cells read, under [`CELLS`].
     work: Counter,
@@ -2081,7 +2081,12 @@ struct Sweeper<'a, T: Real, R> {
 }
 
 impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
-    fn new(ruled: &'a R, ball: ExtentBall<T>, band: Band, about: Option<geom::Frame<T>>) -> Self {
+    fn new(
+        ruled: &'a R,
+        ball: SectionDomain<T>,
+        band: Band,
+        about: Option<geom::Frame<T>>,
+    ) -> Self {
         Self {
             ruled,
             ball,
@@ -3307,11 +3312,12 @@ pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 pub(crate) fn coverage(
     ruled: &geom::Surface<f64>,
     partner: &geom::Surface<f64>,
-    ball: ExtentBall<f64>,
+    ball: impl Into<SectionDomain<f64>>,
     tubes: &[crate::ssi::enclose::Box3],
 ) -> Result<Coverage, [f64; 2]> {
     use crate::ssi::enclose::Box3;
     use geom_core::{Bounds as _, Interval, SpanLocate as _};
+    let ball = ball.into();
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let unread = [0.0, core::f64::consts::TAU];
@@ -3675,7 +3681,7 @@ mod tests {
     /// it had read.
     fn flat_within(cells: usize) -> (SweepRefusal, usize) {
         let ball = ExtentBall::fixture(Point3::origin(), 1.0);
-        let mut sweeper = super::Sweeper::new(&Flat, ball, band(), None);
+        let mut sweeper = super::Sweeper::new(&Flat, ball.into(), band(), None);
         sweeper.work = Counter::new(Allowed::fixed(Cap::new(
             &Counted {
                 name: "a_rows_cells",
@@ -4138,7 +4144,7 @@ mod tests {
         };
         let about = geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y());
         let ball = ExtentBall::fixture(Point3::origin(), 5.0);
-        let mut sweeper = Sweeper::new(&cone, ball, band(), Some(about));
+        let mut sweeper = Sweeper::new(&cone, ball.into(), band(), Some(about));
         let cells = sweeper.tiled().unwrap();
         let loops: Vec<Arc<f64>> = arcs(cells).unwrap();
         assert_eq!(loops.len(), 2, "two arcs of the discriminant");

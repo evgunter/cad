@@ -2090,8 +2090,9 @@ pub use merge_faces::{
 pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
-    CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
-    plane_wall_level_row, root_along, section_near, solves_root,
+    CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionOver, SectionVerdict, ValueAnswer,
+    plane_wall_level_row, root_along, section_near,
+    solves_root,
 };
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
