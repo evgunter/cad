@@ -287,3 +287,5 @@ PR 11943: coded blind 2027-01-02T05:37Z. One candidate by rule 6(a) to (d), R2 M
 PR 12425: fix pass at dae3c90219; one reviewer (b5, opus) reads the fixes alone, from 2027-01-02T06:47Z.
 
 PR 11952: rework at 00513850f9; one reviewer (d8, opus) reads it alone, from 2027-01-02T07:08Z.
+
+PR 11910: the fixes read (n9) 2027-01-02T07:10Z: APPROVE-WITH-FIXES 1/4/6, 70a6a20022.
