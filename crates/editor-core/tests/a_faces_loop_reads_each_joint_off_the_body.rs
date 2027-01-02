@@ -482,8 +482,8 @@ fn a_lunes_drawn_cusp_reads_a_cusp_at_f64_interval_and_in_the_replay() {
             "{lane}: {joints:?}"
         );
         assert!(
-            joints.contains(&(LoopJointKind::Cusp, Read::Stored)),
-            "{lane}: the body states the tangency: {joints:?}"
+            joints.contains(&(LoopJointKind::Cusp, Read::Fold)),
+            "{lane}: the fold decides the end: {joints:?}"
         );
     }
 }

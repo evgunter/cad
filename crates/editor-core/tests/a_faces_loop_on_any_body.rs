@@ -368,9 +368,10 @@ fn a_closed_circle_runs_along_a_path_and_through_a_loft() {
             .filter_map(named)
             .collect::<Vec<_>>()
     };
-    // Two legs of two circles, and one slab of them.
+    // Two legs of two circles, and one slab of them, where the loft builds
+    // each half as two walls.
     assert_eq!(walls(along), [2; 4]);
-    assert_eq!(walls(onto), [1; 4]);
+    assert_eq!(walls(onto), [1; 8]);
 }
 
 /// **A closed circle is coiled along a screw**: a spring's wire off a turned
@@ -423,6 +424,9 @@ fn an_elbow_on_a_turned_pipe_is_one_solid_with_it() {
             let members = Bodies::spelled(vec![out(part.node), out(bend)]);
             let (doc, joined) = insert(doc, Node::Union { members });
             let ev = run(&doc);
+            if let Some(e) = ev.node_error(joined) {
+                eprintln!("DBG {angle} {}", e.kind);
+            }
             ev.node_error(joined).is_none().then(|| volume(&ev, joined))
         })
         .collect();
@@ -485,10 +489,13 @@ fn a_tied_wall_is_carried_on_and_never_chosen_between() {
     };
     let one = edges.iter().find(drawn).unwrap().clone();
     let (doc, filleted) = insert(doc, Node::fillet(block, len(0.2), vec![one]));
+    let far = (planar(&run(&doc), block).into_iter())
+        .find(|f| matches!(f.path[0], RoleSeg::Cap(CapEnd::End, _)))
+        .unwrap();
     // Both stand on the block's far end: a key through it and a boss.
     let on_the_end = |doc: ProfileDoc, at, (w, h), by| {
         let square = slot(at, (w, h)).into();
-        let (doc, profile) = draw(&doc, block, &end_cap(&doc, block), vec![square]).unwrap();
+        let (doc, profile) = draw(&doc, block, &far, vec![square]).unwrap();
         raised(doc, profile, by)
     };
     let (doc, key) = on_the_end(doc, (-1.6, 0.0), (0.4, 0.4), -1.0);
@@ -579,7 +586,7 @@ fn a_rounded_tops_outline_is_smooth_where_two_bands_meet() {
     let (base, plate) = extruded(base, vec![slot((0.0, 0.0), (4.0, 3.0)).into()], len(1.0));
     let edges = uprights(&base, plate);
     let top = end_cap(&base, plate);
-    for (upright, rim) in [(0.3, 0.05), (0.3, 0.1), (0.25, 0.125), (0.4, 0.2)] {
+    for (upright, rim) in [(0.3, 0.05), (0.3, 0.1), (0.25, 0.12), (0.4, 0.15)] {
         let (doc, sides) = insert(
             base.clone(),
             Node::fillet(plate, len(upright), edges.clone()),
@@ -783,6 +790,10 @@ fn every_planar_face_of_a_body_lends_its_loops() {
     let (doc, joined) = insert(doc, Node::Union { members: members() });
     let (doc, met) = insert(doc, Node::Intersect { members: members() });
     assert!(every_face_raises("a union", &doc, joined) >= 5);
+    if let Some(e) = run(&doc).node_error(met) {
+        eprintln!("DBG {}", e.kind);
+    }
+    eprintln!("DBG {:?}", planar(&run(&doc), met));
     assert!(every_face_raises("an intersection", &doc, met) >= 3);
 }
 

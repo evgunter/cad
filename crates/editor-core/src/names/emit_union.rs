@@ -712,31 +712,45 @@ fn member_edge_at<T: geom_core::Decide>(
     member: VarId,
     edge: &StableName,
 ) -> Result<(usize, topo::EdgeKey), NamingError> {
+    let (i, edges) = member_edges_at(members, member, edge);
+    match edges[..] {
+        [one] => Ok((i, one)),
+        _ => Err(NamingError::MemberEdgeTied {
+            member,
+            edge: Box::new(edge.clone()),
+        }),
+    }
+}
+
+/// The edges that [`member_edge`] reads one of: one, or all the candidates
+/// where its member ties the name.
+fn member_edges_at<T: geom_core::Decide>(
+    members: &[Member<'_, T>],
+    member: VarId,
+    edge: &StableName,
+) -> (usize, Vec<topo::EdgeKey>) {
     let (i, m) = member_at(members, member, edge);
     let by_line = |edge: &StableName| {
         m.table
             .lookup(edge)
             .or_else(|| m.table.lookup(m.table.on_line(edge).first()?))
     };
-    let entry = by_line(edge).or_else(|| by_line(m.table.sets_listing(edge).first()?.name()));
-    match entry {
-        Some(Entry::Unique(e)) => match e.key {
-            EntityKey::Edge(k) => Ok((i, k)),
-            key => unreachable!(
-                "member {member:?}'s edge {edge:?} names {key:?} in its member, on its line or \
-                 in a set listing it: a table seats a row only on entities of its name's kind, \
-                 and an edge's line and sets are edges"
-            ),
-        },
-        Some(Entry::Tied(_)) => Err(NamingError::MemberEdgeTied {
-            member,
-            edge: Box::new(edge.clone()),
-        }),
-        None => unreachable!(
+    let Some(entry) = by_line(edge).or_else(|| by_line(m.table.sets_listing(edge).first()?.name()))
+    else {
+        unreachable!(
             "member {member:?}'s table holds {edge:?}, on its line or in a set listing it, and \
              answers none of them: `member_at` chose this member for holding one"
+        )
+    };
+    let edges = entry.entities().iter().map(|e| match e.key {
+        EntityKey::Edge(k) => k,
+        key => unreachable!(
+            "member {member:?}'s edge {edge:?} names {key:?} in its member, on its line or \
+             in a set listing it: a table seats a row only on entities of its name's kind, \
+             and an edge's line and sets are edges"
         ),
-    }
+    });
+    (i, edges.collect())
 }
 
 /// The member of a union read through `read` whose table holds `name`,
@@ -1087,9 +1101,25 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
     /// Whether finished edge `k`, a piece of member edge `edge`, is the
     /// whole of it: its two ends at the member edge's two ends, read off
     /// the points through [`NameRead::OnMemberEdge`], one end at each (a closed
-    /// edge's one end twice).
+    /// edge's one end twice). Where the member ties the name, the whole of any
+    /// of its candidates: `k` lies within one, and which is never asked.
     fn holds_whole(&self, k: topo::EdgeKey, edge: &MemberEntity) -> Result<bool, NamingError> {
-        let (member_body, member_edge) = member_edge(self.members, edge.0, edge.1.name())?;
+        let (i, edges) = member_edges_at(self.members, edge.0, edge.1.name());
+        for member_edge in edges {
+            if self.is_whole(k, self.members[i].body, member_edge)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// [`Self::holds_whole`], of one edge of a member's body.
+    fn is_whole(
+        &self,
+        k: topo::EdgeKey,
+        member_body: &topo::Body<T>,
+        member_edge: topo::EdgeKey,
+    ) -> Result<bool, NamingError> {
         let (m0, m1) = edge_ends(member_body, member_edge);
         let (c0, c1) = edge_ends(self.body, k);
         let ends = [vertex_point(member_body, m0), vertex_point(member_body, m1)];
