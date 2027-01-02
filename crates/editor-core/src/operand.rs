@@ -84,8 +84,8 @@ pub enum Operand {
     /// ([`crate::VarDef::Text`]), as a selection is.
     Text(Box<crate::TextDecl>),
     /// **A font written at this seat**, minted there as an anonymous font
-    /// variable ([`crate::VarDef::Font`]).
-    Font(Box<crate::Font>),
+    /// variable ([`crate::VarDef::Font`]), its file's bytes included.
+    Font(#[serde(with = "crate::text::whole")] Box<crate::Font>),
 }
 
 impl From<crate::TextDecl> for Operand {

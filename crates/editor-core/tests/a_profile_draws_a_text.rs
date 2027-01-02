@@ -427,6 +427,30 @@ fn a_text_written_in_place_is_saved_and_loaded_with_its_names() {
     assert_eq!(names(&loaded, extrude), names(&doc, extrude));
 }
 
+/// An edit that writes a font at a seat spells it with its file, since the
+/// document that takes the edit may not have it.
+#[test]
+fn an_edit_read_back_draws_in_the_font_written_at_its_seat() {
+    let text = TextEntry {
+        text: editor_core::TextDecl::from("R2").into(),
+        font: Font::straight().into(),
+        ..entry()
+    };
+    let edit = DocEdit::InsertNode {
+        node: Box::new(Node::Profile(program(vec![LoopEntry::Text(text)]))),
+        fresh: Vec::new(),
+    };
+    let spelled = serde_json::to_string(&edit).expect("an edit is spelled");
+    let back: DocEdit<ProfileProgram> = serde_json::from_str(&spelled).expect("and read back");
+    let doc = ProfileDoc::empty_derived("edit-spelled", tol());
+    let [read, written] = [&back, &edit].map(|edit| step(&doc, edit).doc);
+    assert_eq!(read, written);
+    for (file, whole) in read.files().values().zip(written.files().values()) {
+        assert_eq!(file.bytes(), whole.bytes());
+    }
+    assert_eq!(read.files().len(), 1);
+}
+
 /// **A document split at a letter's body** carries the text, and a name of
 /// one of its faces still says the same letter there.
 #[test]
