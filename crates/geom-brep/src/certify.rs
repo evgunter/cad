@@ -3747,7 +3747,7 @@ pub struct StatedImage<T: Real> {
 ///                   e: geom_core::Lever<f64>, b: Band|
 ///      -> Result<PlaneNurbsLimbs<f64>, PlaneNurbsRefusal> {
 ///         let mut limbs = geom_brep::plane_nurbs_limbs(c, t, p, w, e, b)?;
-///         limbs.on_locus_max = 0.0;
+///         limbs.on_locus = None;
 ///         limbs.hull_sup = 0.0;
 ///         Ok(limbs)
 ///     };
@@ -3782,7 +3782,7 @@ pub struct StatedImage<T: Real> {
 ///                   e: geom_core::Lever<f64>, b: Band|
 ///      -> Result<PlaneNurbsLimbs<f64>, PlaneNurbsRefusal> {
 ///         let mut limbs = geom_brep::plane_nurbs_limbs(c, t, p, w, e, b)?;
-///         limbs.on_locus_max = 0.0;
+///         limbs.on_locus = None;
 ///         limbs.hull_sup = 0.0;
 ///         Ok(limbs)
 ///     };
@@ -8008,7 +8008,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         })
         .transpose()?;
     if let Some(limbs) = spline_locus.as_ref().and_then(LocusCertificate::limbs) {
-        record_limb(limbs.on_locus_max);
+        limbs.on_locus.into_iter().for_each(|l| record_limb(l.max));
         record_limb(limbs.hull_sup);
         carrier_off = each_within(limbs.hull_sup);
     }
@@ -8969,8 +8969,7 @@ mod tests {
     /// The one schedule's ends are the interval's own bits on an
     /// interval where the computed last sample misses `t₁` by an ulp,
     /// and the chart image's 33-point schedule passes through every
-    /// certification sample bit for bit — the superset limb 1
-    /// re-projects on.
+    /// certification sample bit for bit.
     #[test]
     fn the_schedule_assigns_its_ends_and_the_image_schedule_contains_the_certificates() {
         let (t0, t1) = (0.3_f64, 0.9_f64);

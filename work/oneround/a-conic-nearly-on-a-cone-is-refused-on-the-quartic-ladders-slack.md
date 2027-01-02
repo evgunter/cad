@@ -22,6 +22,8 @@ cost: M
 | 20 | 74 / 192 | 562 → 444 | 171 / 108 | 580 → 643 |
 | 60 | 62 / 239 | 652 → 475 | 271 / 211 | 544 → 604 |
 
+With the in-band arcs answered (`oneround/cone-in-band-arc`), the losses at 1e-9 are 6, 13, 72 and 60 at slopes 2, 6, 20 and 60, all of them this slack, and at the least ε they are as in the table.
+
 At the least ε every loss at slopes 2 to 60 is this slack. At 1e-9 about half of those at slopes 2 and 6 are an arc in the band (`an-arc-in-the-band-of-a-cone-is-refused-where-its-conics-turn-is-not`), and nearly all at 20 and 60 are this.
 
 Two poses:

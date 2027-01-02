@@ -78,6 +78,8 @@ use pncad::select::{
     select_where,
 };
 
+use pncad::topo::AtRestBody;
+
 use crate::scalar::Scalar;
 
 /// An expression as a user would type it (`250 mm`, `3 deg`),
@@ -376,26 +378,14 @@ fn too_slight_a_draft(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) {
 
 /// The document's OWN final body, read back, gated on the exact
 /// volume: the rounded plate's closed form plus `n` fins.
-pub fn solidify<S: Scalar>(
-    r: &Recipe,
-    ev: &Evaluation<S>,
-    n: usize,
-    tol: Tol,
-) -> pncad::topo::Body<S> {
+pub fn solidify<S: Scalar>(r: &Recipe, ev: &Evaluation<S>, n: usize, tol: Tol) -> AtRestBody<S> {
     let body = body_of(ev, r.solid, tol);
     let want = volume(n);
-    let got =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
-            .expect("mass properties")
-            .enclosure
-            .volume
-            .f();
+    let got = crate::booleans::volume(&body);
     assert!(
         (got - want).abs() <= 1e-9,
         "the {n}-fin solid measures {got}, and the rounded base + {n} fins is {want}"
     );
-    pncad::topo::validate_geometric(&body, tol)
-        .unwrap_or_else(|e| panic!("the {n}-fin solid is tier-3 valid, got {e:?}"));
     body
 }
 
@@ -436,7 +426,7 @@ fn fin_gain() -> f64 {
 /// name the evaluation contract's own bound is a design question for
 /// that census, not something to settle from here.
 #[cfg(feature = "probe")]
-pub(crate) fn probe_solids(tol: Tol) -> Vec<pncad::topo::Body<Probe>> {
+pub(crate) fn probe_solids(tol: Tol) -> Vec<AtRestBody<Probe>> {
     let r = scene_doc(tol);
     let cancel = CancelToken::new();
     let opts = EvalOptions::default();
@@ -596,7 +586,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     up: 'z',
                 },
                 bodies: vec![
-                    SceneBody::plain(name, color, body)
+                    SceneBody::finished(name, color, body)
                         .named(&ev, r.solid)
                         .of_node(&ev, r.solid, tol),
                 ],
