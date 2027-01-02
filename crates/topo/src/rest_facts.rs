@@ -18,8 +18,8 @@
 //!   ([`crate::tied_vertex::into_corner_errors`]).
 //! - **A plane face's line edges on its plane**: each that check 5 read
 //!   within ε of the face's plane over its span.
-//! - **A plane face's vertices on its plane**: each that check 3 read
-//!   within ε of the face's plane.
+//! - **A face's vertices on its surface**: each that check 3 read within
+//!   ε of the face's surface.
 //! - **An edge's end pins**: the carrier's distance from its vertex at
 //!   each end, as its re-certification (check 2) decided it.
 //! - **How far a plane face's conics stand from its plane, at most**: a
@@ -338,11 +338,12 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// Carried as every fact of a key is ([`Self::moved`],
     /// [`Self::graft_in`]): never decided again on the image.
     on_surface: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<geom_brep::SpanBound>>>,
-    /// **Each plane face's vertices check 3 read on its plane**
-    /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at
-    /// every member at the body's scalar, with the residual the check
-    /// decided where the scalar certifies ([`HeldResidual`]).
-    vertices_on_plane: SecondaryMap<FaceKey, BTreeMap<VertexKey, HeldResidual<T>>>,
+    /// **Each face's vertices check 3 read on its surface**
+    /// (`crate::validate::vertex_on_surface`): each within ε of the surface,
+    /// at every member at the body's scalar, with the residual the check
+    /// decided where the scalar certifies and the read holds one
+    /// ([`HeldResidual`]).
+    vertices_on_surface: SecondaryMap<FaceKey, BTreeMap<VertexKey, HeldResidual<T>>>,
     /// **Each edge's two end pins as its re-certification decided them**
     /// (check 2, the certificate's endpoint pinning,
     /// [`geom_brep::Certificate::ends`]): the carrier's distance from its
@@ -421,7 +422,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             conics_off_plane: SecondaryMap::new(),
             images: SecondaryMap::new(),
             on_surface: SecondaryMap::new(),
-            vertices_on_plane: SecondaryMap::new(),
+            vertices_on_surface: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
             closes: SecondaryMap::new(),
         }
@@ -490,13 +491,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_first(&mut self.on_surface, face, edge, held);
     }
 
-    pub(crate) fn keep_vertex_on_plane(
+    pub(crate) fn keep_vertex_on_surface(
         &mut self,
         face: FaceKey,
         vertex: VertexKey,
         held: HeldResidual<T>,
     ) {
-        keep_first(&mut self.vertices_on_plane, face, vertex, held);
+        keep_first(&mut self.vertices_on_surface, face, vertex, held);
     }
 
     pub(crate) fn keep_end_pins(
@@ -585,7 +586,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             conics_off_plane,
             images,
             on_surface,
-            vertices_on_plane,
+            vertices_on_surface,
             end_pins,
             closes,
         } = arrival;
@@ -639,9 +640,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     .collect(),
             );
         }
-        for (f, at) in vertices_on_plane {
+        for (f, at) in vertices_on_surface {
             keep_fresh(
-                &mut self.vertices_on_plane,
+                &mut self.vertices_on_surface,
                 face(f),
                 at.iter()
                     .map(|(&v, held)| (vertex(v), held.clone()))
@@ -822,13 +823,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held.as_slice())))
     }
 
-    /// The vertices check 3 read within ε of `face`'s plane, each with its
-    /// held residual; empty for a face that is no plane.
-    pub fn vertices_on_plane(
+    /// The vertices check 3 read within ε of `face`'s surface, each with its
+    /// held residual.
+    pub fn vertices_on_surface(
         &self,
         face: FaceKey,
     ) -> impl Iterator<Item = (VertexKey, &HeldResidual<T>)> {
-        self.vertices_on_plane
+        self.vertices_on_surface
             .get(face)
             .into_iter()
             .flat_map(|at| at.iter().map(|(&v, held)| (v, held)))

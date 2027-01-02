@@ -78,7 +78,7 @@ Looked at on `fda858234c6`, at ε = 1e-9, with files printed to 7 and 8 digits.
 
 **As the row, at the run's ε: no.** The row is 1e-8 to 7e-7 m off the cap. The
 at-rest gate holds a flat face's corners and boundary to its plane within ε, and
-refuses (`PlanarFaceResidual`). `loft` 1 at 8 digits shows it: its row lies
+refuses (`CornerOffFace`). `loft` 1 at 8 digits shows it: its row lies
 wholly short of the cap, so import takes it, and the gate says no.
 
 **With the row moved into the cap: yes, as far as the caps go.** A native loft's

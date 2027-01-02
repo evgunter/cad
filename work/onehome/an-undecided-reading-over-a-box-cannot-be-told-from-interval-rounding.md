@@ -15,7 +15,7 @@ A later finish of a boxed move (`crates/sweep/tests/a_boxed_motion_moves_a_finis
 
 - **`Pcurve::Escalated`** (the general lane's `pcurve_row_interval`) ends "There is no way through yet": `crates/topo/src/validate.rs` `classify_pcurve`, through `geom_brep::recourse::not_yet`.
 - **`Pcurve` / `IncidenceRefusal::Undecided`** ends "Recourse: move the geometry so the boundary lies clearly on the face it bounds at this tolerance": `crates/geom-brep/src/pcurve_cache.rs` `IncidenceRead::ending`, `INCIDENCE_UNSHOWN`.
-- **`PlanarFaceEscalated` / `PlanarBoundaryEscalated`** name no ending without a door: `crates/topo/src/validate.rs` `incidence_ending`.
+- **`CornerOnFaceEscalated` / `PlanarBoundaryEscalated`** name no ending without a door: `crates/topo/src/validate.rs` `incidence_ending`.
 
 ONEHOME's review of PR 6820 asked for each to end in the box's recourse.
 

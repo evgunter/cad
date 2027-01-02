@@ -522,6 +522,60 @@ fn a_chart_too_narrow_for_its_foot_is_walked() {
     );
 }
 
+/// **A place in the chart shows a point on, and never off**
+/// ([`crate::read_point_incidence_held`]): over a wall that bows a metre, a point
+/// on it reads on at its own place, at one the walk has to do without, and at one
+/// past the chart's end, brought back to it. Only at its own place does the read
+/// hold a distance, the net's point there being the one within the band. A point
+/// off the wall reads off at every place, and one in the band is undecided there.
+/// Red if a miss at the place is taken for one of the chart, or the place is read
+/// past the net's domain.
+#[test]
+fn a_place_shows_a_point_on_and_never_off() {
+    let line = |v: f64| KnotVector::clamped(vec![v, v, 1.0, 1.0], 1).unwrap();
+    let net = NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        line(0.0),
+        [(0.0, 0.0), (0.5, 2.0), (1.0, 0.0)]
+            .into_iter()
+            .flat_map(|(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+            .collect(),
+        vec![1.0; 6],
+    )
+    .unwrap();
+    let wall = Surface::Nurbs(Arc::new(net));
+    let read = |p: Point3<f64>, place: Option<(f64, f64)>| {
+        let place = place.map(|(u, v)| Point2::new(u, v));
+        crate::read_point_incidence_held(p, &wall, place, band())
+    };
+    let zero = band().zero();
+    // `x = u`, `z = 4u(1 − u)`: the crown at `u = ½`, an end at `u = 1`.
+    let (crown, end) = (Point3::new(0.5, 0.5, 1.0), Point3::new(1.0, 0.5, 0.0));
+    let held = |at: Result<Option<crate::Recorded<f64>>, _>| at.map(|r| r.is_some());
+    assert_eq!(
+        held(read(crown, Some((0.5, 0.5)))),
+        Ok(true),
+        "its own place"
+    );
+    assert_eq!(held(read(crown, Some((0.1, 0.5)))), Ok(false), "another");
+    assert_eq!(held(read(crown, None)), Ok(false), "none");
+    assert_eq!(held(read(end, Some((1.25, 0.5)))), Ok(true), "past the end");
+    let raised = |p: Point3<f64>, h: f64| Point3::new(p.x, p.y, p.z + h * zero);
+    for place in [Some((0.5, 0.5)), Some((0.1, 0.5)), None] {
+        assert!(read(raised(crown, 0.9), place).is_ok(), "{place:?}: within");
+        let undecided = read(raised(crown, 1.8), place).expect_err("in the band");
+        assert!(
+            matches!(
+                crate::IncidenceRead::of(&undecided),
+                Some(crate::IncidenceRead::Undecided(_))
+            ),
+            "{place:?}: {undecided:?}"
+        );
+        let off = read(raised(crown, 40.0), place).expect_err("past it");
+        assert!(read_off(&off, None, None), "{place:?}: {off:?}");
+    }
+}
+
 /// **On an analytic chart the fitted doors read the carrier first**, as
 /// every closed-form door does: a curve in UV offered for a line off its
 /// cylinder ends read off (`Incidence`), not the lane's refusal of an analytic

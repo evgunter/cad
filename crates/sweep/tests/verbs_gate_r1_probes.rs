@@ -400,7 +400,13 @@ fn refused_on_the_relabelled_face(
     got.sort();
     want.sort();
     assert_eq!(got, want, "the mixed wedges on the relabelled face");
-    assert_eq!(errors.len(), 5, "four edges and one pcurve: {errors:?}");
+    assert_eq!(
+        errors.len(),
+        9,
+        "four edges, four corners and one pcurve: {errors:?}"
+    );
+    let corners = |e: &&topo::ValidationError| matches!(e, topo::ValidationError::CornerOffFace { face: f, .. } if *f == face);
+    assert_eq!(errors.iter().filter(corners).count(), 4, "{errors:?}");
     let mut not_adjacent: Vec<_> = errors
         .iter()
         .filter_map(|e| match e {

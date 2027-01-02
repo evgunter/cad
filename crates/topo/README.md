@@ -1368,7 +1368,8 @@ it.
   spline faces it is read so, and elsewhere by its size, which is no
   less.
 - The error of the shared vertex or edge itself is held within ε
-  separately. Of an edge read over a family against a plane, that error is one
+  separately. Tier 3 holds a vertex within ε of every face it bounds, flat or
+  curved. Of an edge read over a family against a plane, that error is one
   sum: how far the edge is held from the plane, and the other face's image from
   the edge.
   It is one error for the pair. Each face holds its own image of the

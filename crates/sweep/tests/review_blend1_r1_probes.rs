@@ -181,7 +181,7 @@ fn r1_tilted_cap_is_tier2_valid_and_tier3_names_the_tilt() {
             "{names:?}"
         );
         // The tilt itself is what the planar checks see: in band they
-        // ESCALATE (PlanarFaceEscalated / PlanarBoundaryEscalated), at
+        // ESCALATE (CornerOnFaceEscalated / PlanarBoundaryEscalated), at
         // the definite tilt they refuse.
         let planar: Vec<&String> = names.iter().filter(|n| n.contains("Planar")).collect();
         assert_eq!(planar.is_empty(), departure == 0.0, "{names:?}");

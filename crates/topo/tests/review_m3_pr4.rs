@@ -704,7 +704,8 @@ fn not_adjacent_edges(errors: &[topo::ValidationError]) -> Vec<topo::EdgeKey> {
 /// the face's four boundary edges, whose lines do not lie on the cone,
 /// and one pcurve finding, a certification refusal on one of the face's
 /// own half-edges (the cone's incidence test reads its line off the cone,
-/// before any class reading: PCERT E1's P1) — and on nothing else. One, though all four lines
+/// before any class reading: PCERT E1's P1), and one `CornerOffFace` for each
+/// of its four corners — and on nothing else. One, though all four lines
 /// are off the cone: the relabelled face stores no rows, so tier 3
 /// re-derives it whole and reports the derivation's refusal, which is the
 /// face's first owed one (`topo::pcurves::validate_pcurves`, step 1).
@@ -717,7 +718,13 @@ fn assert_cone_face_refuses_at_rest(b: Body<f64>, face: topo::FaceKey) {
     assert_eq!(edges.len(), 4);
     let errors = topo::finish(topo::Built::of(b), Tol::witness())
         .expect_err("a cone face over a brick's lines does not finish");
-    assert_eq!(errors.len(), 5, "four edges and one pcurve: {errors:?}");
+    assert_eq!(
+        errors.len(),
+        9,
+        "four edges, four corners and one pcurve: {errors:?}"
+    );
+    let corners = |e: &&topo::ValidationError| matches!(e, topo::ValidationError::CornerOffFace { face: f, .. } if *f == face);
+    assert_eq!(errors.iter().filter(corners).count(), 4, "{errors:?}");
     assert_eq!(not_adjacent_edges(&errors), edges, "{errors:?}");
     let pcurve: Vec<_> = errors
         .iter()

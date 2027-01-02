@@ -233,7 +233,8 @@ fn m3_a_corrupt_m7_8_wall_is_caught_at_every_door_at_f64() {
 /// falls on, but what each says on the corrupt wall and what it no
 /// longer says. `validate_pseudomanifold`, `validate_pseudomanifold_certificate`
 /// and `contact_marks` each report ONE
-/// `EdgeCertification` per lane edge and nothing else but the pcurve
+/// `EdgeCertification` per lane edge and nothing else but check 3's
+/// `CornerOffFace` at each of the wall's four corners and the pcurve
 /// pass's refusal of the rowless corrupt wall's boundary: check 2
 /// re-derives the four certificates through the plane × NURBS lane and
 /// every one is false, so the pass stops there and check 7 — gated on
@@ -283,6 +284,21 @@ fn m3_the_plain_names_report_the_corrupt_m7_8_wall_edge_by_edge_and_nothing_else
     };
     for (door, verdict) in verdicts {
         let errors = verdict.expect_err("the corrupt wall is refused at every plain name");
+        // The bow stands `bow · (4/9)²` over the plane at each corner.
+        let mut corners: Vec<_> = errors
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::CornerOffFace { face, vertex }
+                    if body.get_face(*face).unwrap().surface == wall =>
+                {
+                    Some(*vertex)
+                }
+                _ => None,
+            })
+            .collect();
+        corners.sort();
+        corners.dedup();
+        assert_eq!(corners.len(), 4, "{door}: the wall's corners: {errors:?}");
         let wall_rows = errors
             .iter()
             .filter(|e| matches!(e, ValidationError::Pcurve { .. }))
@@ -295,6 +311,12 @@ fn m3_the_plain_names_report_the_corrupt_m7_8_wall_edge_by_edge_and_nothing_else
             .iter()
             .filter_map(|e| match e {
                 ValidationError::EdgeCertification { edge, .. } => Some(*edge),
+                // Counted above, on the wall alone.
+                ValidationError::CornerOffFace { face, .. }
+                    if body.get_face(*face).unwrap().surface == wall =>
+                {
+                    None
+                }
                 // The rowless wall is re-derived at tier 3, and its
                 // derivation reads the corrupt surface off its own
                 // boundary: the chart's incidence read, read by its one

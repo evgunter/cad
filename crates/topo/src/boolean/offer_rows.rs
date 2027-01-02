@@ -1766,12 +1766,12 @@ fn a_stranded_split_top_is_refused_at_the_at_rest_gate() {
     assert!(
         errors
             .iter()
-            .any(|e| matches!(e, crate::ValidationError::PlanarFaceResidual { .. })),
+            .any(|e| matches!(e, crate::ValidationError::CornerOffFace { .. })),
         "the stranded half's vertices lie off its plane: {errors:?}"
     );
     for e in errors.iter() {
         let own = match e {
-            crate::ValidationError::PlanarFaceResidual { face, vertex } => {
+            crate::ValidationError::CornerOffFace { face, vertex } => {
                 *face == stranded && vertices.contains(vertex)
             }
             crate::ValidationError::PlanarBoundaryResidual { face, edge } => {

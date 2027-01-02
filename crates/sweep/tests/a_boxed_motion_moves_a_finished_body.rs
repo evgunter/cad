@@ -167,7 +167,7 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
                              face it bounds at this tolerance",
                         )
                 }
-                topo::ValidationError::PlanarFaceEscalated { .. }
+                topo::ValidationError::CornerOnFaceEscalated { .. }
                 | topo::ValidationError::PlanarBoundaryEscalated { .. } => text.ends_with(
                     "is undecided. Recourse: move the geometry so the boundary lies clearly \
                          on the face it bounds at this tolerance",
