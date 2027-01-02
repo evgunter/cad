@@ -31,8 +31,16 @@ was not read further back.
 
 It is a fuzz seed, held here and not pinned.
 
+Two more draws are red on main `62b50d7cc50` at ε 1e-9 (2027-01-02), each a
+steep draft of planes that is served with "a side runs through a face":
+
+- `CAD_FUZZ_SEED=0xd4944c35b149c825 CAD_FUZZ_EFFORT=1`: part 1, draft 2, of
+  `3v1`, `4v1` and `5v1`, by -1.3224118596476482 rad.
+- `CAD_FUZZ_SEED=0x9d0df2a5b91423de CAD_FUZZ_EFFORT=1`: part 1, draft 1, of
+  `3v1`, `4v1`, `5v1` and `6v1`, by -1.2898957016754315 rad.
+
 ## Done when
 
-The draft at this seed is refused or served sound, and the seed is kept as a case the row
-replays.
+The drafts at these seeds are refused or served sound, and the seeds are kept as cases the
+row replays.
 
