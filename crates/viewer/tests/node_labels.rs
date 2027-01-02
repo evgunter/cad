@@ -874,6 +874,21 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     );
     run(
         &mut session,
+        SessionOp::AssertMould {
+            of: block,
+            pull: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: caps[0].clone(),
+                node: block,
+                body: 0,
+            }),
+            claim: viewer::session::MouldClaim::Releases {
+                on: caps[0].clone(),
+            },
+        },
+        "comes out",
+    );
+    run(
+        &mut session,
         SessionOp::AddInstance { id: bench.post.id },
         "third post",
     );
