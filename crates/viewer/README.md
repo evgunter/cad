@@ -367,9 +367,11 @@ it was. A file that does not open is refused with no question.
   redone, the picks of a tool that has made nothing, and how things are
   displayed.
 - A browser words the question about its tab itself, and asks it only
-  once someone has clicked or typed in the page. *Not yet*: Quit from
-  the macOS menu is believed to close without asking
-  (`work/ux/quit-on-a-mac-may-close-the-window-without-asking.md`).
+  once someone has clicked or typed in the page.
+- **On a Mac, ⌘Q asks as closing the window does.** The app has no menu
+  of its own, whose Quit would end it unasked, so Hide (⌘H) and Hide
+  Others go with it. *Not yet*: Quit from the Dock is believed to end it
+  unasked (`work/ux/quit-from-the-dock-may-end-the-app-without-asking.md`).
 
 ## Troubleshooting
 

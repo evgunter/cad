@@ -379,6 +379,47 @@ mod driven {
         assert!(driver.closed());
     }
 
+    /// **⌘Q on a Mac asks as the close button does**, since the app has no
+    /// menu whose Quit would end it unasked; with nothing to lose it
+    /// closes. Elsewhere Ctrl+Q, and ⌘Q in a browser, close nothing.
+    ///
+    /// Red where ⌘Q closes the window over unsaved work, or closes nothing
+    /// with nothing to lose.
+    #[test]
+    fn quit_on_a_mac_asks_as_the_close_button_does() {
+        use egui::{Key, Modifiers};
+        // What a Mac's ⌘ arrives as.
+        let cmd = Modifiers::MAC_CMD | Modifiers::COMMAND;
+        let dir = common::tempdir("leaving-quit");
+        let mut untouched = start(&dir);
+        untouched.on_a_mac();
+        untouched.key(Key::Q, cmd).expect("pressed");
+        assert!(untouched.closed(), "nothing to lose");
+
+        let mut driver = start(&dir);
+        driver.on_a_mac();
+        draw(&mut driver);
+        driver.key(Key::Q, cmd).expect("pressed");
+        assert!(!driver.closed());
+        shown(&driver, "Closing the window closes untitled.");
+        click(&mut driver, "Close the window");
+        driver.settle().expect("settles");
+        assert!(driver.closed());
+
+        let mut elsewhere = start(&dir);
+        draw(&mut elsewhere);
+        elsewhere.key(Key::Q, Modifiers::COMMAND).expect("pressed");
+        quiet(&elsewhere);
+        assert!(!elsewhere.closed());
+
+        let mut paged = start(&dir);
+        paged.on_a_mac();
+        paged.in_page();
+        paged.key(Key::Q, cmd).expect("pressed");
+        quiet(&paged);
+        assert!(!paged.closed());
+    }
+
     /// **A minimized window asks too**: it takes the close back, comes
     /// up, and asks once. With nothing to lose it closes as it is.
     #[test]

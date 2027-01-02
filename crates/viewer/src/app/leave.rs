@@ -263,6 +263,22 @@ impl ViewerApp {
         ctx.request_repaint();
     }
 
+    /// **⌘Q on a Mac is a request to close the window**, asked as the
+    /// window's close button is ([`Self::answer_close`]): the native app
+    /// has no menu of its own whose Quit would end it unasked (`run`). A
+    /// browser keeps ⌘Q.
+    pub(super) fn quit_by_keys(&self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        if self.page.is_some() || !ctx.os().is_mac() {
+            return;
+        }
+        let before = input.events.len();
+        input.events.retain(|event| !quits(event));
+        if input.events.len() < before {
+            let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+            root.events.push(egui::ViewportEvent::Close);
+        }
+    }
+
     /// Answer the question no where this frame's `input` holds an Escape
     /// for it ([`crate::widgets::escape::take_for_the_question`]).
     pub(super) fn escape_the_question(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
@@ -358,4 +374,18 @@ fn held_room(ui: &mut egui::Ui, held: Option<f32>, add: impl FnOnce(&mut egui::U
         .show(ui, add)
         .content_size
         .y
+}
+
+/// Whether `event` is ⌘Q pressed, a Mac's Quit.
+fn quits(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: egui::Key::Q,
+            pressed: true,
+            repeat: false,
+            modifiers,
+            ..
+        } if modifiers.matches_exact(egui::Modifiers::COMMAND)
+    )
 }

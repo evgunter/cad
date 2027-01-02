@@ -4007,7 +4007,8 @@ impl ViewerApp {
 }
 
 impl eframe::App for ViewerApp {
-    /// Between one frame and the next. First the frame is handed what it
+    /// Between one frame and the next. First a Mac's ⌘Q becomes a request
+    /// to close the window ([`Self::quit_by_keys`]). Then the frame is handed what it
     /// does of what has arrived, the keys that press the toolbar's
     /// controls taken out ([`Self::read_keys`]), so that every reader
     /// after it, egui's own included, sees one frame's input and no more;
@@ -4020,6 +4021,7 @@ impl eframe::App for ViewerApp {
     /// answers it, and with it each press aimed at what is no longer there
     /// ([`crate::pane::hold::judge`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.quit_by_keys(ctx, raw_input);
         self.read_keys(ctx, raw_input);
         crate::widgets::escape::between_frames(ctx);
         crate::widgets::arrival::between_frames(ctx);
@@ -4981,7 +4983,7 @@ pub fn initial_layout() -> Tree<Pane> {
 /// than opening a window onto nothing.
 #[cfg(not(target_family = "wasm"))]
 pub fn run(tol: Tol, open: Option<std::path::PathBuf>) -> eframe::Result<()> {
-    #[allow(unused_mut)] // mutated only on the cfg(linux) arm below
+    #[allow(unused_mut)] // mutated only on the cfg(linux) and cfg(macos) arms below
     let mut options = eframe::NativeOptions {
         // EXPLICIT, not defaulted (first light, #1097): a bare
         // `NativeOptions::default()` leaves resizability and the
@@ -5011,6 +5013,16 @@ pub fn run(tol: Tol, open: Option<std::path::PathBuf>) -> eframe::Result<()> {
         options.event_loop_builder = Some(Box::new(|builder| {
             use winit::platform::x11::EventLoopBuilderExtX11 as _;
             builder.with_x11();
+        }));
+    }
+    // macOS: no default menu. Its Quit ends the app by `terminate:`,
+    // which winit reports as no request to close, so nothing would be
+    // asked; ⌘Q is read as one instead ([`ViewerApp::quit_by_keys`]).
+    #[cfg(target_os = "macos")]
+    {
+        options.event_loop_builder = Some(Box::new(|builder| {
+            use winit::platform::macos::EventLoopBuilderExtMacOS as _;
+            builder.with_default_menu(false);
         }));
     }
     eframe::run_native(
