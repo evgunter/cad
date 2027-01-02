@@ -1524,8 +1524,9 @@ fn level_iso(
         (Surface::Plane { frame, .. }, Surface::Nurbs(net)) => (Side::Minus, *frame, net),
         _ => return Ok(None),
     };
+    let middle = spec.carrier.mid_point(spec.t0, spec.t1);
     let Some(Ok(topo::LevelRow { fixed, at, row })) =
-        topo::plane_wall_level_row(plane, net, extent, eps_band)
+        topo::plane_wall_level_row(plane, net, middle, extent, eps_band)
             .map_err(|source| escalated(file, id, source))?
     else {
         return Ok(None);
@@ -2467,12 +2468,8 @@ fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool 
 /// the search for an end's foot ran out, whether it has one is not known,
 /// and no cut is chosen.
 ///
-/// **A whole loop is cut at the knot nearest its vertex, where that is within a
-/// sixteenth of the run's ε**: a cut beside a knot leaves a span between the
-/// two, and on one a few 1e-12 m long the rounding of its poles is all that its
-/// derivatives say. Where the cut at the foot has both its ends at the printed
-/// `vertex`, as the run's band reads an edge's end, and the one at the knot has
-/// not, it stays at the foot.
+/// **A whole loop is cut at the knot beside its vertex** ([`knot_beside`]), the
+/// printed one, since none is built yet.
 ///
 /// # Errors
 ///
@@ -2491,24 +2488,9 @@ fn opened(
     let period = p.period();
     let cut_at = |t: f64| p.clamped_view((t, t + period)).ok();
     let cut = match (foot(spec.t0)?, foot(spec.t1)?) {
-        (Some(from), _) if spec.start == spec.end => {
-            let at = turn.eval(from);
-            let knots = turn.knot_values().breakpoints();
-            let knot = knots
-                .min_by(|a, b| (a - from).abs().total_cmp(&(b - from).abs()))
-                .filter(|&knot| turn.eval(knot).distance(at) <= file.run_eps() / 16.0);
-            let ends_there = |cut: &geom::NurbsCurve3<f64>| {
-                let (lo, hi) = cut.domain();
-                let run = file.of_the_build();
-                let zero = |off| run.read(Reading::EndAtVertex, off) == Read::Zero;
-                vertex.is_none_or(|v| [lo, hi].iter().all(|&t| zero(cut.eval(t).distance(v))))
-            };
-            let (beside, own) = (knot.and_then(cut_at), cut_at(from));
-            match (beside, own) {
-                (Some(beside), Some(own)) if !ends_there(&beside) && ends_there(&own) => Some(own),
-                (beside, own) => beside.or(own),
-            }
-        }
+        (Some(from), _) if spec.start == spec.end => knot_beside(&turn, from, vertex, file)
+            .and_then(cut_at)
+            .or_else(|| cut_at(from)),
         (Some(from), Some(to)) => cut_at(from - 0.5 * (period - (to - from).rem_euclid(period))),
         _ => None,
     };
@@ -3009,14 +2991,18 @@ fn running_placed(
 /// lands a hair inside it, and an interval a hair short of an iso's own
 /// domain is no iso of the wall. A stated edge's part of its printed spline
 /// is `crate::geometry::spline_trim`'s, which says why the two differ.
+///
+/// The edge runs with the spline, so on one that closes, whose two domain ends
+/// are one point, an edge that starts there starts at the low one and an edge
+/// that ends there ends at the high one: `ends_it` says which `p` is.
 fn spline_end_param(
     id: u64,
     n: &geom::NurbsCurve3<f64>,
-    p: Point3<f64>,
+    (p, ends_it): (Point3<f64>, bool),
     band: geom_core::Band,
 ) -> Result<f64, StepImportError> {
     let (lo, hi) = n.domain();
-    for end in [lo, hi] {
+    for end in if ends_it { [hi, lo] } else { [lo, hi] } {
         let gap = n.eval(end).distance(p);
         if decide(Reading::AtDomainEnd, Margin::of(gap), band).is_ok_and(|s| s.is_zero()) {
             return Ok(end);
@@ -5248,11 +5234,39 @@ fn rebuilt_in_surface(
     }
 }
 
+/// **The knot of `curve` that a cut at `t` is made at**: the nearest, where it
+/// is within a sixteenth of the run's ε. A cut beside a knot leaves a span
+/// between the two, and on one a few 1e-12 m long the rounding of its poles is
+/// all that its derivatives say.
+///
+/// `None` where no knot is that near, and where the run's band reads `t` at the
+/// `vertex` that the edge ends at and the knot not: the edge's own end would
+/// refuse there.
+fn knot_beside(
+    curve: &geom::NurbsCurve3<f64>,
+    t: f64,
+    vertex: Option<Point3<f64>>,
+    file: FileBand,
+) -> Option<f64> {
+    let at = curve.eval(t);
+    let knots = curve.knot_values().breakpoints();
+    let knot = knots
+        .min_by(|a, b| (a - t).abs().total_cmp(&(b - t).abs()))
+        .filter(|&knot| curve.eval(knot).distance(at) <= file.run_eps() / 16.0)?;
+    let run = file.of_the_build();
+    let ends_there = |t: f64| {
+        vertex
+            .is_none_or(|v| run.read(Reading::EndAtVertex, curve.eval(t).distance(v)) == Read::Zero)
+    };
+    (ends_there(knot) || !ends_there(t)).then_some(knot)
+}
+
 /// **The built interval**: the built ends read on the built carrier by its
 /// own inverse ([`crate::geometry::endpoint_params`] for an analytic
 /// carrier, the projection for a spline). A spline carrier is cut, as the
-/// kernel cuts a section's ([`geom::NurbsCurve3::cut_to`]), at the edge's own built ends, so it
-/// is the edge's span of the section and nothing past it. A wall's own
+/// kernel cuts a section's ([`geom::NurbsCurve3::cut_to`]), at the edge's own
+/// built ends, or at a knot beside one ([`knot_beside`]), so it is the edge's
+/// span of the section and nothing past it. A wall's own
 /// iso (`whole`) is not cut: its image is on its own parameter, which the
 /// interval is read on.
 fn params(
@@ -5275,8 +5289,8 @@ fn params(
         id,
         what: "the run's tolerance makes no band to build at",
     })?;
-    let at = |p: Point3<f64>| spline_end_param(id, n, p, band);
-    let (t0, t1) = (at(p_start)?, at(p_end)?);
+    let t0 = spline_end_param(id, n, (p_start, false), band)?;
+    let t1 = spline_end_param(id, n, (p_end, true), band)?;
     if t1 <= t0 {
         // A wall's whole iso runs with the edge as its middle does.
         return Err(if whole {
@@ -5300,7 +5314,11 @@ fn params(
     if whole {
         return Ok((carrier, t0, t1));
     }
-    let (piece, (t0, t1)) = n.cut_to((t0, t1)).ok_or(StepImportError::Topology {
+    // Each end at the knot beside it, unless the edge is no longer than that.
+    let held = |t, p| knot_beside(n, t, Some(p), file).unwrap_or(t);
+    let ends = (held(t0, p_start), held(t1, p_end));
+    let ends = if ends.0 < ends.1 { ends } else { (t0, t1) };
+    let (piece, (t0, t1)) = n.cut_to(ends).ok_or(StepImportError::Topology {
         id,
         what: "a built spline carrier that does not cut at its edge's end",
     })?;
@@ -5852,6 +5870,73 @@ mod tests {
             let (lo, _) = turn.domain();
             let off = turn.eval(lo).distance(spec.carrier.eval(from));
             assert!(off <= eps / 16.0 + 1e-14, "{beside:e}: {off:e}");
+        }
+    }
+
+    /// **An arc is cut at the knot beside either of its ends**, past the knot or
+    /// short of it, and keeps no span shorter than the curve's own; an end past
+    /// the share of ε is cut at its vertex. So is one whose knot is past ε from a
+    /// vertex that the end is within ε of.
+    ///
+    /// Mutants: either end cut where it is; the vertex not asked.
+    #[test]
+    fn an_arc_is_cut_at_the_knot_beside_either_end() {
+        let tol = Tol::witness();
+        // The unit circle's own parameter is its length.
+        let on = |t: f64| {
+            let (y, x) = t.sin_cos();
+            Point3::new(x, y, 0.0)
+        };
+        let step = core::f64::consts::TAU / 64.0;
+        let points: Vec<_> = (0..64).map(|k| on(step * f64::from(k))).collect();
+        let round = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        let round = round.base_opening();
+        let file = FileBand::with_run(1e-9, 1e-9, tol.k()).unwrap();
+        let eps = file.run_eps();
+        let shortest = |n: &geom::NurbsCurve3<f64>| {
+            let at: Vec<_> = n.knot_values().breakpoints().collect();
+            at.windows(2).map(|w| w[1] - w[0]).fold(1.0, f64::min)
+        };
+        let own = shortest(&round);
+        // How far past its knot each end is, how far the vertices stand off the
+        // curve, and whether the cut is at the knots.
+        for (from, to, off, at_knots) in [
+            (0.0, 0.0, 0.0, true),
+            (-eps / 50.0, 0.0, 0.0, true),
+            (0.0, eps / 50.0, 0.0, true),
+            (-eps / 50.0, eps / 50.0, 0.9 * eps, true),
+            (-eps / 4.0, 0.0, 0.0, false),
+            (0.0, eps / 4.0, 0.0, false),
+        ] {
+            let ends = (on(5.0 * step + from), on(20.0 * step + to));
+            let up = Vec3::new(0.0, 0.0, off);
+            let ends = (ends.0 + up, ends.1 + up);
+            let carrier = Curve3::Nurbs(std::sync::Arc::new(round.clone()));
+            let (built, t0, t1) = params(7, carrier, ends, false, false, (tol, file))
+                .unwrap_or_else(|e| panic!("{from:e} {to:e}: {}", e.render()));
+            let Curve3::Nurbs(piece) = &built else {
+                panic!("a spline stays one: {built:?}")
+            };
+            assert_eq!(shortest(piece) > 0.9 * own, at_knots, "{from:e} {to:e}");
+            for (t, end) in [(t0, ends.0), (t1, ends.1)] {
+                assert!(built.eval(t).distance(end) <= eps, "{from:e} {to:e}");
+            }
+        }
+        // An end a twentieth of ε past a knot, and a vertex further along the curve.
+        let knot = round
+            .knot_values()
+            .breakpoints()
+            .nth(5)
+            .expect("a knot inside");
+        let beside = knot + (eps / 20.0) / round.deriv(knot).norm();
+        let along = round.deriv(knot) / round.deriv(knot).norm();
+        for (past, cut) in [(0.9, Some(knot)), (0.99, None), (1.2, Some(knot))] {
+            let vertex = round.eval(beside) + along * (past * eps);
+            assert_eq!(
+                knot_beside(&round, beside, Some(vertex), file),
+                cut,
+                "{past}"
+            );
         }
     }
 

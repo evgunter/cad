@@ -2,10 +2,11 @@
 id: a-loops-vertex-beside-a-fitted-knot-leaves-a-sliver-that-refuses-the-import
 kind: issue
 title: A loop's vertex just beside a fitted knot leaves a sliver span, and the edge's meeting there refuses the import
-status: open
+status: closed
 opened: 2027-01-02
 priority: P2
 cost: M
+closed: 2027-01-02
 ---
 
 ## What
@@ -89,8 +90,13 @@ So a cut at the knot would have to be made there, for each end of an arc. `cut_t
 no ε, and the kernel cuts its own sections by it, so the caller is the one that could
 say how near is near. Not tried.
 
-## Closes when
+## Closed
 
-`review/fitted-spans-bisect/ball-10cm-bored-half-a-micron-off-centre.step` (branch
-`importgate/review-region-bounds`) reads at ε 1e-9, with a row that holds it. The 100 m
-file and the trace's patch are beside it.
+The caller says it, as above. `params` cuts each end of an arc at the knot beside it
+(`knot_beside`): one within ε/16 along the curve, that stands at the built vertex no
+worse than the end itself does, by the run's band. That is the rule by which a whole
+loop is cut (`opened`). The vertex does not move, so two edges that share it still meet
+there: neither is cut at a knot past ε of it where its own end is within.
+
+Both files read, the 10 cm ball at ε 1e-9 and the 100 m one at 1e-6, and both refuse
+as before with the rule off. `a_ball_bored_beside_its_centre_reads_back` holds it.

@@ -1248,7 +1248,8 @@ fn nearest<T: geom::StoresFoot>(
 
 /// **The one of `reached` shown to pass nearest `mid`**, with what the
 /// caller reads of it, free of nothing ([`argmin_decided`]): the pick of a
-/// section's branch, closed ([`nearest`]) or marched ([`continuing_at`]).
+/// section's branch, closed ([`nearest`]), marched ([`continuing_at`]) or a
+/// wall's own row ([`level_row`]).
 /// Which of two is nearer is one question
 /// (`OffsetDeriveRead::SectionNearer`, [`nearer`]).
 /// None is [`SectionVerdict::NoBranch`]; two left in contention refuse, a
@@ -2544,7 +2545,7 @@ fn plane_wall_section<'w, 's>(
     let origin = frame.origin();
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
-    let (carrier, line) = match level_row(wall, frame, extent, band)? {
+    let (carrier, line) = match level_row((wall, frame), mid, extent, band)? {
         Some(Ok(LevelRow { fixed, at, row })) => (
             row,
             Some(geom_brep::ChartLine {
@@ -2760,29 +2761,33 @@ pub struct LevelRow {
 /// The level test is the band's, not exact: a rigidly placed net is
 /// level only to its rounding, so the iso lies within the band of the
 /// plane, not on it (a boundary row held exactly is still held at its
-/// own coordinate, [`bisect`]).
+/// own coordinate, [`bisect`]). Of several rows that the plane holds, as a
+/// plane along the axis of a closed wall does, it is the one shown to pass
+/// nearest `near`.
 ///
 /// # Errors
 ///
-/// An escalated level or root reading at `band`.
+/// An escalated level, root or nearness reading at `band`.
 pub fn plane_wall_level_row(
     plane: geom::Frame<f64>,
     wall: &NurbsSurface<f64>,
+    near: Point3<f64>,
     extent: geom_core::Lever<f64>,
     band: Band,
 ) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
-    level_row(wall, plane, extent, band)
+    level_row((wall, plane), near, extent, band)
 }
 
 /// The wall's row the plane holds, where the wall's control rows are
 /// each level in the plane's normal at the band (`None` where
-/// they are not): the row at the plane's one root along a column,
-/// extracted exactly. A root at a domain end the plane holds exactly is
+/// they are not): the row at the plane's root along a column, extracted
+/// exactly, and of several the one shown to pass nearest `near`
+/// ([`shown_nearest`]). A root at a domain end the plane holds exactly is
 /// that end ([`bisect`]), so a boundary row is held at its own
 /// coordinate.
 fn level_row(
-    wall: &NurbsSurface<f64>,
-    frame: geom::Frame<f64>,
+    (wall, frame): (&NurbsSurface<f64>, geom::Frame<f64>),
+    near: Point3<f64>,
     extent: geom_core::Lever<f64>,
     band: Band,
 ) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
@@ -2848,19 +2853,25 @@ fn level_row(
             }
             Err(e) => return Ok(Some(Err(SectionVerdict::Ssi(e)))),
         };
-        let [root] = roots[..] else {
-            return Ok(Some(Err(if roots.is_empty() {
-                SectionVerdict::NoBranch
-            } else {
-                SectionVerdict::Unsupported {
-                    what: "the moved plane cuts the wall in more than one row",
-                }
-            })));
-        };
-        let v = bisect(&column, origin, normal, root.bracket);
         // A row whose weights vary along both parameters is not exact
         // structure; the march states the section instead.
-        return Ok(wall_row(wall, fixed, v).map(|row| Ok(LevelRow { fixed, at: v, row })));
+        let rows = roots.iter().map(|root| {
+            let at = bisect(&column, origin, normal, root.bracket);
+            wall_row(wall, fixed, at).map(|row| LevelRow { fixed, at, row })
+        });
+        let Some(mut rows) = rows.collect::<Option<Vec<_>>>() else {
+            return Ok(None);
+        };
+        if rows.len() < 2 {
+            return Ok(Some(rows.pop().ok_or(SectionVerdict::NoBranch)));
+        }
+        let reached = rows.into_iter().map(|held| {
+            let within = nearest_sample(&held.row, near).1;
+            let carrier = Curve3::Nurbs(std::sync::Arc::new(held.row.clone()));
+            (((carrier, None), within), held)
+        });
+        let nearest = shown_nearest(near, reached.collect(), band)?;
+        return Ok(Some(nearest.map(|(_, held)| held)));
     }
     Ok(None)
 }
@@ -3918,6 +3929,7 @@ mod rational_carriers {
             match super::plane_wall_level_row(
                 geom::Frame::new(origin, normal, side),
                 &wall,
+                origin,
                 lever(),
                 band(),
             ) {
@@ -3938,6 +3950,37 @@ mod rational_carriers {
                 "the row at {origin:?}: {got:e}"
             );
         }
+    }
+
+    /// **Of the two rows that a plane along a closed wall's axis holds, the
+    /// one nearer the point asked about**, and neither about a point on the
+    /// axis's own side of both, as far from each. Red where the first root is
+    /// taken, or where several refuse.
+    #[test]
+    fn a_plane_along_a_closed_wall_holds_the_row_beside_the_point() {
+        let wall = crate::test_support_closed_wall::straight_barrel();
+        let plane = geom::Frame::new(Point3::new(0.0, 0.17, 0.0), Vec3::unit_y(), Vec3::unit_x());
+        let held = |x: f64| {
+            let near = Point3::new(x, 0.17, 0.5);
+            let lever = geom_core::test_support::fixture_lever(1.0);
+            super::plane_wall_level_row(plane, &wall, near, lever, band())
+                .expect("the readings decide")
+                .expect("the wall is level")
+        };
+        let middle = |held: &super::LevelRow| {
+            let (lo, hi) = held.row.domain();
+            held.row.eval(geom::mid_param(lo, hi))
+        };
+        for side in [1.0, -1.0] {
+            let held = held(side).expect("a row");
+            let on = middle(&held);
+            assert_eq!(held.fixed, geom_brep::ssi::ChartAxis::U);
+            assert!(on.x * side > 0.5 && (on.y - 0.17).abs() < 1e-9, "{on:?}");
+        }
+        // Half way between the two.
+        let [a, b] = [1.0, -1.0].map(|side| middle(&held(side).expect("a row")).x);
+        let tied = held(0.5 * (a + b));
+        assert!(tied.is_err(), "{tied:?}");
     }
 
     /// **A walk that touches the old plane goes on, and one that goes back

@@ -2,9 +2,11 @@
 id: an-upright-cut-of-a-closed-spline-wall-refuses-at-import
 kind: issue
 title: An imported edge where a plane along the axis cuts a closed spline wall refuses, since the plane cuts it twice
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
+cost: C
+closed: 2027-01-02
 ---
 
 ## What
@@ -38,6 +40,12 @@ carries it without asking for the whole reading (`PairSection::read_whole`),
 which a spline wall's section needs, so a direct call refuses as a kernel
 defect.
 
-## Done when
+## Closed
 
-Both files import.
+Both files import, each with its counts and its volume
+(`an_upright_cut_of_a_round_spline_wall_reads_back`, and
+`an_upright_cut_across_a_round_spline_walls_seam_reads_back`). Of several rows that the plane
+holds, `level_row` takes the one shown to pass nearest the edge's middle, by the rule
+that tells the branches of a closed-form section apart (`shown_nearest`), and two as
+near as each other still refuse. A face that is moved onto such a plane reads its
+section through the same door, so it has the cure too.

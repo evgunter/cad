@@ -71,9 +71,9 @@ geom_core::decisions! {
         /// stand to each other, where the section is cut), read at the file's
         /// band: a length of the surfaces' own, and no gap of the edge's.
         EdgeSection,
-        /// Whether an end of a loop's cut stands at the edge's printed vertex: the
-        /// distance between them, read at the run's band, as the built edge's own
-        /// end is.
+        /// Whether an end that a loop is cut at stands at the edge's vertex, as
+        /// printed for a whole loop and as built for an arc of one: the distance
+        /// between them, read at the run's band, as the built edge's own end is.
         EndAtVertex,
         /// Whether a wall's column lies on the arc of an edge's printed circle (a
         /// promoted spline's, or a stated `CIRCLE`) that it covers: the column's
