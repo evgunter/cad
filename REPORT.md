@@ -151,3 +151,14 @@ middles is dropped whole, and the pair costs 0.
 
 Switches 20 to 40 are the planted errors (`mu(..)` in `shadow.rs`). 26, 28, 33,
 37 and 38 leave the 11 rows of `shadow.rs` and the 30 release rows green.
+
+# Third reading, at 9ba681c5b5b
+
+The blocker is mended, and no false proof was found. Places on chords: none of
+72 million misread, no triangle. Switch 55 is `Side::turn` as it was at
+d57144bc5c4: `a_place_on_a_chord_is_read_as_any_other` and
+`hollow_steps_on_both_sides_f64` go red by it, and
+`a_triangle_with_its_middles_on_chords_is_covered` does not. Switches 33, 37
+and 38 each fail one new row of `shadow.rs`, 52 and 53 (either guard off) too.
+On arcs of up to 1e6 m `holds` is wrong only within rounding of the edge
+(2.1e-10 m), and a wide overlap there is never said to be parted.

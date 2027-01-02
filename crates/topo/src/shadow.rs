@@ -313,7 +313,8 @@ impl<T: ScalarLanes> Side<T> {
         }
         if mu(55) {
             // Review: as it was at d57144bc5c4.
-            let within = left(b - a).dot(-a);
+            let [p, q] = self.ends();
+            let within = left(q - p).dot(x - p);
             if within.structure_positive() {
                 return Some(angle(a, b));
             }
