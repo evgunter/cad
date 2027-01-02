@@ -39,8 +39,8 @@ this row suspected, took the same cut from 169 s to 28 s.
 
 ## Done
 
-`topo::describe::complete_faces_beside` moves the statements first. The same
-cut takes 0.43 s at 1e-6. `derive_chart_foot` reports a screw's wall as a
+The Boolean's `describe_minted_edges` moves the statements first, before it
+completes the faces. The same cut takes 0.43 s at 1e-6. `derive_chart_foot` reports a screw's wall as a
 general route, so the tests of `screw_walls_cut_square` fail if a square cut
 asks for such a search again. What a cut of many turns still costs over
 2026-12-27 is
