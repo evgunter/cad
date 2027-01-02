@@ -283,3 +283,5 @@ PR 11910: fix pass frozen at 849dd999e8; one reviewer (n9, opus) reads the fixes
 PR 11943: R1 (w3) delivered 2027-01-02T05:33Z, APPROVE-WITH-FIXES 0/5/6, 0c93422e80. Coding byte 18: A = w3, B = z6.
 
 PR 11943: coded blind 2027-01-02T05:37Z. One candidate by rule 6(a) to (d), R2 MAJOR 1 (the lint is red), not counted: the outage of 2026-12-27 to 2027-01-02 interrupted both reviews, and rule 6(e) excludes an interrupted pair by its words. The pair of 11952 is excluded for the same reason (it had no candidate).
+
+PR 12425: fix pass at dae3c90219; one reviewer (b5, opus) reads the fixes alone, from 2027-01-02T06:47Z.
