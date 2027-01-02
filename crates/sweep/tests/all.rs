@@ -1825,6 +1825,8 @@ mod shell8_r2_probes;
 
 #[path = "a_ball_on_a_round_lofts_axis_is_inside_it.rs"]
 mod a_ball_on_a_round_lofts_axis_is_inside_it;
+#[path = "a_bolt_in_its_hole_is_told_from_one_that_crosses_it.rs"]
+mod a_bolt_in_its_hole_is_told_from_one_that_crosses_it;
 #[path = "a_bored_prism_meets_a_round_body_in_every_order.rs"]
 mod a_bored_prism_meets_a_round_body_in_every_order;
 #[path = "a_cap_with_poles_on_its_loop_is_held.rs"]

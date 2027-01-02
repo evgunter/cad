@@ -503,6 +503,8 @@ fn strut_is_shared(face: &Boundary, end: SectionEnd, other: &Boundary) -> bool {
     })
 }
 
+pub(crate) mod between;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows;

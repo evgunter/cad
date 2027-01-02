@@ -10,22 +10,22 @@ use geom_core::{Point3, Size, Tol, UnitVec3, Vec3};
 use super::*;
 
 /// M6 x 1: the major radius, the climb and the depth of the thread.
-const R: f64 = 3.0e-3;
-const P: f64 = 1.0e-3;
-const DEPTH: f64 = 0.541_265_877e-3;
+pub(super) const R: f64 = 3.0e-3;
+pub(super) const P: f64 = 1.0e-3;
+pub(super) const DEPTH: f64 = 0.541_265_877e-3;
 
-fn tol() -> Tol {
+pub(super) fn tol() -> Tol {
     Tol::witness()
 }
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
-type Piece = (Curve3<f64>, (f64, f64));
+pub(super) type Piece = (Curve3<f64>, (f64, f64));
 
 /// The line from `(r, z)` to `(s, y)` in the half-plane of `x` and the axis.
-fn line((r, z): (f64, f64), (s, y): (f64, f64)) -> Piece {
+pub(super) fn line((r, z): (f64, f64), (s, y): (f64, f64)) -> Piece {
     let (from, by) = (Point3::new(r, 0.0, z), Vec3::new(s - r, 0.0, y - z));
     let long = by.norm();
     let way = UnitVec3::new(by, geom_core::test_support::StandIn::Reading, band()).unwrap();
@@ -41,12 +41,12 @@ fn arc((r, z): (f64, f64), radius: f64, span: (f64, f64)) -> Piece {
 }
 
 /// The closed or running outline through `at`, each corner to the next.
-fn outline(at: &[(f64, f64)]) -> Vec<Piece> {
+pub(super) fn outline(at: &[(f64, f64)]) -> Vec<Piece> {
     at.windows(2).map(|w| line(w[0], w[1])).collect()
 }
 
 /// One climb of an M6 x 1 thread.
-fn m6() -> Vec<Piece> {
+pub(super) fn m6() -> Vec<Piece> {
     let low = R - DEPTH;
     let at = [(R, 0.0), (R, 0.125), (low, 0.4375), (low, 0.6875), (R, 1.0)];
     outline(&at.map(|(r, h)| (r, h * P)))
@@ -54,7 +54,7 @@ fn m6() -> Vec<Piece> {
 
 /// `section`'s walls moved to a frame that is no coordinate one, off the
 /// origin: its numbers round, and its vectors are square only as far as they do.
-fn leaning(section: &[Piece]) -> (Frame<f64>, Vec<Piece>) {
+pub(super) fn leaning(section: &[Piece]) -> (Frame<f64>, Vec<Piece>) {
     let (u, w) = (
         Vec3::new(2.0, 1.0, -2.0) / 3.0,
         Vec3::new(2.0, -2.0, 1.0) / 3.0,
@@ -84,7 +84,7 @@ fn leaning(section: &[Piece]) -> (Frame<f64>, Vec<Piece>) {
 
 /// Which curves of a section are held to the next in one point.
 #[derive(Clone, Copy, PartialEq)]
-enum Joined {
+pub(super) enum Joined {
     None,
     /// Each to the next.
     Chain,
@@ -94,13 +94,18 @@ enum Joined {
 
 /// The walls that `climb` sweeps from `section` through `turns`, about the
 /// world's own `z`.
-fn swept(section: &[Piece], climb: f64, turns: f64, joined: Joined) -> Vec<ApproxSurface<f64>> {
+pub(super) fn swept(
+    section: &[Piece],
+    climb: f64,
+    turns: f64,
+    joined: Joined,
+) -> Vec<ApproxSurface<f64>> {
     let upright = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     swept_about((upright, section), climb, turns, joined)
 }
 
 /// The walls that `climb` sweeps from a section about `frame`'s axis.
-fn swept_about(
+pub(super) fn swept_about(
     (frame, section): (Frame<f64>, &[Piece]),
     climb: f64,
     turns: f64,

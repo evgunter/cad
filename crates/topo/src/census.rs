@@ -17348,6 +17348,9 @@ enum PartedBy<'a, T> {
     Seat(&'a [FaceKey; 2]),
     /// The pair's own reading ([`faces_stand_apart`]).
     Pair,
+    /// A thread of one in a thread of the other, by their sections
+    /// ([`crate::screw_faces::between`]).
+    Threads,
     /// A recorded touch beside the pair: the wall, the planar face it stands
     /// on, and the face read against the two ([`point::clear_beside_touch`]).
     Touch((FaceKey, FaceKey, FaceKey)),
@@ -17379,6 +17382,15 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     errors: &mut Vec<ValidationError>,
 ) {
     use crate::entity::FaceKey as FK;
+    use crate::screw_faces::between::{Placed, Told, told};
+    let threads = |(body, face): (&Body<T>, FK), (other, with): (&Body<T>, FK)| {
+        let of = |body, face| Placed {
+            body,
+            face,
+            at: None,
+        };
+        told(of(body, face), of(other, with), band)
+    };
     // The face pairs the face-pair arms decided meet over an area, either
     // order: an overlap is arm 2's to report, and a rest is a finding or a
     // record of its own.
@@ -17554,7 +17566,8 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 let seats = std::cell::OnceCell::new();
                 let seats =
                     || seats.get_or_init(|| seat_between::seats(body, declared, a.face, b.face));
-                let clear = (!meets || flat || !on_record.is_empty() || !seats().is_empty())
+                let mut rests = None;
+                let mut clear = (!meets || flat || !on_record.is_empty() || !seats().is_empty())
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
                         let stands = k_stats::read_in_turn(
                             StandsOnRead::Stands,
@@ -17593,6 +17606,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                         let attempts = along
                             .chain(between.flatten())
                             .chain((!meets).then_some(PartedBy::Pair))
+                            .chain((!meets).then_some(PartedBy::Threads))
                             .chain(touches.filter(|_| !meets))
                             .chain(flat.then_some(PartedBy::InSight));
                         let read = k_stats::read_in_turn(SeparatingRead::Apart, attempts, |by| {
@@ -17615,6 +17629,14 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                                     refused = parts.is_none();
                                     parts == Some(true)
                                 }
+                                PartedBy::Threads => match threads(x, y) {
+                                    Told::Apart | Told::Beside => true,
+                                    Told::Rest(at) => {
+                                        rests = Some(at);
+                                        false
+                                    }
+                                    Told::Untold => false,
+                                },
                                 PartedBy::InSight => {
                                     let seen = in_plane::arcs_in_sight(x, y, band);
                                     refused |= seen.is_none();
@@ -17667,7 +17689,32 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                         };
                         (left, false)
                     });
-                if !clear {
+                // A pair that a finding says meets may still be two flanks at rest,
+                // or come together beside two that are. That it stands apart is
+                // not asked of it.
+                if !clear && meets {
+                    match threads((body, a.face), (body, b.face)) {
+                        Told::Rest(at) => rests = Some(at),
+                        Told::Beside => clear = true,
+                        Told::Apart | Told::Untold => {}
+                    }
+                }
+                if let Some(at) = rests {
+                    // Two flanks of two threads, told to rest on each other: the
+                    // pair is answered, and what it is said to do is this.
+                    let finding = crate::contact::ContactFinding {
+                        pair: crate::contact::ContactPair {
+                            a: a.face,
+                            b: b.face,
+                            class: crate::contact::GlueClass::Rest,
+                        },
+                    };
+                    errors.push(ValidationError::UnrecordedContact {
+                        contact: CensusContact::ConformalPatch { finding },
+                        witness: witness(at),
+                        margin: None,
+                    });
+                } else if !clear {
                     // The lone loop is the cause only where it is what
                     // keeps each face out of the exact sweeps.
                     let why = if (a.lone || b.lone)
