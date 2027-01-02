@@ -300,7 +300,7 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, run: (f64, f64), t: f64) -
         horner(&[c, 2.0 * b, a], t - q.shift)
     };
     match *s {
-        Surface::Cylinder { radius, .. } => Some(quadratic(line_quadric::wall_quadratic(
+        Surface::Cylinder { radius, .. } => Some(quadratic(line_quadric::wall_quadratic_of(
             line,
             (axis, radius.get()),
             run,

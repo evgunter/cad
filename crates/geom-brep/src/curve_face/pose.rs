@@ -634,7 +634,7 @@ impl<T: Decide> WallOffset<T> {
             // `|d − â(d·â)|`, and at a value the read door does not narrow
             // (`Real::meet_readings`) it reads a turned parallel line's drift
             // as zero at a fine band where that one does not.
-            speed: d.cross(wall.dir.get()).norm(),
+            speed: super::line_quadric::line_turn(line.dir, wall.dir),
             run: (t1 - t0).abs(),
         }
     }
@@ -650,7 +650,7 @@ impl<T: Decide> WallOffset<T> {
         let at = line.at(geom::mid_param(t0, t1));
         Self {
             at_mid: crate::elliptic_stand_off(*frame, section, at),
-            speed: line.dir.get().cross(frame.axis()).norm(),
+            speed: super::line_quadric::line_turn(line.dir, frame.axis_unit()),
             run: (t1 - t0).abs(),
         }
     }
@@ -2165,12 +2165,11 @@ pub(super) fn line_wall_read<T: Decide>(
     clamp: (T, T),
     band: Band,
 ) -> Result<LineQuadric<T>, Indeterminate> {
-    let d = line.dir;
-    let dp = d.get() - wall.dir.get() * d.get().dot(wall.dir.get());
     let offset = WallOffset::of(line, (wall, radius), (t0, t1));
     line_ruled_read(&offset, band, || {
-        let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
-        round_discriminant(&centred, (dp.norm_squared(), radius), band)
+        let centred =
+            super::line_quadric::wall_quadratic(line, (wall, radius), clamp, offset.speed);
+        round_discriminant(&centred, (centred.coeffs[0], radius), band)
     })
 }
 
@@ -2223,7 +2222,7 @@ pub(super) fn line_elliptic_read<T: Decide>(
     let offset = WallOffset::of_elliptic(line, (frame, section), run);
     line_ruled_read(&offset, band, || {
         let (centred, support) =
-            super::line_quadric::elliptic_quadratic(line, (frame, section), clamp);
+            super::line_quadric::elliptic_quadratic(line, (frame, section), clamp, offset.speed);
         round_discriminant(&centred, (centred.coeffs[0], support), band)
     })
 }

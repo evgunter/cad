@@ -385,21 +385,32 @@ fn wall_roots<T: Decide>(
 
 /// **The line × wall quadratic** `|d⊥|²s² + 2(w⊥·d⊥)s + (|w⊥|² − r²)`,
 /// read from the line's datum, its closest approach to the axis clamped
-/// to the run `(t0, t1)` ([`Moved`], [`Centred`]).
+/// to the run `(t0, t1)` ([`Moved`], [`Centred`]). `turn` is the `|d⊥|` that the
+/// axis-parallel rung decided on ([`line_turn`]), whose square is met with
+/// `|d⊥|²`: so a box whose lines are shown to turn from the axis has a lead
+/// that is not zero.
 pub(super) fn wall_quadratic<T: Decide>(
     line: geom::Line<T>,
     (wall, radius): (geom::Line<T>, T),
     run: (T, T),
+    turn: T,
 ) -> Centred<T> {
-    let moved = wall_moved(line, wall, run);
+    let moved = wall_moved(line, wall, run, turn);
     Centred {
         shift: moved.shift,
-        coeffs: [
-            moved.d.norm_squared(),
-            moved.slope,
-            moved.square - radius.powi(2),
-        ],
+        coeffs: [moved.lead, moved.slope, moved.square - radius.powi(2)],
     }
+}
+
+/// [`wall_quadratic`] with the line's own turn from the axis, for a row that
+/// asks no rung.
+#[cfg(test)]
+pub(super) fn wall_quadratic_of<T: Decide>(
+    line: geom::Line<T>,
+    wall: (geom::Line<T>, T),
+    run: (T, T),
+) -> Centred<T> {
+    wall_quadratic(line, wall, run, line_turn(line.dir, wall.0.dir))
 }
 
 /// **The line × elliptic wall quadratic and its support**: the wall's
@@ -408,11 +419,14 @@ pub(super) fn wall_quadratic<T: Decide>(
 /// from the axis of the section's tangent parallel to the line,
 /// `√(dx²/a² + dy²/b²)·ab/|(dx, dy)|` for the line's components `(dx, dy)`
 /// across the axis. On a circular section `h` is the radius and the
-/// quadratic [`wall_quadratic`]'s.
+/// quadratic [`wall_quadratic`]'s. `turn` is `|(dx, dy)|` as the axis-parallel
+/// rung decided on it ([`line_turn`]), met with it where it divides and where it
+/// is the lead.
 pub(super) fn elliptic_quadratic<T: Decide>(
     line: geom::Line<T>,
     (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
     run: (T, T),
+    turn: T,
 ) -> (Centred<T>, T) {
     let (a, b) = (section.semi_u(), section.semi_v());
     let round = |v: Vec3<T>, h: T| {
@@ -421,28 +435,38 @@ pub(super) fn elliptic_quadratic<T: Decide>(
     };
     let d = line.dir.get();
     let across = (d.dot(frame.u_ref()).powi(2) + d.dot(frame.v_ref()).powi(2)).sqrt();
-    let support = round(d, T::one()).norm() * a * b / across;
-    let moved = Moved::nearest(
+    let across = T::meet_readings(across, || turn);
+    // The direction across the axis in the section's own units, no shorter
+    // than `|d⊥|` over the greater radius and no longer than over the lesser.
+    let on_unit = round(d, T::one()).norm();
+    let on_unit = T::meet_readings(on_unit, || {
+        on_unit.max(turn / a.max(b)).min(turn / a.min(b))
+    });
+    let support = on_unit * a * b / across;
+    let moved = Moved::nearest_read(
         round(line.origin - frame.origin(), support),
         round(d, support),
         Some(super::ascending(run)),
+        |lead| T::meet_readings(lead, || (support * on_unit).powi(2)),
+        |w0, d| (w0.dot(d), w0.cross(d).norm_squared()),
     );
     (
         Centred {
             shift: moved.shift,
-            coeffs: [
-                moved.d.norm_squared(),
-                moved.slope,
-                moved.square - support.powi(2),
-            ],
+            coeffs: [moved.lead, moved.slope, moved.square - support.powi(2)],
         },
         support,
     )
 }
 
 /// The line's offset from the wall's axis, across it, moved to its
-/// nearest approach held to `run`.
-fn wall_moved<T: Decide>(line: geom::Line<T>, wall: geom::Line<T>, run: (T, T)) -> Moved<T> {
+/// nearest approach held to `run`, its `|d⊥|²` met with `turn`'s square.
+fn wall_moved<T: Decide>(
+    line: geom::Line<T>,
+    wall: geom::Line<T>,
+    run: (T, T),
+    turn: T,
+) -> Moved<T> {
     let geom::Line { origin: q, dir: d } = line;
     let geom::Line { origin, dir: axis } = wall;
     let w0 = q - origin;
@@ -450,9 +474,19 @@ fn wall_moved<T: Decide>(line: geom::Line<T>, wall: geom::Line<T>, run: (T, T)) 
     let dp = d.get() - axis.get() * d.get().dot(axis.get());
     // `w₀⊥` is `w₀`'s part across the axis, a difference that reads `w₀`
     // twice; `w₀⊥·d⊥ = w₀·d⊥` and `w₀⊥ × d⊥ = ((w₀ × d)·â)·â` read it once.
-    Moved::nearest_read(w0p, dp, Some(super::ascending(run)), || {
-        (w0.dot(dp), w0.cross(d.get()).dot(axis.get()).powi(2))
-    })
+    Moved::nearest_read(
+        w0p,
+        dp,
+        Some(super::ascending(run)),
+        |lead| T::meet_readings(lead, || turn.powi(2)),
+        |_, _| (w0.dot(dp), w0.cross(d.get()).dot(axis.get()).powi(2)),
+    )
+}
+
+/// **How fast a line leaves an axis's direction**, `|d⊥|` as `|d × â|`: what the
+/// axis-parallel rung decides on, and what the quadratic's lead is met with.
+pub(super) fn line_turn<T: Decide>(dir: geom_core::UnitVec3<T>, axis: geom_core::UnitVec3<T>) -> T {
+    dir.get().cross(axis.get()).norm()
 }
 
 /// **A line's nearest approach to a wall's axis or a sphere's centre over
@@ -473,7 +507,7 @@ pub(super) fn wall_approach<T: Decide>(
     wall: geom::Line<T>,
     run: (T, T),
 ) -> Approach<T> {
-    wall_moved(line, wall, run).approach()
+    wall_moved(line, wall, run, line_turn(line.dir, wall.dir)).approach()
 }
 
 /// [`Approach`] of `line` to the point `center` over `run`.
@@ -492,6 +526,8 @@ pub(super) fn sphere_approach<T: Decide>(
 struct Moved<T: geom_core::Real> {
     w0: Vec3<T>,
     d: Vec3<T>,
+    /// `|d|²`, met with what its caller knows of it.
+    lead: T,
     /// The closest approach's own parameter, before the clamp.
     free: T,
     shift: T,
@@ -535,11 +571,18 @@ impl<T: Decide> Moved<T> {
     ///   reading's, so at `Sym<f64>` the recorded form is the moved
     ///   offset's and at `Sym<Interval>` the value is the intersection.
     fn nearest(w0: Vec3<T>, d: Vec3<T>, run: Option<(T, T)>) -> Self {
-        Self::nearest_read(w0, d, run, || (w0.dot(d), w0.cross(d).norm_squared()))
+        Self::nearest_read(
+            w0,
+            d,
+            run,
+            |lead| lead,
+            |w0, d| (w0.dot(d), w0.cross(d).norm_squared()),
+        )
     }
 
-    /// [`Self::nearest`] with `g = w₀·d` and `|w₀ × d|²` read by the
-    /// caller's `clamped_inputs`, for an offset `w₀` that is itself a part
+    /// [`Self::nearest`] with `|d|²` met by the caller's `lead` with its own
+    /// reading of it, and `g = w₀·d` and `|w₀ × d|²` read by its
+    /// `clamped_inputs`, for an offset `w₀` that is itself a part
     /// of one read off the box once (a wall's offset across its axis).
     /// The shift is read off `w₀` itself, the spelling the moved offset's
     /// own reading takes. The clamped form, its inputs included, is built
@@ -549,9 +592,10 @@ impl<T: Decide> Moved<T> {
         w0: Vec3<T>,
         d: Vec3<T>,
         run: Option<(T, T)>,
-        clamped_inputs: impl Fn() -> (T, T),
+        lead: impl FnOnce(T) -> T,
+        clamped_inputs: impl Fn(Vec3<T>, Vec3<T>) -> (T, T),
     ) -> Self {
-        let a2 = d.norm_squared();
+        let a2 = lead(d.norm_squared());
         let free = (T::zero() - w0.dot(d)) / a2;
         let shift = match run {
             Some((lo, hi)) => free.max(lo).min(hi),
@@ -566,13 +610,14 @@ impl<T: Decide> Moved<T> {
         };
         let moved = w0 + d * shift;
         let square = T::meet_readings(moved.norm_squared(), || {
-            let (g, cross) = clamped_inputs();
+            let (g, cross) = clamped_inputs(w0, d);
             (cross + clamped_slope(g).powi(2)) / a2
         });
-        let slope = T::meet_readings(moved.dot(d), || clamped_slope(clamped_inputs().0));
+        let slope = T::meet_readings(moved.dot(d), || clamped_slope(clamped_inputs(w0, d).0));
         Self {
             w0,
             d,
+            lead: a2,
             free,
             shift,
             slope,
@@ -586,8 +631,7 @@ impl<T: Decide> Moved<T> {
     /// that to second order.
     fn approach(&self) -> Approach<T> {
         let square = T::meet_readings(self.square, || {
-            (self.w0 + self.d * self.free).norm_squared()
-                + self.slope.powi(2) / self.d.norm_squared()
+            (self.w0 + self.d * self.free).norm_squared() + self.slope.powi(2) / self.lead
         });
         Approach {
             free: self.free,
@@ -1607,6 +1651,152 @@ mod wall_root_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod turned_box_rows {
+    //! **A box of lines shown to turn from a wall's axis is answered by where
+    //! they cross it.** `|d⊥|²` formed by taking `d`'s part along the axis away
+    //! reads the axis twice, so over a box it is wider than `|d × â|²`, and may
+    //! reach zero where that does not.
+
+    use super::*;
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Interval, Real as _, Tol, UnitVec3};
+
+    /// A line from `q` towards `to` and an axis through `on` along `tip`, one of
+    /// `to`'s coordinates `half` either side of what it is stated at.
+    struct Boxed {
+        q: [f64; 3],
+        to: [f64; 3],
+        on: [f64; 3],
+        tip: [f64; 3],
+        /// The section's first principal direction, near enough to be squared.
+        across: [f64; 3],
+        semi: (f64, f64),
+        run: f64,
+        /// Which coordinate of `to`, and by how much.
+        by: (usize, f64),
+    }
+
+    impl Boxed {
+        fn line<T: Decide>(&self, moved: T) -> (geom::Line<T>, geom::Line<T>) {
+            let point = |v: [f64; 3]| Point3::new(v[0], v[1], v[2]).map(T::from_f64);
+            let q = point(self.q);
+            let [x, y, z] = self.to.map(T::from_f64);
+            let to = match self.by.0 {
+                0 => Point3::new(x + moved, y, z),
+                1 => Point3::new(x, y + moved, z),
+                _ => Point3::new(x, y, z + moved),
+            };
+            let [a, b, c] = self.tip.map(T::from_f64);
+            (
+                geom::Line {
+                    origin: q,
+                    dir: UnitVec3::along(to - q),
+                },
+                geom::Line {
+                    origin: point(self.on),
+                    dir: UnitVec3::along(Vec3::new(a, b, c)),
+                },
+            )
+        }
+
+        fn round<T: Decide>(&self, moved: T, band: Band) -> Option<[T; 2]> {
+            let (line, wall) = self.line(moved);
+            let f = T::from_f64;
+            match line_wall_roots(line, wall, f(self.semi.0), f(self.run), band) {
+                Ok(WallRoots::Two(ts)) => Some(ts),
+                _ => None,
+            }
+        }
+
+        fn elliptic<T: Decide>(&self, moved: T, band: Band) -> Option<[T; 2]> {
+            let (line, wall) = self.line(moved);
+            let f = T::from_f64;
+            let [x, y, z] = self.across.map(f);
+            let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                wall.origin,
+                wall.dir,
+                Vec3::new(x, y, z),
+            ));
+            let section =
+                geom::SectionAxes::fixture(f(self.semi.0), f(self.semi.1), Tol::witness());
+            match line_elliptic_roots(line, (&frame, section), f(self.run), band) {
+                Ok(WallRoots::Two(ts)) => Some(ts),
+                _ => None,
+            }
+        }
+
+        /// The box is shown to turn by `|d × â|`, and by more than the other
+        /// reading shows, so the row asks what it is for.
+        fn turns_by_the_cross(&self) {
+            let half = Interval::from_bounds(-self.by.1, self.by.1);
+            let (line, wall) = self.line(half);
+            let (d, axis) = (line.dir.get(), wall.dir.get());
+            let other = (d - axis * d.dot(axis)).norm_squared();
+            let turn = line_turn(line.dir, wall.dir);
+            assert!(turn.lo() > 0.0, "{turn:?}");
+            assert!(other.lo() < turn.powi(2).lo(), "{turn:?} and {other:?}");
+        }
+    }
+
+    /// The members' roots are in the box's, each finite.
+    fn holds(what: &str, over: Option<[Interval; 2]>, member: impl Fn(f64) -> Option<[f64; 2]>) {
+        let Some(over) = over else {
+            panic!("{what}: the box is not answered with two roots");
+        };
+        for step in -4..=4 {
+            let at = f64::from(step) / 4.0;
+            let ts = member(at).unwrap_or_else(|| panic!("{what}: no two roots at {at}"));
+            for (t, on) in ts.into_iter().zip(over) {
+                let room = 1e-9 * t.abs().max(1.0);
+                assert!(
+                    on.lo().is_finite()
+                        && on.hi().is_finite()
+                        && on.lo() - room <= t
+                        && t <= on.hi() + room,
+                    "{what}: {t:e} at {at} outside {on:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_box_of_lines_that_turn_from_a_walls_axis_is_answered() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let round = Boxed {
+            q: [0.55892469, -0.52174831, 0.64666459],
+            to: [1.01706194, -1.22541245, 1.18977327],
+            on: [0.68208137, -0.61332894, 0.78804349],
+            tip: [0.48323192, -0.70586515, 0.51792017],
+            across: [-0.746161, -0.64150025, -0.1781044],
+            semi: (0.07159637, 0.04918273),
+            run: 4.435382,
+            by: (1, 1.66353e-03),
+        };
+        round.turns_by_the_cross();
+        let half = Interval::from_bounds(-round.by.1, round.by.1);
+        holds("a round wall", round.round(half, band), |u| {
+            round.round(u * round.by.1, band)
+        });
+        let flat = Boxed {
+            q: [0.56655864, 1.5728476, 1.15219535],
+            to: [0.30898723, 0.69712264, 0.74382938],
+            on: [0.2041447, 0.05512091, 0.50966718],
+            tip: [-0.25782075, -0.87568403, -0.40829637],
+            across: [-0.75586188, 0.44602415, -0.47930708],
+            semi: (0.09484450, 0.07320377),
+            run: 3.167729,
+            by: (2, 6.81179e-06),
+        };
+        flat.turns_by_the_cross();
+        let half = Interval::from_bounds(-flat.by.1, flat.by.1);
+        holds("an elliptic wall", flat.elliptic(half, band), |u| {
+            flat.elliptic(u * flat.by.1, band)
+        });
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod line_spheroid_rows {
     use super::*;
@@ -2380,10 +2570,10 @@ mod nearest_rows {
     #[test]
     fn the_nearest_points_b_is_zero_over_the_box() {
         let span = 0.1;
-        let point = wall_quadratic(boxed(0.0).0, boxed(0.0).1, run(span));
+        let point = wall_quadratic_of(boxed(0.0).0, boxed(0.0).1, run(span));
         let over = |u: Interval| {
             let (ray, wall) = boxed(u);
-            wall_quadratic(ray, wall, run(Interval::from_f64(span))).coeffs[1]
+            wall_quadratic_of(ray, wall, run(Interval::from_f64(span))).coeffs[1]
         };
         let interval = over(Interval::from_bounds(-1.0, 1.0));
         let budget = SymBudget {
@@ -2398,7 +2588,7 @@ mod nearest_rows {
                 1.0,
             );
             let (ray, wall) = boxed(u);
-            wall_quadratic(ray, wall, run(Sym::from_f64(span))).coeffs[1].value()
+            wall_quadratic_of(ray, wall, run(Sym::from_f64(span))).coeffs[1].value()
         });
         let mut off = Vec::new();
         if point.coeffs[1].abs() > 1e-19 {
@@ -2440,10 +2630,10 @@ mod nearest_rows {
     fn the_nearest_points_c_is_the_lines_distance_over_the_box() {
         let span = 0.1;
         let want = 1.2e-4f64.powi(2) - 1.2e-3f64.powi(2);
-        let point = wall_quadratic(along(0.0).0, along(0.0).1, run(span));
+        let point = wall_quadratic_of(along(0.0).0, along(0.0).1, run(span));
         let interval = {
             let (ray, wall) = along(Interval::from_bounds(-1.0, 1.0));
-            wall_quadratic(ray, wall, run(Interval::from_f64(span))).coeffs[2]
+            wall_quadratic_of(ray, wall, run(Interval::from_f64(span))).coeffs[2]
         };
         let budget = SymBudget {
             max_terms: 64,
@@ -2457,7 +2647,7 @@ mod nearest_rows {
                 1.0,
             );
             let (ray, wall) = along(u);
-            wall_quadratic(ray, wall, run(Sym::from_f64(span))).coeffs[2].value()
+            wall_quadratic_of(ray, wall, run(Sym::from_f64(span))).coeffs[2].value()
         });
         let mut off = Vec::new();
         let near = 1e-9 * want.abs();
@@ -2484,13 +2674,13 @@ mod nearest_rows {
         let span = 1e-4;
         let enclosure = {
             let (ray, wall) = boxed(Interval::from_bounds(-1.0, 1.0));
-            wall_quadratic(ray, wall, run(Interval::from_f64(span)))
+            wall_quadratic_of(ray, wall, run(Interval::from_f64(span)))
         };
         let mut off = Vec::new();
         for i in 0..=8 {
             let u = -1.0 + f64::from(i) / 4.0;
             let (ray, (wall, radius)) = boxed(u);
-            let got = wall_quadratic(ray, (wall, radius), run(span));
+            let got = wall_quadratic_of(ray, (wall, radius), run(span));
             let w0p = wall.offset(ray.origin);
             let axis = wall.dir.get();
             let dp = ray.dir.get() - axis * ray.dir.get().dot(axis);
@@ -2739,7 +2929,7 @@ mod nearest_fuzz {
                 origin: q,
                 dir: UnitVec3::along(d.map(lift)),
             };
-            let got = wall_quadratic(line, (wall, lift(r)), run(lift(span))).coeffs[2];
+            let got = wall_quadratic_of(line, (wall, lift(r)), run(lift(span))).coeffs[2];
             let base = moved_c(line, r, span);
             let (gw, bw) = (got.hi() - got.lo(), base.hi() - base.lo());
             if gw > bw {
@@ -2757,7 +2947,7 @@ mod nearest_fuzz {
                     origin: q0 + v * um,
                     dir: geom::stated_direction(d.normalize()),
                 };
-                let at = wall_quadratic(
+                let at = wall_quadratic_of(
                     member,
                     (
                         geom::Line {
