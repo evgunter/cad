@@ -38,6 +38,14 @@ at its sharp end.
 - `a_side_nearly_in_the_wall_is_undecided_within_its_bend`, in the same file,
   poses a block so at any ε.
 
+- At 1e-6, **a bar or a rod cut straight across a boss drafted by 0.2° or less**
+  (radius 1 m, height 1 m): a square bar 0.1 m wide and a round rod of 5 cm
+  radius, each at four places and three turns. All 96 refuse, at 0.2°, 0.1°,
+  0.05° and 0.02°, and every one at 0.5° and 1° builds. The direction square
+  to the edge runs up the wall, so its slope is the draft's: 2.0e-6 off at
+  0.2°, in the band, and 5.1e-7 at 0.1°. At 1e-9 all but three at 0.02°
+  build, and those three refuse elsewhere (a section's coincidence).
+
 ## Done when
 
 A face whose own two sides are decided along the edge is split at a direction
