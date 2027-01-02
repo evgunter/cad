@@ -1,0 +1,203 @@
+diff --git a/crates/geom-brep/src/curve_pair/apart.rs b/crates/geom-brep/src/curve_pair/apart.rs
+index ca9a47b229d..ca8671dd3ac 100644
+--- a/crates/geom-brep/src/curve_pair/apart.rs
++++ b/crates/geom-brep/src/curve_pair/apart.rs
+@@ -101,7 +101,7 @@ fn moves_with<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> Option<Point3<T>>
+         wide([p.x, p.y, p.z])?,
+         wide([p.x, p.y, p.z].map(|x| less(x, x)))?,
+     );
+-    (left < own).then_some(p)
++    (!geom_core::w3_mut(16) && left < own).then_some(p)
+ }
+ 
+ /// [`least_way`] of two spans' nets.
+@@ -228,7 +228,7 @@ impl<T: Decide> Weighted<T> {
+             for (x, o) in self.at.iter_mut().zip([from.x, from.y, from.z]) {
+                 *x = *x - o * self.weight;
+             }
+-            self.held = self.held.map(|p| Point3::origin() + (p - from));
++            if !geom_core::w3_mut(20) { self.held = self.held.map(|p| Point3::origin() + (p - from)); }
+         }
+         self
+     }
+diff --git a/crates/geom-brep/src/curve_pair/beside.rs b/crates/geom-brep/src/curve_pair/beside.rs
+index 0d727411e04..2a450b5cb88 100644
+--- a/crates/geom-brep/src/curve_pair/beside.rs
++++ b/crates/geom-brep/src/curve_pair/beside.rs
+@@ -300,7 +300,7 @@ fn way_apart<T: geom::StoresFoot>(
+     // more than `m + n`.
+     let over = match (a.own_within(on_a), b.own_within(on_b)) {
+         (OwnEnd::Within(m), OwnEnd::Within(n)) => over
+-            .max(T::zero() - band.zero_width().at::<T>() * T::integer(i64::from(m) + i64::from(n))),
++            .max(T::zero() - band.zero_width().at::<T>() * T::integer(if geom_core::w3_mut(14) { i64::from(m.min(n)) } else { i64::from(m) + i64::from(n) })),
+         _ => over,
+     };
+     (d, over)
+@@ -311,7 +311,7 @@ fn way_apart<T: geom::StoresFoot>(
+ /// two spans are shown to run on from. One that moved with the box would be read wide of
+ /// what it is, and take that into every run along it.
+ fn held_still<T: geom::StoresFoot>(d: Vec3<T>) -> Vec3<T> {
+-    if [d.x, d.y, d.z].iter().all(|x| x.point_value().is_some()) {
++    if geom_core::w3_mut(13) || [d.x, d.y, d.z].iter().all(|x| x.point_value().is_some()) {
+         return d;
+     }
+     let [Some(x), Some(y), Some(z)] = [d.x, d.y, d.z].map(|x| x.middle()) else {
+@@ -374,7 +374,7 @@ fn runs_on<T: geom::StoresFoot>(
+         let rate = rate_along(carrier, run, along) / greatest_speed(span, run).get();
+         shown(
+             BesideRead::Joined,
+-            rate * band.escalate_width().at::<T>() + over,
++            if geom_core::w3_mut(15) { rate * band.escalate_width().at::<T>() } else { rate * band.escalate_width().at::<T>() + over },
+         )
+     }
+ }
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 1250367eecc..827902e6bef 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -3955,12 +3955,15 @@ fn roots_at<T: Decide>(
+         along_line(k, (at, u))
+     };
+     let reach = (half.abs() + (half.powi(2) + bend * level.abs()).sqrt()) / bend;
+-    [reach, T::zero() - reach]
+-        .into_iter()
++    if geom_core::w3_mut(10) { return true; }
++    let ways: &[T] = if geom_core::w3_mut(9) { &[] } else { &[reach, T::zero() - reach] };
++    if geom_core::w3_mut(11) { return false; }
++    ways.iter().copied()
+         .all(|x| match super::ring([found], at + u * x, band) {
+             super::Ring::In(_) => true,
+-            super::Ring::Out => false,
++            super::Ring::Out => geom_core::w3_mut(12),
+             super::Ring::Open(open) => {
++                if geom_core::w3_mut(12) { return true; }
+                 open.passed("the roots as the carriers place them are read");
+                 false
+             }
+diff --git a/crates/geom-brep/src/curve_pair/span.rs b/crates/geom-brep/src/curve_pair/span.rs
+index 80d6d80eada..5879ee66bf7 100644
+--- a/crates/geom-brep/src/curve_pair/span.rs
++++ b/crates/geom-brep/src/curve_pair/span.rs
+@@ -856,7 +856,7 @@ impl<'a, T: Decide> Span<'a, T> {
+             t0: T::zero() - self.t1,
+             t1: T::zero() - self.t0,
+             ends: (self.ends.1, self.ends.0),
+-            own: (self.own.1, self.own.0),
++            own: if geom_core::w3_mut(17) { self.own } else { (self.own.1, self.own.0) },
+             ended: self.ended,
+             hi: self.hi,
+         }
+@@ -926,13 +926,13 @@ impl<'a, T: Decide> Span<'a, T> {
+             SpanEnd::Start => Self {
+                 t1: at,
+                 ends: (self.ends.0, p),
+-                own: (self.own.0, OwnEnd::AsRead),
++                own: (self.own.0, if geom_core::w3_mut(18) { self.own.1 } else { OwnEnd::AsRead }),
+                 ..*self
+             },
+             SpanEnd::Stop => Self {
+                 t0: at,
+                 ends: (p, self.ends.1),
+-                own: (OwnEnd::AsRead, self.own.1),
++                own: (if geom_core::w3_mut(18) { self.own.0 } else { OwnEnd::AsRead }, self.own.1),
+                 ..*self
+             },
+         }
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 95fc7cc875a..ff31ccf6a53 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -134,3 +134,11 @@ pub use tolerance::{
+ };
+ pub use value_view::{OverScalar, ValueView};
+ pub use work::{WorkAllowance, WorkNeed};
++
++/// A review's switch: whether mutant `n` is on (`W3_MUT`).
++#[doc(hidden)]
++#[must_use]
++pub fn w3_mut(n: u32) -> bool {
++    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("W3_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/profile/src/boxed_joint_fuzz.rs b/crates/profile/src/boxed_joint_fuzz.rs
+index c768daf360a..97d29b6194a 100644
+--- a/crates/profile/src/boxed_joint_fuzz.rs
++++ b/crates/profile/src/boxed_joint_fuzz.rs
+@@ -66,6 +66,20 @@ fn param(name: &str, c: f64, h: f64) -> Lane {
+ /// The segment, its checks decided, and as its construction's own where a box leaves
+ /// them open (an ellipse arc's landing, past a narrow one).
+ fn built<T: Decide>(a: Point2<T>, b: Point2<T>, segment: Segment<T>, band: Band) -> Option<Seg<T>> {
++    if std::env::var("W3_COUNT").is_ok() {
++        let k = |x: T| x.middle().unwrap();
++        let p = |p: Point2<T>| Point2::new(k(p.x), k(p.y));
++        let mid = match segment {
++            Segment::Line => Segment::Line,
++            Segment::Arc(c) => Segment::Arc(Arc2 { centre: p(c.centre), radius: k(c.radius), sweep: k(c.sweep) }),
++            Segment::Ellipse(e) => Segment::Ellipse(Ellipse2 { centre: p(e.centre), principal: UnitVec2::exact_x(), semi_u: k(e.semi_u), semi_v: k(e.semi_v), sweep: k(e.sweep) }),
++        };
++        let at_mid = build_seg(p(a), p(b), mid, Consistency::Decide, band).map(|s| s.landed);
++        let boxed = build_seg(a, b, segment, Consistency::Decide, band).map(|_| ());
++        let stated = [Consistency::Decide, Consistency::ByConstruction].into_iter().find_map(|c| build_seg(a, b, segment, c, band).ok()).map(|s| s.landed);
++        eprintln!("COUNT {} mid {} boxed {} stated {stated:?}", match segment { Segment::Line => "line", Segment::Arc(_) => "circle", Segment::Ellipse(_) => "ellipse" },
++            at_mid.map_or_else(|e| match e { crate::seg::SegIssue::Shape(_) => "REFUSED shape".to_string(), _ => "REFUSED other".to_string() }, |l| format!("{l:?}")), boxed.map_or_else(|_| "not decided".to_string(), |()| "ok".into()));
++    }
+     [Consistency::Decide, Consistency::ByConstruction]
+         .into_iter()
+         .find_map(|checks| build_seg(a, b, segment, checks, band).ok())
+diff --git a/crates/profile/src/lib.rs b/crates/profile/src/lib.rs
+index 986df05189b..7d7dd1ba71b 100644
+--- a/crates/profile/src/lib.rs
++++ b/crates/profile/src/lib.rs
+@@ -176,6 +176,8 @@ mod boxed_joint_fuzz;
+ // The pairs' question over a box against its members, in a module of its own
+ // for the same reason.
+ #[cfg(test)]
++mod w3_probe;
++#[cfg(test)]
+ mod pair_question_fuzz;
+ // The pairs that the planar reader is spared, against what it would say.
+ #[cfg(test)]
+diff --git a/crates/profile/src/seg.rs b/crates/profile/src/seg.rs
+index 98ba826a5ec..034c9f67a3d 100644
+--- a/crates/profile/src/seg.rs
++++ b/crates/profile/src/seg.rs
+@@ -96,6 +96,14 @@ impl Landed {
+ 
+     /// The start's and the stop's.
+     pub(crate) fn zeros(self) -> [u8; 2] {
++        let arc = self.0 == [1, 2];
++        if arc && geom_core::w3_mut(1) { return [0, 0]; }
++        if arc && geom_core::w3_mut(2) { return [1, 1]; }
++        if arc && geom_core::w3_mut(3) { return [0, 2]; }
++        if arc && geom_core::w3_mut(4) { return [9, 9]; }
++        if arc && geom_core::w3_mut(5) { return [60, 60]; }
++        if !arc && geom_core::w3_mut(6) { return [3, 3]; }
++        if arc && geom_core::w3_mut(19) { return [2, 1]; }
+         self.0
+     }
+ 
+@@ -105,7 +113,8 @@ impl Landed {
+     /// what that decision admitted ([`read_back_arc`]), and there is no box whose width
+     /// this would answer, so nothing is said.
+     fn constructed<T: Decide>() -> Option<Self> {
+-        (T::WITNESS == geom_core::Witness::Exact).then_some(Self::ARC)
++        if geom_core::w3_mut(7) { return None; }
++        (geom_core::w3_mut(8) || T::WITNESS == geom_core::Witness::Exact).then_some(Self::ARC)
+     }
+ 
+     /// The circle's arc that [`crate::round_leg::circle_for`] has read against both of
+diff --git a/crates/topo/Cargo.toml b/crates/topo/Cargo.toml
+index 73eba0ee7a6..1954550fd93 100644
+--- a/crates/topo/Cargo.toml
++++ b/crates/topo/Cargo.toml
+@@ -124,6 +124,10 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
+ 
+ # ONE test binary for the whole suite (see tests/all.rs). Each extra test
+ # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.
++[[test]]
++name = "w3_all"
++path = "tests/w3_all.rs"
++
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
