@@ -103,6 +103,45 @@ enum Grids<'a> {
 /// `g` along one column of the chart.
 pub(super) type ColumnRead<'a> = Box<dyn Fn(f64) -> Interval + 'a>;
 
+/// **The grids a net's density is read off**, for a reader that has none of its
+/// own: a lane that forms them for its flux lends those
+/// ([`Density::polynomial`], [`Density::rational`]).
+pub(super) enum DensityGrids {
+    Polynomial([Option<PatchGrid>; 5]),
+    Rational([Option<PatchGrid>; 6]),
+}
+
+impl DensityGrids {
+    pub(super) fn of(net: &PatchNet<'_>) -> Self {
+        let both = |g: &PatchGrid| (g.deriv_u(), g.deriv_v());
+        if net.is_rational() {
+            let (a, w) = (
+                PatchGrid::base(&net.homogeneous()),
+                PatchGrid::base(&net.weight_net()),
+            );
+            let ((au, av), (wu, wv)) = (both(&a), both(&w));
+            Self::Rational([Some(a), au, av, Some(w), wu, wv])
+        } else {
+            let (su, sv) = both(&PatchGrid::base(&net.positions()));
+            let (suu, suv) = su.as_ref().map_or((None, None), both);
+            let svv = sv.as_ref().and_then(PatchGrid::deriv_v);
+            Self::Polynomial([su, sv, suu, suv, svv])
+        }
+    }
+
+    /// The density of `net`, which these are the grids of, over `rect`.
+    pub(super) fn density<'a>(&'a self, net: &'a PatchNet<'a>, rect: PatchRect) -> Density<'a> {
+        match self {
+            Self::Polynomial(grids) => {
+                Density::polynomial(net, rect, grids.each_ref().map(Option::as_ref))
+            }
+            Self::Rational(grids) => {
+                Density::rational(net, rect, grids.each_ref().map(Option::as_ref))
+            }
+        }
+    }
+}
+
 impl<'a> Density<'a> {
     /// A polynomial chart's, off `[S_u, S_v, S_uu, S_uv, S_vv]`, over
     /// `rect`.
@@ -1438,8 +1477,7 @@ mod tests {
     fn a_finer_polygon_that_refuses_leaves_the_area_read() {
         let (knots, square) = flat();
         let net = PatchNet::new(&knots, &knots, &square, &[1.0; 4]).unwrap();
-        let s = PatchGrid::base(&net.positions());
-        let (su, sv) = (s.deriv_u(), s.deriv_v());
+        let grids = DensityGrids::of(&net);
         let truth = core::f64::consts::PI * 0.16;
         let walked = |most: usize| {
             let refusing = |m: usize| {
@@ -1451,11 +1489,7 @@ mod tests {
             };
             let rect = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
             let source = AreaSource {
-                density: Density::polynomial(
-                    &net,
-                    rect,
-                    [su.as_ref(), sv.as_ref(), None, None, None],
-                ),
+                density: grids.density(&net, rect),
                 served: None,
                 region: Some(&refusing),
                 pieces: 1,
@@ -1696,41 +1730,8 @@ mod tests {
             }
             let net = PatchNet::new(&ku, &kv, &control, &weights).unwrap();
             let rect = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
-            let [a, w] = [net.homogeneous(), net.weight_net()].map(|n| PatchGrid::base(&n));
-            let [[au, av], [wu, wv]] = [&a, &w].map(|g| [g.deriv_u(), g.deriv_v()]);
-            let s = PatchGrid::base(&net.positions());
-            let (su, sv) = (s.deriv_u(), s.deriv_v());
-            let second = |g: &Option<PatchGrid>| {
-                let g = g.as_ref().unwrap();
-                (g.deriv_u(), g.deriv_v())
-            };
-            let ((suu, suv), (_, svv)) = (second(&su), second(&sv));
-            let density = if rational {
-                Density::rational(
-                    &net,
-                    rect,
-                    [
-                        Some(&a),
-                        au.as_ref(),
-                        av.as_ref(),
-                        Some(&w),
-                        wu.as_ref(),
-                        wv.as_ref(),
-                    ],
-                )
-            } else {
-                Density::polynomial(
-                    &net,
-                    rect,
-                    [
-                        su.as_ref(),
-                        sv.as_ref(),
-                        suu.as_ref(),
-                        suv.as_ref(),
-                        svv.as_ref(),
-                    ],
-                )
-            };
+            let grids = DensityGrids::of(&net);
+            let density = grids.density(&net, rect);
             let micros = |read: &mut dyn FnMut(f64)| {
                 let start = std::time::Instant::now();
                 (0..READS).for_each(|k| read(f64::from(k) / f64::from(READS)));

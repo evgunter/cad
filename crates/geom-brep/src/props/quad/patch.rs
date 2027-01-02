@@ -11,7 +11,7 @@ use geom_core::{Band, Decide};
 use super::area::{
     PERIMETER_CHORDS_PER_SPAN, boundary_chord_perimeter_lo, cut_window, debug_assert_area_gauge,
 };
-use super::area_blocks::{AreaSource, Density, FaceArea, Served};
+use super::area_blocks::{AreaSource, Density, DensityGrids, FaceArea};
 use super::cells::{
     advance_block, cell_count, cell_midpoint, knot_aligned_cuts, remainder_cell_u,
     remainder_cell_v, round_cuts, span_cell_cuts,
@@ -389,56 +389,20 @@ pub fn nurbs_patch_face_area(
         let (area, reads) = rule_area(rule, net, (u, v));
         (area, rule.work(reads))
     };
-    let served: &Served<'_> = &served;
-    let read = |density: Density<'_>| {
-        let source = AreaSource {
-            density,
-            served: rule.is_some().then_some(served),
-            region: None,
-            pieces: 0,
-            rest: boundary_defect,
-        };
-        let area = source.refine(held, picks)?;
-        spend_beside(area.spent());
-        Ok(area)
-    };
     if net.is_rational() {
         net.weights_positive()?;
-        let (a, w) = (
-            PatchGrid::base(&net.homogeneous()),
-            PatchGrid::base(&net.weight_net()),
-        );
-        let ([au, av], [wu, wv]) = [&a, &w].map(|g| [g.deriv_u(), g.deriv_v()]).into();
-        read(Density::rational(
-            net,
-            rect,
-            [
-                Some(&a),
-                au.as_ref(),
-                av.as_ref(),
-                Some(&w),
-                wu.as_ref(),
-                wv.as_ref(),
-            ],
-        ))
-    } else {
-        let s = PatchGrid::base(&net.positions());
-        let (su, sv) = (s.deriv_u(), s.deriv_v());
-        let suu = su.as_ref().and_then(PatchGrid::deriv_u);
-        let suv = su.as_ref().and_then(PatchGrid::deriv_v);
-        let svv = sv.as_ref().and_then(PatchGrid::deriv_v);
-        read(Density::polynomial(
-            net,
-            rect,
-            [
-                su.as_ref(),
-                sv.as_ref(),
-                suu.as_ref(),
-                suv.as_ref(),
-                svv.as_ref(),
-            ],
-        ))
     }
+    let grids = DensityGrids::of(net);
+    let source = AreaSource {
+        density: grids.density(net, rect),
+        served: rule.is_some().then_some(&served),
+        region: None,
+        pieces: 0,
+        rest: boundary_defect,
+    };
+    let area = source.refine(held, picks)?;
+    spend_beside(area.spent());
+    Ok(area)
 }
 
 /// [`nurbs_patch_face_rounds`]' setup, then `drive` over the lane it

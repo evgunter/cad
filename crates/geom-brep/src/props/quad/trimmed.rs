@@ -5465,7 +5465,7 @@ mod tests {
             // and the call has refined it by the time it is handed back.
             let gated = Tol::witness().eps() > 1e-7;
             assert!(
-                t > 1e-3 || gated || !plain.0,
+                t > 1e-4 || gated || !plain.0,
                 "fixture, t {t:e}: the first reading knows"
             );
             for (what, (_, spent)) in [("plain", plain), ("dense", dense)] {

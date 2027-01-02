@@ -16,7 +16,7 @@ use geom_core::{Band, Decide};
 use super::area::{
     PERIMETER_CHORDS_PER_SPAN, boundary_chord_perimeter_lo, debug_assert_area_gauge,
 };
-use super::area_blocks::{AreaSource, Density, FaceArea, Served};
+use super::area_blocks::{AreaSource, DensityGrids, FaceArea};
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, RefinedNet, SpanCell, advance_block, blocks_of, cell_count,
     cell_locator, cell_midpoint, knot_aligned_cuts, remainder_cell_u, remainder_cell_v,
@@ -406,27 +406,11 @@ fn read_patch<T: Decide, R>(
     };
     // The area: a cell that the rule serves by the rule, and the blocks of the
     // rest. What the flux has read is not read again.
-    let area_ladders = OnceCell::new();
+    let grids = OnceCell::new();
     let area_of = |held: Option<(&FaceArea, &[usize])>| -> Result<FaceArea, PropsError> {
-        let (a, w) = area_ladders.get_or_init(|| {
-            let (a, w) = (net.homogeneous(), net.weight_net());
-            (
-                Ladder::build(PatchGrid::base(&a)),
-                Ladder::build(PatchGrid::base(&w)),
-            )
-        });
-        let density = Density::rational(
-            net,
-            rect,
-            [
-                Some(&a.a),
-                a.au.as_ref(),
-                a.av.as_ref(),
-                Some(&w.a),
-                w.au.as_ref(),
-                w.av.as_ref(),
-            ],
-        );
+        let density = grids
+            .get_or_init(|| DensityGrids::of(net))
+            .density(net, rect);
         let served = |su: Span, sv: Span| {
             let Some(rule) = &rule else {
                 return (None, 0);
@@ -441,13 +425,12 @@ fn read_patch<T: Decide, R>(
                 None => by(rule_area(rule, net, (su, sv))),
             }
         };
-        let served: &Served<'_> = &served;
         let source = AreaSource {
             density: match formed.get() {
                 Some(Ok(grid)) => density.measured_by(&grid.measure),
                 _ => density,
             },
-            served: rule.is_some().then_some(served),
+            served: rule.is_some().then_some(&served),
             region: None,
             pieces: 0,
             rest: boundary_defect,
