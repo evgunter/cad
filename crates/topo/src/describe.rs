@@ -158,6 +158,99 @@ pub(crate) fn move_screw_statements<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// **Each new edge along a row that a screw's wall ended in already, stated as
+/// that row.** A cut states its row from its plane's height, and where that
+/// plane lies along an end of the wall the edge beside it on the same side
+/// keeps the value that the end was cut at. Two rows of a wall that come to
+/// one vertex are one row, so of a run of them along a loop the edge that
+/// `edges` does not list says the value, and the listed ones take it.
+///
+/// # Errors
+///
+/// [`describe_edges`]' of an edge whose statement is refused.
+pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    edges: &[EdgeKey],
+    tol: Tol,
+) -> Result<(), DescribeRefusal> {
+    let listed: BTreeSet<EdgeKey> = edges.iter().copied().collect();
+    let walls: BTreeSet<FaceKey> = edges
+        .iter()
+        .filter_map(|&edge| body.get_edge(edge))
+        .flat_map(|edge| [edge.he_plus, edge.he_minus])
+        .filter_map(|he| body.face_of_half_edge(he))
+        .filter(|&f| {
+            body.face(f)
+                .is_some_and(|view| view.surface().is_ok_and(|s| s.screw().is_some()))
+        })
+        .collect();
+    let mut stated = Vec::new();
+    for wall in walls {
+        for (cycle, _) in body.proven_face(wall).cycle_loops() {
+            let rows: Vec<(EdgeKey, Option<T>)> = cycle
+                .edges()
+                .into_iter()
+                .map(|member| (member.edge.key(), row_stated(body, wall, member.edge.key())))
+                .collect();
+            let n = rows.len();
+            // From an edge that is no row, so that no run is met in its middle.
+            let Some(from) = rows.iter().position(|(_, row)| row.is_none()) else {
+                continue;
+            };
+            let around: Vec<_> = (0..n).map(|i| rows[(from + i) % n]).collect();
+            for run in around.split(|(_, row)| row.is_none()) {
+                let kept = run.iter().find(|(edge, _)| !listed.contains(edge));
+                let Some(&(_, Some(kept))) = kept else {
+                    continue;
+                };
+                stated.extend(run.iter().filter_map(|&(edge, row)| {
+                    (listed.contains(&edge) && !row?.same_value(kept)).then_some((edge, kept))
+                }));
+            }
+        }
+    }
+    let mut pass = crate::wedge_reach::Describing::of(body);
+    for (edge, kept) in stated {
+        let curve = pass.proven_edge(edge).certified().cloned();
+        let Some(curve) = curve else { continue };
+        let mut description = curve.restated_description();
+        if let geom_brep::EdgeDescriptionSpec::Chart {
+            image: Some(image), ..
+        } = &mut description
+            && let geom_brep::Pcurve::IsoLine { line, .. } = &mut **image
+        {
+            line.value = kept;
+        }
+        let kind = curve.carrier().kind();
+        pass.restate_edge(
+            crate::policy_lane::KernelSite::SeamAtRest,
+            edge,
+            description,
+            tol,
+        )
+        .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e))?;
+    }
+    Ok(())
+}
+
+/// The row of the chart of `wall` that `edge` states itself to be; `None` for
+/// any other statement.
+fn row_stated<T: Decide>(body: &Body<T>, wall: FaceKey, edge: EdgeKey) -> Option<T> {
+    let geom_brep::EdgeDescription::Chart(on) = body.proven_edge(edge).certified()?.description()
+    else {
+        return None;
+    };
+    let here = body.get_face(wall)?.surface == on.surface && !on.wrap;
+    match &*on.pcurve {
+        geom_brep::Pcurve::IsoLine { line, .. }
+            if here && line.axis == geom_brep::ssi::ChartAxis::V =>
+        {
+            Some(line.value)
+        }
+        _ => None,
+    }
+}
+
 /// `edge`'s own statement of a screw's wall, kept or moved
 /// ([`screw_statement`]): whether it has one, so that there is nothing more
 /// to describe. An edge whose contact its blend's band states has none.
