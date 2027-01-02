@@ -28,6 +28,11 @@ Time, in an optimised build (opt 2), default tolerance, upright and leaning:
 
 A reviewer's debug build had not finished the same check in 17 minutes.
 
+**Two slivers of one bar do the same.** A round bar of radius 1.9 mm and 1 mm
+long, less a twisted bar 4.2 mm by 3.5 mm, leaves a sliver past each of two
+flat sides, 3.5 mm apart. Its volume and its mesh are right, and the census
+refuses it with `MayOverlap` at ε 1e-6, 1e-9 and 1.37e-12.
+
 **The answer is known.** The two pieces lie on either side of the slab that
 parted them, and the square faces that the cut made say so: each wall's part
 is held between the heights of its own rims. Failing that, two walls of one

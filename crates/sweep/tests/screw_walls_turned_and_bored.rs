@@ -955,14 +955,41 @@ fn a_window_is_cut_in_a_wall_and_a_round_bar_stands_out_of_one() {
     }
 }
 
-/// **Several windows in one wall**: one over another, two beside each other
-/// that a tube leaves, four by two tubes, and one with a step in it.
+/// `first` less `tool`.
+fn then(what: &str, first: &BooleanBody<f64>, tool: &AtRestBody<f64>) -> BooleanBody<f64> {
+    square::made_holed(what, || topo::subtract(&first.body, tool, tol()))
+}
+
+/// **Two windows in one wall, one over the other**, and one with a step in
+/// it, where a second tool begins at the first one's end.
 ///
-/// *Red where* a second hole is dropped, or holes at the same heights are
-/// taken for one.
+/// *Red where* a second hole is dropped, or a step in one is measured as part
+/// of its rectangle.
 #[test]
-fn a_wall_holds_several_windows() {
+fn a_wall_holds_a_window_over_another_and_one_with_a_step() {
     let (wide, thin) = (1.9e-3, 1.8e-3);
+    for (hand, scene) in Windowed::both() {
+        let first = scene.cut(hand, wide, (1.0, 2.0));
+        let over = then(hand, &first, &scene.tool(wide, (3.0, 4.5)));
+        let want = Windowed::WHOLE - within_bar(wide, 2.5);
+        stands_holed(&format!("{hand}: one over another"), &over, want, (4, 4));
+        let t = std::time::Instant::now();
+        eprintln!("PROBE {hand} stepped");
+        let stepped = then(hand, &first, &scene.tool(thin, (2.0, 3.0)));
+        eprintln!("PROBE {hand} stepped made {:?}", t.elapsed());
+        let want = Windowed::WHOLE - within_bar(wide, 1.0) - within_bar(thin, 1.0);
+        stands_holed(&format!("{hand}: stepped"), &stepped, want, (4, 2));
+        eprintln!("PROBE {hand} stepped stands {:?}", t.elapsed());
+    }
+}
+
+/// **Two windows in one wall, one beside the other**, which a tube leaves
+/// that begins and ends in the bar, and four by two tubes.
+///
+/// *Red where* holes at the same heights are taken for one.
+#[test]
+fn a_wall_holds_windows_side_by_side() {
+    let (wide, thin) = (1.95e-3, 1.8e-3);
     for (hand, scene) in Windowed::both() {
         let tube = |over: (f64, f64)| {
             let bore = scene.tool(thin, (over.0 - 1.0, over.1 + 1.0));
@@ -971,27 +998,24 @@ fn a_wall_holds_several_windows() {
             })
             .body
         };
-        let then = |what: &str, first: &BooleanBody<f64>, tool: &AtRestBody<f64>| {
-            square::made_holed(what, || topo::subtract(&first.body, tool, tol()))
-        };
-        let first = scene.cut(hand, wide, (1.0, 2.0));
-        let over = then(hand, &first, &scene.tool(wide, (3.0, 4.5)));
-        let want = Windowed::WHOLE - within_bar(wide, 2.5);
-        stands_holed(&format!("{hand}: one over another"), &over, want, (4, 4));
-
-        let stepped = then(hand, &first, &scene.tool(thin, (2.0, 3.0)));
-        let want = Windowed::WHOLE - within_bar(wide, 1.0) - within_bar(thin, 1.0);
-        stands_holed(&format!("{hand}: stepped"), &stepped, want, (4, 2));
-
         let ring = |height: f64| within_bar(wide, height) - within_bar(thin, height);
-        let beside = square::made_holed(hand, || {
-            topo::subtract(&scene.bar, &tube((1.0, 2.0)), tol())
-        });
+        let t = std::time::Instant::now();
+        eprintln!("PROBE {hand} beside");
+        let low = tube((1.0, 2.0));
+        let beside = square::made_holed(hand, || topo::subtract(&scene.bar, &low, tol()));
+        eprintln!("PROBE {hand} beside made {:?}", t.elapsed());
+        topo::validate_geometric(&beside.body, tol()).unwrap();
+        eprintln!("PROBE {hand} tier3 {:?}", t.elapsed());
+        let r = topo::validate_pseudomanifold(&beside.body, beside.contacts(), tol());
+        eprintln!("PROBE {hand} census {:?} {:?}", t.elapsed(), r.is_ok());
         let want = Windowed::WHOLE - ring(1.0);
         stands_holed(&format!("{hand}: beside"), &beside, want, (4, 4));
+        eprintln!("PROBE {hand} beside stands {:?}", t.elapsed());
         let four = then(hand, &beside, &tube((3.0, 4.5)));
+        eprintln!("PROBE {hand} four made {:?}", t.elapsed());
         let want = Windowed::WHOLE - ring(2.5);
         stands_holed(&format!("{hand}: four"), &four, want, (4, 8));
+        eprintln!("PROBE {hand} four stands {:?}", t.elapsed());
     }
 }
 

@@ -27,8 +27,8 @@ What it does not serve has rows of its own:
   (`a-thread-is-seldom-cut-at-a-loose-tolerance`);
 - a flank within a hair of square to the cylinder
   (`a-rim-that-meets-a-cylinder-nearly-square-refuses`);
-- a cut that leaves a hole in a wall
-  (`a-cut-that-leaves-a-hole-in-a-wall-is-not-measured`);
+- a window in a long wall, whose place is read by the wall's cells
+  (`a-window-in-a-screws-wall-is-placed-by-the-walls-cells`);
 - a radius a hair off a corner of the section, and a round wire that is grazed
   (`a-cylinder-that-grazes-a-section-is-undecided`);
 - the time that a long thread takes
