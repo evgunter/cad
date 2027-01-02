@@ -4249,6 +4249,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// Each edge that bounds a face settled one carrier with a face of the
     /// other operand ([`riding_edges`]).
     pub(in crate::boolean) riding: Vec<RidingEdge>,
+    /// Whether a line of an operand was parted in a face of the other
+    /// ([`reduce::part_in_face`]).
+    pub(in crate::boolean) parts_a_line: bool,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
     pub(in crate::boolean) mints: Mints,
@@ -9648,6 +9651,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     )?;
     let riding = riding_edges([&a, &b], &coincident);
     let mut mints = core::mem::take(&mut acc.splits);
+    let parts_a_line = acc.parts_a_line;
     let node_tags = acc.take_nodes();
     let line_sides = acc.take_line_sides();
     let mut planes = acc.take_planes();
@@ -10417,6 +10421,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         crossed,
         coincident,
         riding,
+        parts_a_line,
         mints,
         edge_classes,
         shared_rims,

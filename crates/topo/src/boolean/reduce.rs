@@ -330,6 +330,8 @@ pub(super) struct ContactAcc {
     /// which the glue records, so none of their pieces is recorded here. They are
     /// parted as the others are.
     riding: Vec<InFace>,
+    /// Whether one of them was parted ([`part_in_face`]).
+    pub(super) parts_a_line: bool,
     /// The bisector plane each vertex the sweep placed on an equal
     /// cylinder pair's partner wall lies on ([`factored_crossing`]), by
     /// its operand and its index in `node::bisectors`' order: the pierce
@@ -2581,6 +2583,7 @@ pub(super) fn part_in_face<T: crate::props::AtRestPolicy>(
                 let by = super::Cell::Face(face);
                 let w = split_logged(x, x_is, e, t, None, by, tol, contacts)?;
                 // It is in the face as `v` is, by the decision that put `v` there.
+                contacts.parts_a_line = true;
                 contacts.rests_as(x_is, (w, v), face);
             }
         }

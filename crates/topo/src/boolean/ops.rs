@@ -1622,23 +1622,26 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
     }
 }
 
-/// [`boolean_op_with`]'s body: **the op, and once more with its lines parted where its
-/// gate has decided that the sheets on a line of the result pair against the material
-/// when each edge is taken whole** ([`WedgeFault::Overlap`]).
+/// [`boolean_op_with`]'s body: **the op, and where it refuses, once more with its lines
+/// parted**, if the reduction decides that there is one to part ([`parts_a_line`]).
 ///
-/// Parted, two edges of one operand that run along each other in a face of the other,
-/// and share no vertex, are cut at each other's ends ([`super::reduce::part_in_face`]).
-/// An overlap along a curve does not ask again, since only lines are parted, and nor
-/// does an undecided one: it is the op's escalation. The verdict that asked stays on the
-/// record with the first run's.
+/// Two edges of one operand that run along each other in a face of the other, and share
+/// no vertex, are then cut at each other's ends ([`super::reduce::part_in_face`]). What
+/// asks is that the op has no answer and that a vertex stands inside such an edge. The
+/// refusal is not read: taken whole, such edges stop an op at one check or another.
+///
+/// *Not yet* one run, its lines parted
+/// (`work/selftouch/which-lines-of-an-operand-need-parting-is-asked-before-the-first-run.md`).
+/// That refuses operations which build with their lines whole, so it is asked second.
 ///
 /// **Where the second run refuses, the first refusal speaks**, and of the second what it
-/// left open stands: over a box, a member that decides it may build.
+/// left open stands: over a box, a member that decides it may build. What the first left
+/// open stands either way, since a member that decides it may need no second run.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F109), but for what it left open: the op's answer is then the first run's refusal"
+    reason = "reader door, spliced whole where the parted run builds and dropped where it does not (ledger row F109), but for what it left open: the op's answer is then the first run's refusal"
 )]
 fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
@@ -1652,31 +1655,45 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let (a, b) = (Indexed::finished(a, band), Indexed::finished(b, band));
     let run = |pass| boolean_pipeline(op, &a, &b, decls, strategy, pass, tol);
     let first = run(Pass::FIRST);
-    let overlaps = |refusal: &BooleanError| {
-        matches!(
-            refusal,
-            BooleanError::CoincidentWedges {
-                fault: WedgeFault::Overlap { .. },
-                run: WedgeRun::Line { .. },
-            }
-        )
-    };
-    if !first.as_ref().is_err_and(overlaps) {
+    if first.is_ok() {
         return first;
     }
-    let again = Pass {
-        lines: super::InFaceLines::Parted,
-        ..Pass::FIRST
+    let again = || {
+        let parts = parts_a_line(op, &a, &b, decls, strategy, tol);
+        let asked = matches!(parts, Ok(true));
+        asked.then(|| run(Pass::PARTED).ok()).flatten()
     };
-    let parted = geom_core::k_stats::sealed(|| geom_core::k_stats::undecided_in(|| run(again)));
-    if parted.look().0.is_ok() {
-        return parted.splice().0;
+    let parted = geom_core::k_stats::sealed(|| geom_core::k_stats::undecided_in(again));
+    if parted.look().0.is_some() {
+        return parted.splice().0.map_or(first, Ok);
     }
     let (_, left) = parted.dropped_under("F109");
     if let Some(left) = left {
         left.stand();
     }
     first
+}
+
+/// **Whether the op's reduction parts a line** where it is asked to
+/// ([`super::reduce::part_in_face`]).
+///
+/// # Errors
+///
+/// The reduction's own, which a run with its lines parted meets too.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
+fn parts_a_line<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    op: BooleanOp,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+    decls: &Glue<T>,
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<bool, BooleanError> {
+    let glued = super::glue::decided_glue(a, b, decls, Band::linear(tol)?)?;
+    let lines = super::InFaceLines::Parted;
+    let red = super::boolean_reduce_declared_strategy(op, a, b, &glued, strategy, lines, tol)?;
+    Ok(red.parts_a_line)
 }
 
 /// **∖'s check on an operand part it reverts and nothing joins
@@ -2734,6 +2751,12 @@ impl Pass<'_> {
     pub(super) const FIRST: Self = Self {
         cuts: None,
         lines: super::InFaceLines::Whole,
+    };
+
+    /// The op as it is asked where it refused: its lines parted ([`boolean_door`]).
+    const PARTED: Self = Self {
+        cuts: None,
+        lines: super::InFaceLines::Parted,
     };
 
     /// Each operand's face divisions: the cut-ins', then `join`'s.

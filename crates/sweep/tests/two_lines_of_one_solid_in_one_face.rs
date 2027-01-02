@@ -4,9 +4,8 @@
 //! The solids are those of `a_kept_edge_is_laid_along_its_dropped_face`: a lump of
 //! wedges that touch along the line `y = 2, z = 1`, and a slab with that line in its
 //! top. Two wedges hold an edge each there and share no vertex where one ends inside
-//! the other. Where the operation's own gate finds that the sheets on the line pair
-//! against the material, it is done again with those edges parted at each other's
-//! ends. Over a box:
+//! the other. Where the operation refuses, it is done again with those edges parted at
+//! each other's ends. Over a box:
 //! `editor-core/tests/a_kept_edge_laid_along_its_face_is_read_over_a_box.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -15,7 +14,7 @@ use crate::a_join_builds_one_body_in_every_order::tol;
 use crate::a_kept_edge_is_laid_along_its_dropped_face::{
     CROSS, CROSS_AHEAD, FLUSH, Wedge, lump, makes, slab, volume,
 };
-use topo::{AtRestBody, BooleanError, BooleanOp, WedgeFault};
+use topo::{AtRestBody, BooleanError, BooleanOp};
 
 /// The volume of the slab.
 const SLAB: f64 = 54.0;
@@ -106,8 +105,8 @@ fn an_operation_that_refuses_twice_says_its_first_refusal() {
     assert!(
         matches!(
             done,
-            Err(BooleanError::CoincidentWedges {
-                fault: WedgeFault::Overlap { .. },
+            Err(BooleanError::FaceCutApart {
+                gap: topo::CutApartGap::Island,
                 ..
             })
         ),

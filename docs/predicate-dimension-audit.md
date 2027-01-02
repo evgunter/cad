@@ -4282,15 +4282,15 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::check_unlogged(.., "F105")`**, one a station. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 - **F109** (added by BOXFINISH's parting of lines that lie in one face)
-  `topo/src/boolean/ops.rs` `boolean_door`, the run of an op with its lines
-  parted (`InFaceLines::Parted`), asked where the op's own gate decided that the
-  sheets on a line of the result pair against the material. Where that run
-  builds it is spliced whole after the first. Where it refuses, the op's answer
-  is the first run's refusal, a decided one with its verdicts on the record,
-  and no verdict of the second bears on it.
+  `topo/src/boolean/ops.rs` `boolean_door`, what follows an op that refused:
+  whether its reduction parts a line (`parts_a_line`), and where it does, the op
+  run with its lines parted (`InFaceLines::Parted`). Where that run builds, both
+  are spliced whole after the first. Where nothing is parted or the run refuses,
+  the op's answer is the first run's refusal, whose record stands as it was made,
+  and no verdict of what followed bears on it.
 
   **What it left open stands** (`k_stats::undecided_in`). A member that decides
-  what the second run of a box could not may build, so the box may not answer
+  what a box could not there may build, so the box may not answer
   for it with the first refusal. It goes on the record, and the box splits.
 
   **Kind: attempt.** **Carried as `k_stats::Sealed::dropped_under("F109")`.**
