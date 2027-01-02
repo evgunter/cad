@@ -177,7 +177,13 @@ fn fusion_at<T: geom_brep::ScalarLanes>(
                 }
                 match corner_holds(&d.2, [&leaving.2, &arriving.2], at, band) {
                     Ok(Holds::In) => return Ok(true),
-                    Ok(Holds::Out | Holds::Along(_) | Holds::Over(_) | Holds::OneBound) => {}
+                    Ok(
+                        Holds::Out
+                        | Holds::Along(_)
+                        | Holds::Over(_)
+                        | Holds::Level(..)
+                        | Holds::OneBound,
+                    ) => {}
                     Err(EdgeSideRefusal::InBand(source)) => {
                         return Err(SplitFinishError::ConeCornerEscalated { vertex, source });
                     }

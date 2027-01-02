@@ -11263,10 +11263,12 @@ impl<T: geom_brep::ScalarLanes> Sector<T> {
         match corner_holds(&side.2, [&out.2, &back.2], face, band) {
             Ok(Holds::In) => Ok(Ok(true)),
             Ok(Holds::Out) => Ok(Ok(false)),
-            Ok(Holds::Along(bound) | Holds::Over(bound)) => Ok(Err(match bound {
-                Bound::First => out.1,
-                Bound::Second => back.1,
-            })),
+            Ok(Holds::Along(bound) | Holds::Over(bound) | Holds::Level(bound, _)) => {
+                Ok(Err(match bound {
+                    Bound::First => out.1,
+                    Bound::Second => back.1,
+                }))
+            }
             Ok(Holds::OneBound) => Err(SectorUnread::Side(Unread::OneBound)),
             Err(_) if tie_refused => Err(SectorUnread::RefusedTie),
             Err(EdgeSideRefusal::InBand(source)) => Err(SectorUnread::Escalated(source)),

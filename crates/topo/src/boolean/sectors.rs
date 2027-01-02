@@ -2764,8 +2764,12 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
 ) -> Result<bool, BooleanError> {
     Ok(match sector_holds(s, edge, band)? {
         Holds::In => true,
-        Holds::Along(Bound::First) | Holds::Over(Bound::First) => !s.start_edge(),
-        Holds::Along(Bound::Second) | Holds::Over(Bound::Second) => !s.end_edge(),
+        Holds::Along(Bound::First) | Holds::Over(Bound::First) | Holds::Level(Bound::First, _) => {
+            !s.start_edge()
+        }
+        Holds::Along(Bound::Second)
+        | Holds::Over(Bound::Second)
+        | Holds::Level(Bound::Second, _) => !s.end_edge(),
         Holds::Out => false,
         Holds::OneBound => return Err(one_bound()),
     })
@@ -2856,7 +2860,7 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
             2 => read(b, &a0).map(|h| h == Holds::In),
             3 => read(b, &a1).map(|h| h == Holds::In),
             _ => {
-                let along = |h| matches!(h, Holds::Along(_) | Holds::Over(_));
+                let along = |h| matches!(h, Holds::Along(_) | Holds::Over(_) | Holds::Level(..));
                 let (on, [one, two]) = if k == 4 {
                     (a, [&b0, &b1])
                 } else {

@@ -24,7 +24,7 @@
 //! - Where all three are apart, their directions' triangle orders them: its
 //!   area is at least that of a 60°, 60°, 240° one.
 
-use geom_core::{Band, Decide, NonzeroSign, Real, Vec3};
+use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 
 use super::at_least;
 use super::edge::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side};
@@ -40,7 +40,7 @@ pub enum Bound {
 }
 
 /// Where [`corner_holds`] reads an edge against a corner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Holds {
     /// Inside it.
     In,
@@ -55,6 +55,9 @@ pub enum Holds {
     /// the normal the edge is on the bound, and in space it is off it. The
     /// first bound where it stands so to both.
     Over(Bound),
+    /// To neither side of one of its bounds, and together with it or over it
+    /// as a number in the band would tell ([`EdgeSide::Level`]).
+    Level(Bound, Indeterminate),
     /// Apart from both bounds, which run together over the whole part
     /// where both run: one edge, about which the corner is nothing or the
     /// whole turn. The edges do not say which.
@@ -72,6 +75,8 @@ enum Turn {
     Together,
     /// Not at all: one leaves over the other.
     Over,
+    /// Not at all: together, or one over the other, which is in the band.
+    Level(Indeterminate),
 }
 
 /// **Whether `edge` leaves the corner's point inside the corner** swept
@@ -95,6 +100,7 @@ pub fn corner_holds<T: crate::ScalarLanes>(
             EdgeSide::Clear(clear) => Turn::Near(clear.side() == NonzeroSign::Positive),
             EdgeSide::Together(_) => Turn::Together,
             EdgeSide::Over(_) => Turn::Over,
+            EdgeSide::Level(why) => Turn::Level(why),
             EdgeSide::Apart => Turn::Far,
         })
     };
@@ -102,12 +108,14 @@ pub fn corner_holds<T: crate::ScalarLanes>(
     match after {
         Turn::Together => return Ok(Holds::Along(Bound::First)),
         Turn::Over => return Ok(Holds::Over(Bound::First)),
+        Turn::Level(why) => return Ok(Holds::Level(Bound::First, why)),
         Turn::Near(_) | Turn::Far => {}
     }
     let before = turn(edge, second)?;
     match before {
         Turn::Together => return Ok(Holds::Along(Bound::Second)),
         Turn::Over => return Ok(Holds::Over(Bound::Second)),
+        Turn::Level(why) => return Ok(Holds::Level(Bound::Second, why)),
         Turn::Near(_) | Turn::Far => {}
     }
     let left = match (after, before) {
@@ -118,6 +126,8 @@ pub fn corner_holds<T: crate::ScalarLanes>(
                 Turn::Together => return Ok(Holds::OneBound),
                 // The corner's bounds are both in its face.
                 Turn::Over => return Err(Unread::OffFace.into()),
+                // Together, or nothing at all.
+                Turn::Level(why) => return Err(EdgeSideRefusal::InBand(why)),
                 Turn::Near(_) | Turn::Far => {}
             }
             match [after, before, across] {

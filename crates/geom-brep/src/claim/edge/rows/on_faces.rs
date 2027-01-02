@@ -392,6 +392,7 @@ fn an_answer_on_a_curved_face_is_the_edges_own() {
             Ok(EdgeSide::Together(_)) => "together".to_owned(),
             Ok(EdgeSide::Apart) => "apart".to_owned(),
             Ok(EdgeSide::Over(_)) => "over".to_owned(),
+            Ok(EdgeSide::Level(_)) => "level".to_owned(),
             Err(EdgeSideRefusal::InBand(_)) => "in band".to_owned(),
             Err(EdgeSideRefusal::Unread(why)) => format!("{why:?}").chars().take(24).collect(),
         };
@@ -498,7 +499,7 @@ fn an_answer_on_a_curved_face_is_the_edges_own() {
                 }
             }
             // Both edges lie in the face.
-            Ok(EdgeSide::Over(_)) => wrong.push(format!("{name}: over")),
+            Ok(EdgeSide::Over(_) | EdgeSide::Level(_)) => wrong.push(format!("{name}: over")),
             _ => {}
         }
     }
@@ -1015,4 +1016,55 @@ fn two_rims_cut_a_little_apart_on_touching_shafts_part_as_they_slope() {
 fn two_rims_cut_at_two_slopes_on_touching_shafts_part_as_they_slope() {
     let slopes = [-0.4, -0.3, 0.0, 0.2, 0.3, 0.45, 0.5, 0.6, 1.0];
     rims_part_as_they_slope(&[(1.0, 2.0), (0.3, 2.0), (1.0, 1.2)], &slopes);
+}
+
+/// **Two edges that end before they stand clear are still to neither side**:
+/// the slant sections of two shafts that touch along a ruling, out of a
+/// point of it, part along the faces' normal alone and by twice the square
+/// of how far up the ruling they run. Short, they are together; long, one is
+/// over the other; and between, neither is told, and the side is.
+#[test]
+fn two_short_sections_of_touching_shafts_are_to_neither_side() {
+    use core::f64::consts::FRAC_PI_2;
+    let (r, slant) = (0.5, Vec3::new(0.0, 1.0, 1.0).normalize());
+    let section = |middle: f64, out: Vec3<f64>, rise: f64| {
+        let (major, minor) = (r * 2f64.sqrt(), r);
+        let ellipse = Curve3::ellipse(
+            Point3::new(middle, 0.0, 0.0),
+            slant.cross(out),
+            Size::fixture(major),
+            Size::fixture(minor),
+            slant,
+        );
+        // At a quarter turn it is on the ruling, and runs up before it.
+        EdgeRun {
+            carrier: ellipse.unwrap(),
+            params: (FRAC_PI_2 - rise / r, FRAC_PI_2),
+            from: SpanEnd::Stop,
+        }
+    };
+    let shaft = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+    };
+    for (apart, says) in [
+        (0.5, "together"),
+        (1.8, "level"),
+        (7.0, "level"),
+        (50.0, "over"),
+    ] {
+        let rise = (apart * ZERO / 2.0).sqrt();
+        let one = section(0.0, Vec3::unit_x(), rise);
+        let other = section(2.0 * r, -Vec3::unit_x(), rise);
+        for (a, b) in [(&one, &other), (&other, &one)] {
+            let read = read_on(&shaft, Vec3::unit_x(), a, b);
+            let said = match &read {
+                Ok(EdgeSide::Together(_)) => "together",
+                Ok(EdgeSide::Level(_)) => "level",
+                Ok(EdgeSide::Over(_)) => "over",
+                _ => "something else",
+            };
+            assert_eq!(said, says, "{apart}ε apart: {read:?}");
+        }
+    }
 }

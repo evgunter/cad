@@ -236,6 +236,66 @@ impl<V: Decide> Open<V> {
     }
 }
 
+/// Whether `part` is shown to either side of `against` by no more than the
+/// band's zero, over the whole part where both run. It decides nothing.
+pub(super) fn level<T: crate::ScalarLanes>(
+    (part, against): (&EdgeRun<T::Value>, &EdgeRun<T::Value>),
+    face: FaceAt<'_, T>,
+    band: Band,
+) -> bool {
+    let zero = band.zero_width().at::<T::Value>();
+    let length = T::Value::integer(2) * half_length(&part.carrier, part.params);
+    let Some(normals) = Normals::of(face, against.start(), length) else {
+        return false;
+    };
+    let along = Along {
+        part,
+        against,
+        normals,
+        length,
+        band,
+    };
+    let Some(mut last) = along.stand(0, against.outward().0) else {
+        return false;
+    };
+    let (mut at, mut step, mut stop) = (0, SHARES, SHARES);
+    for _ in 0..PIECES {
+        if at == stop {
+            return true;
+        }
+        step = step.min(stop - at);
+        let Some(mid) = along.stand(at + step / 2, last.foot.t) else {
+            return false;
+        };
+        let kept = along.kept(&mid, (at, at + step), last.foot.at);
+        let within = |kept: Kept<T::Value>| {
+            let (lo, hi) = kept.beside;
+            at_least(zero, lo.abs().max(hi.abs()))
+        };
+        if !kept.is_some_and(within) {
+            if step < 4 || !at_least(zero, mid.beside.abs()) {
+                return false;
+            }
+            step /= 2;
+            continue;
+        }
+        let Some(end) = along.stand(at + step, mid.foot.t) else {
+            return false;
+        };
+        if mid.foot.past || end.foot.past {
+            stop = last_share((at, at + step), |share| {
+                let stand = along.stand(share, last.foot.t);
+                stand.is_some_and(|stand| !stand.foot.past)
+            });
+            continue;
+        }
+        at += step;
+        step = step.saturating_mul(2);
+        last = end;
+    }
+    false
+}
+
 /// **Two edges in no common plane, read along the face** (module docs).
 ///
 /// # Errors

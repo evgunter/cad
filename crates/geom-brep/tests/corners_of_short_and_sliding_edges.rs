@@ -99,6 +99,7 @@ fn word<T: Real>(read: &Result<EdgeSide<T>, EdgeSideRefusal>) -> &'static str {
         Ok(EdgeSide::Clear(_)) => "right",
         Ok(EdgeSide::Together(_)) => "together",
         Ok(EdgeSide::Over(_)) => "over",
+        Ok(EdgeSide::Level(_)) => "level",
         Ok(EdgeSide::Apart) => "apart",
         Err(EdgeSideRefusal::InBand(_)) => "in band",
         Err(EdgeSideRefusal::Unread(_)) => "unread",

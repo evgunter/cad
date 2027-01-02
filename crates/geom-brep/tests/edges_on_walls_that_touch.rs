@@ -281,6 +281,10 @@ fn search(mut run: fuzz::Rng, zero: f64, cases: usize) {
                     name()
                 );
             }
+            Ok(EdgeSide::Level(_)) => {
+                let stands = truth(&a, &b, first, band);
+                assert_eq!(stands.side, None, "{}: {stands:?}", name());
+            }
             Ok(EdgeSide::Over(_) | EdgeSide::Apart) | Err(_) => {}
         }
     }
@@ -393,6 +397,7 @@ fn read_both_ways(a: &Edge, b: &Edge, wall: Wall, band: Band) -> [EdgeSide<f64>;
                 assert_eq!(stands.side, Some(left), "{stands:?}");
             }
             EdgeSide::Together(_) => assert!(stands.most <= band.zero(), "{stands:?}"),
+            EdgeSide::Level(_) => assert_eq!(stands.side, None, "{stands:?}"),
             EdgeSide::Over(_) | EdgeSide::Apart => {}
         }
         said

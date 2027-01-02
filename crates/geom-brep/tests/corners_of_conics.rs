@@ -222,6 +222,8 @@ fn turned(holds: Holds) -> Holds {
         Holds::Along(Bound::Second) => Holds::Along(Bound::First),
         Holds::Over(Bound::First) => Holds::Over(Bound::Second),
         Holds::Over(Bound::Second) => Holds::Over(Bound::First),
+        Holds::Level(Bound::First, why) => Holds::Level(Bound::Second, why),
+        Holds::Level(Bound::Second, why) => Holds::Level(Bound::First, why),
         Holds::OneBound => Holds::OneBound,
     }
 }

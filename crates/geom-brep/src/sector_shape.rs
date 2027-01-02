@@ -796,6 +796,7 @@ fn close_shape<T: crate::ScalarLanes>(
             )));
         }
         EdgeSide::Over(_) => return Err(SectorFault::Unread(Unread::OffFace)),
+        EdgeSide::Level(diag) => return Err(SectorFault::Rung { rung, diag }),
         EdgeSide::Apart => return Ok(None),
     };
     Ok(Some(CornerShape::Sector(SectorShape {

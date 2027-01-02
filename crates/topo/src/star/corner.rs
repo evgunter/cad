@@ -146,7 +146,9 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
                 .holds(edge, face, band)
                 .and_then(|holds| match holds {
                     Holds::In => Ok(true),
-                    Holds::Along(bound) | Holds::Over(bound) => Ok(bound == own),
+                    Holds::Along(bound) | Holds::Over(bound) | Holds::Level(bound, _) => {
+                        Ok(bound == own)
+                    }
                     Holds::Out => Ok(false),
                     Holds::OneBound => Err(geom_brep::claim::edge::Unread::OneBound.into()),
                 });

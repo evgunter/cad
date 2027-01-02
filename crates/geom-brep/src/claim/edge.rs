@@ -56,6 +56,11 @@
 //!   along the face's normal would show on a wall or a leaning plane as
 //!   distance beside.
 //!
+//! **Two edges that end before they stand clear** of each other along the
+//! face's normal are neither together nor one over the other where the gap
+//! they come to is in the band. To no side is known of them all the same,
+//! and is answered ([`EdgeSide::Level`]).
+//!
 //! **One closed edge's two ends.** A loop that leaves a point and comes back
 //! to it at less than 60° is read as its two halves, each as an edge of its
 //! own.
@@ -319,6 +324,11 @@ pub enum EdgeSide<T: Real> {
     /// turned, so the two may come to lie beside each other farther out. On a
     /// plane it holds as far as the part runs.
     Over(SomeNonzero<T, EdgeRun<T>>),
+    /// The first is to neither side of the second over the whole part where
+    /// both run, each point of it beside the other within the band's zero.
+    /// How far the two stand apart along the normal is in the band, so they
+    /// are not told from edges that run together: the number that lies there.
+    Level(Indeterminate),
     /// The two leave 60° or more apart and stand clear of each other over
     /// a run from the point. It says nothing past that run, and it holds no
     /// side: near a straight angle the order of the two directions turns on
@@ -637,6 +647,13 @@ pub fn edge_side<T: crate::ScalarLanes>(
                 }
                 None => unread?,
             }
+        }
+        // What lies in the band may be how far one stands over the other.
+        Err(EdgeSideRefusal::InBand(why)) => {
+            let pair = (&values[shorter_first.0], &values[shorter_first.1]);
+            return along_face::level(pair, face, band)
+                .then_some(EdgeSide::Level(why))
+                .ok_or(EdgeSideRefusal::InBand(why));
         }
         walked => walked?,
     };
@@ -2284,9 +2301,12 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
             step /= 2;
             if step < 2 || at_least(zero, half_length(&pair.part.carrier, run)) {
                 // With a side closed, it was at a reading in the band, and the
-                // other closes about here; else nothing bounds the piece.
+                // other closes about here. With none, the two may stand that
+                // far apart along the normal, which counts on every piece;
+                // else nothing bounds the piece.
                 let closed = [0, 1].into_iter().filter(|&k| !still[k]);
-                if let Some(stood) = closed.map(|k| reached[k]).reduce(V::max) {
+                let lifted = Some(pair.lift).filter(|&lift| !at_least(zero, lift));
+                if let Some(stood) = closed.map(|k| reached[k]).chain(lifted).reduce(V::max) {
                     // question-mark: not-a-search — the walk goes no further,
                     // and this says why.
                     one_sided(stood, band)?;

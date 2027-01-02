@@ -663,6 +663,7 @@ fn places<T: geom_brep::ScalarLanes>(
                 // The chord lies in the face, so it is on no edge of it that
                 // it stands off.
                 Holds::Over(_) => return Err(Limit::NoCorner.into()),
+                Holds::Level(_, why) => return Err(corner_refused(why).into()),
             }
         }
     }
