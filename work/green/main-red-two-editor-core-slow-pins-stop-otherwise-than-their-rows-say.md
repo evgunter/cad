@@ -46,4 +46,4 @@ and 2026-12-26, then read on main `070f3ba4009` at every ε.
 - **The ball's premises** leave the witness at BOXFINISH PR 11279 (`6062b7c09d7`;
   PR 11199's `c90a78fffc4` before it passes this check). Pinned red on that stop
   at every ε, on BOXFINISH's
-  `work/boxfinish/a-ball-beside-a-block-lists-no-props-premise-at-its-witness.md` (P2).
+  `work/leafrecord/a-ball-beside-a-block-lists-no-props-premise-at-its-witness.md` (P2).

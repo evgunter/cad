@@ -2,7 +2,9 @@
 id: a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps
 kind: issue
 title: A pencil's cut, moved, leaves its loop's self-meeting undecided at the least eps 1.37e-12
-status: open
+status: closed
+closed: 2026-12-29
+pr: 12144
 opened: 2026-12-25
 priority: P2
 cost: E
@@ -56,7 +58,12 @@ The fix here unpins all three.
 - Whether each fails at `f64` or `Interval` is not said by the pins of the
   first and third rows. That is the first thing to print.
 - The refusal is recorded by `Arm::pair` (`crates/topo/src/loop_crossing.rs`),
-  through `meet_unlogged_past`: a fault of `geom_brep::curve_pair::meet` stands
+  through `meet_or_apart_unlogged`: a fault of `geom_brep::curve_pair::meet` stands
   unless `apart_past_ends` shows the two arcs apart past the ends they share.
   `apart_past_ends` answers `false` for "not shown", so either of the two may
   be the reader to narrow.
+
+## Resolution (EMBEDGATE, 2026-12-29, PR 12144)
+
+All three rows pass at 1.37e-12 on main `aae50539f22`, and are unpinned. The
+loop's meeting is decided there now; which change narrowed it was not traced.

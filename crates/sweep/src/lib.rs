@@ -158,20 +158,23 @@ pub(crate) const EMPTY_PROFILE: &str =
     "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
 
 pub use extrude::{
-    ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, Leaning, SideWall, extrude,
+    ExtrudeError, ExtrudeSide, Extruded, ExtrudedRegion, Extrusion, ExtrusionRead, Leaning,
+    SideWall, extrude,
 };
 pub use loft::{
     LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, Seam, decision_words, loft_body,
     loft_profiles,
 };
-pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
+pub use path_sweep::{
+    PathLeg, PathSlab, PathSweepError, PathSwept, PathSweptRegion, PathWall, path_sweep,
+};
 pub use revolve::tube::{
     TubeDecision, TubeError, TubeWindow, tube_along_arc, tube_along_arc_hollow,
 };
 pub use revolve::{
     BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, EllipseOffAxis, PathTurnRead,
-    Revolution, RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError,
-    WedgeFrames, revolve, revolve_admits, revolved_caps,
+    Revolution, RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, RevolvedRegion,
+    WedgeCaps, WedgeCapsError, WedgeFrames, revolve, revolve_admits, revolved_caps,
 };
 pub use screw::{
     RefusalPart, ScrewExtent, ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep,
@@ -232,9 +235,12 @@ mod restatement_census {
     /// Each call of a door in [`DOORS`], by file and door: a loft strut,
     /// as the column of both walls it parts or its one wall's boundary
     /// iso (`loft.rs`), a screw's rims and struts on the rows of the walls
-    /// they bound (`screw.rs`), and a blend's contact edge on
-    /// the carrier its surgery builds (`blend/surgery.rs`).
-    const COMPUTED: [(&str, &str, usize); 3] = [
+    /// they bound (`screw.rs`), a blend's contact edge on
+    /// the carrier its surgery builds (`blend/surgery.rs`), and the same edge on
+    /// the same carrier in the body that its carve cut it in, where a straight
+    /// stand-in is stored (`blend/cut_parts.rs`).
+    const COMPUTED: [(&str, &str, usize); 4] = [
+        ("blend/cut_parts.rs", "set_edge_curve", 1),
         ("blend/surgery.rs", "set_edge_curve", 1),
         ("loft.rs", "set_edge_curve", 1),
         ("screw.rs", "set_edge_curve", 2),

@@ -1,20 +1,18 @@
 //! **The demo lofts state each wall–wall junction as one row of both
 //! walls' charts** (D2's structural selector, `sweep::loft`): the lily's
 //! lens blade, the rim-tangent loft
-//! (`common::rim_tangent_loft`) and a square and a round wire along a coil
-//! (`common::coil_loft`). Each edge between two spline walls is a shared row,
+//! (`common::rim_tangent_loft`) and the square- and round-wire springs
+//! lofted along a helix. Each edge between two spline walls is a shared row,
 //! and its contact mark is the class its certificate reads: a crease
 //! transverse, a smooth junction a tangency. Red where a junction is held
 //! on one wall, or marked against its class.
 
 mod tests {
-    use crate::common::coil_loft::{WIRE_H, coil_loft};
     use crate::common::rim_tangent_loft::rim_tangent_loft;
     use demo_tour::lily::{leaf_a, leaf_a_plan};
-    use pncad::authoring::{p2, polygon};
+    use demo_tour::springs::{PER_TURN, on_a_path, round_wire, square_wire};
     use pncad::geom_brep::{CurveSelector, EdgeDescription, Structural};
     use pncad::geom_core::Tol;
-    use pncad::prelude::circle_split;
     use pncad::topo::{Body, ContactMark, Surface};
 
     /// Each edge between two spline walls: `(shared rows, transverse
@@ -70,12 +68,9 @@ mod tests {
     #[test]
     fn the_coils_junctions_are_shared_rows_of_their_class() {
         let tol = Tol::witness();
-        let h = WIRE_H;
-        let square = polygon(&[(-h, -h), (h, -h), (h, h), (-h, h)], tol).expect("a square wire");
-        let square = coil_loft(square, tol);
+        let square = on_a_path(square_wire(tol), PER_TURN, tol).expect("the square coil");
         assert_eq!(junctions("square coil", &square), (4, 4, 0, 0));
-        let round = circle_split(p2(0.0, 0.0), h, 4, 0.0, tol).expect("a round wire");
-        let round = coil_loft(round.into(), tol);
+        let round = on_a_path(round_wire(tol), PER_TURN, tol).expect("the round coil");
         assert_eq!(junctions("round coil", &round), (4, 0, 4, 0));
     }
 }

@@ -2,7 +2,7 @@
 id: two-discs-that-overlap-union-over-no-box
 kind: issue
 title: Two overlapping discs union and intersect at f64 and over no box: a rim's root on the other's wall is held to the zero over the whole box
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: H

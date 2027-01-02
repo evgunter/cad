@@ -18,6 +18,32 @@ below are gone for those two. The touch (`vacuous`) and the cover (`inward`)
 keep `few_ulps`, and `on_canonical_sheet` keeps `chart_slack`; this row stays
 for them. `within_touch` and `meets`, named below, no longer exist.
 
+## What is left, and what was measured (EMBEDGATE, 2026-12-28)
+
+PR 9588 as it landed took `few_ulps` out of `vacuous` too: a cell is empty by a
+line only where every value of the line lies past it. So **the cover (`inward`)
+is the one chart slack left that bounds a face by a line**, and
+`the-covers-want-is-taken-few-ulps-in-at-each-end` is the row that removes it;
+`on_canonical_sheet` keeps `chart_slack`, and drops nothing, since the cells and
+the extent both run out to the rows' own end. "Owed" below is of the strips that
+went with the touch, the reach and the overlap.
+
+PR 10210 bounded all of these by a share of the distance past which the walk
+clears a pair (`K·ε/4` each, four at one point), and is closed unmerged, as what
+it bounded went. What it measured of the slack in metres, on the code before
+PR 9588:
+
+- the bound is under the slack from a radius of about 220 at ε = 1e-12 and 2.3e5
+  at 1e-9. Below that no answer can depend on it;
+- a closed block whose raised part has a tooth dipping through a cylinder patch
+  8e-9 m beside a line, at ε = 1e-9: it builds up to a radius of 5e5, and is
+  refused there as a `Sliver`, bounded or not. No body was found that the slack
+  certified wrongly;
+- on faces stated by hand it did: of 83 crossings its review planted, 14 were
+  certified with the slack unbounded and none with the bound;
+- eight revolved bodies, whole and in a wedge, at radii 1 to 990 and three ε: the
+  same verdicts and split counts either way, 240 asks.
+
 ## Finding
 
 Filed by EMBEDGATE `sphere-concession` (2026-12-23), which holds the

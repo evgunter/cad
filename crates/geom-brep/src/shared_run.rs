@@ -35,7 +35,7 @@
 //! readings in one end, which is then decided only where they decide alike,
 //! and is left open otherwise. *Not yet*: a step that lies on the locus at
 //! some members alone is read as on it at none, and the side is decided
-//! (`work/boxfinish/a-step-on-the-locus-at-some-members-alone-is-read-as-on-it-at-none.md`).
+//! (`work/leafrecord/a-step-on-the-locus-at-some-members-alone-is-read-as-on-it-at-none.md`).
 //!
 //! Two words are kept apart here. A curve's **inner bound** is where it
 //! provably stands (between its ends along the locus), and its **outer

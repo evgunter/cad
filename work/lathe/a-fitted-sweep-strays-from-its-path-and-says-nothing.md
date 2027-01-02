@@ -74,9 +74,10 @@ an example, the STEP elbow fixture and two scenes of the tour.
 ## Closed (2026-12-28)
 
 `sweep_body` and `sweep_geometry` are gone. Each caller says what it is: the
-tour's spring is a screw, the narration's bend a turn of `path_sweep`, and
-the twisted duct, the elbow of the STEP fixture and the spline-wall fixtures
-are lofts, on the planes of `sweep_places`. `docs/KERNEL-VERBS.md` lists the
+narration's bend is a turn of `path_sweep`, and the twisted duct, the elbow
+of the STEP fixture, the spline-wall fixtures and the tour's spring along a
+helix are lofts, on the planes of `sweep_places`. The spring beside that one
+is a screw (NEWVERBS). `docs/KERNEL-VERBS.md` lists the
 sweep along a free curve.
 
 One part of *Done when* is a row of its own, since it changes what the carry

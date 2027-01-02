@@ -517,9 +517,10 @@ fn on_the_ells_run(p: Point3<f64>) -> bool {
 }
 
 /// **A corner nearly tangent builds, or says that it is.** A degree off, a
-/// chamfer's bands cross at an angle and build, and a fillet's cross at too
-/// small a one, at any size; off by the root of `ε`, the two rims stand
-/// within `ε` of touching, and neither verb reads a crossing.
+/// chamfer's bands cross at an angle and build. A fillet's cross at a small
+/// one, where their seam is read or says it is not: what is built is held to
+/// the oracle's volume. Off by the root of `ε`, the two rims stand within
+/// `ε` of touching, and neither verb reads a crossing.
 #[test]
 fn a_corner_nearly_tangent_builds_or_says_so() {
     for (off, bevels) in [(2e-2, true), (tol().eps().sqrt(), false)] {
@@ -532,8 +533,10 @@ fn a_corner_nearly_tangent_builds_or_says_so() {
                 for size in [0.1, 0.01] {
                     let what = format!("{off} off tangent, {verb:?} {size}");
                     let got = verb.apply::<f64>(&body, &rim, size);
-                    if verb == Chamfer && bevels {
+                    if bevels && (verb == Chamfer || got.is_ok()) {
                         let out = got.unwrap_or_else(|e| panic!("{what}: {e}"));
+                        validate_geometric(&out.body, tol())
+                            .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                         let truth = verb.moves_along(&o, &|i| i < 3, size, 1.0);
                         moves_by::<f64>(&what, &body, &out, truth);
                         continue;

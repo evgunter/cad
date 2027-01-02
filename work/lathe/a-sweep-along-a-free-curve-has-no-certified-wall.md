@@ -34,7 +34,7 @@ fit of three curves serves every wall:
 
 By the size of the error and not by a proof, the tour's twisted cubic wants 65
 to 129 stations at degree 5. The walls are a third fitted kind of surface
-(`work/newverbs/a-third-fitted-kind-of-surface-adds-a-third-of-each.md`), and
+(`work/finethread/a-third-fitted-kind-of-surface-adds-a-third-of-each.md`), and
 what is known of a path's own roll in a box is in
 `work/onehome/a-path-held-at-a-lane-scalar-owes-a-roll-that-follows-it.md`.
 
@@ -43,3 +43,8 @@ what is known of a path's own roll in a box is in
 A section sweeps along a spline path to a body whose walls are certified
 within ε of the solid that `[sweep.frame]` defines, with no station count
 asked of the caller, and joins a line leg smoothly.
+
+Since 2027-01-02 two scenes of the tour loft through copies for want of it:
+`twisted_duct` along a twisted cubic, and the left one of `springs` along a
+helix (`demos/tour/src/springs.rs`). A profile of several regions sweeps along
+such a curve as it does along `path_sweep`'s, a solid for each region.

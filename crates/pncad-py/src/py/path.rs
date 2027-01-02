@@ -491,10 +491,11 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::UnschedulableCycle
         | K::Naming(_)
         | K::FoldStep { .. }
-        | K::Shell(_)
+        | K::Shell { .. }
         | K::ShellLaneUnsupported { .. }
         | K::Draft { .. }
         | K::DraftLaneUnsupported { .. }
+        | K::LeastDraft { .. }
         | K::WitnessBifurcation(_)
         | K::Part { .. }
         | K::Mate(_)

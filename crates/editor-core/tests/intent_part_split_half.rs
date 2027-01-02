@@ -85,7 +85,7 @@ fn doctor(value: &mut serde_json::Value, count: &mut usize) {
 fn a_measure_across_one_splits_two_halves_reads_each_by_its_port() {
     use editor_core::{
         CapEnd, EntityKind, MeasurePrimitive, NamePat, Operand, SegPat, SegTag, Selector,
-        SplitHalf, ValuePayload, select,
+        SplitHalf, ValuePayload,
     };
     let mut r = fixture::Recorder::new();
     let profile = r.profile(
@@ -112,7 +112,7 @@ fn a_measure_across_one_splits_two_halves_reads_each_by_its_port() {
             CapEnd::End => SplitHalf::Above,
             CapEnd::Start => SplitHalf::Below,
         };
-        let found = select(
+        let found = editor_core::test_support::selected(
             &ev,
             r.doc.output(split, half.port()).expect("a half's read"),
             &Selector::of(

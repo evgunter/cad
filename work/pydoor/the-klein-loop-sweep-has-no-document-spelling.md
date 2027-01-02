@@ -108,8 +108,18 @@ planar S, flipped with it (`TestSDuct`). What this row still holds is
   `TestProjectbox` building `projectbox`'s spring with it, and the audit's
   row 40.
 
-- 2026-12-28: the tour's own spring is that screw now (`spring`,
-  `demos/tour/src/projectbox.rs`), and the twisted duct is a loft along its
-  curve, so no scene sweeps out of plane. The audit's rows 21 to 23 and 40
-  are YES\*. Left here: `TestProjectbox` building the spring, which makes
-  row 40 YES.
+- 2026-12-29 (LOFTMATCH, the tour's spring cell): the spring is out of
+  `projectbox`, so the audit's row 40 is YES. The tour has two springs now,
+  in `springs` (`demos/tour/src/springs.rs`, row 59). The one swept along a
+  screw is a document, and `TestSprings` builds it from Python. The other
+  is swept along a helix, on purpose, by the frame that turns about no
+  tangent, so a screw does not write it. That one and the twisted cubic of
+  `twisted_duct` are what this row still holds: a path that leaves its
+  plane.
+
+- 2027-01-02 (LATHE): the helix's spring and `twisted_duct` are lofts through
+  copies set along their curves, since the kernel has no sweep along a free
+  curve (`docs/KERNEL-VERBS.md`). Python can write such a loft, with each
+  copy's frame worked out by hand, so the audit's rows 21 to 23 and 59 are
+  YES\*. This row still holds a path that leaves its plane, which no scene
+  needs today.

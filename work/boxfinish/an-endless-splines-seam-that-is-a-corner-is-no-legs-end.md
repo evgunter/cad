@@ -62,4 +62,4 @@ the loop at the edge's vertex into a clamped spline of one turn. It is smooth th
 **What it costs.** Read as a crease alone, a smooth seam lost every crossing within ten zeros of it. So the tangent's jump
 is a term of the bound now (`walk::Read::turns_near`), with no question whether the seam is smooth. One rule serves the seam
 and a full knot inside a spline. A line through a corner that is at the seam, which main answered by running on past it, now
-refuses as it does at any other corner (`work/boxfinish/a-line-through-a-wide-corner-refuses.md`).
+refuses as it does at any other corner (`work/pointlink/a-line-through-a-wide-corner-refuses.md`).

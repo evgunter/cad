@@ -1051,7 +1051,7 @@ fn point_in_loop_trilean() {
     let top = body.get_face(fx.top_face).unwrap();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let n = geom::Frame::new(
-        Point3::origin(),
+        Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, 1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
