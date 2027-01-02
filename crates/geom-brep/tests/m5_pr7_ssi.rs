@@ -2510,13 +2510,16 @@ fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
     .unwrap();
     assert_eq!(reversed, geom_core::Sign::Negative, "a cusp / retrace");
     // Both non-Positive arms produce this refusal, and it says so.
-    let err = SsiError::SelfCrossingLocus {
+    let err = SsiError::LocusNearItself {
         cos_phi: -0.87,
         arc_length: 0.42,
     };
     let msg = format!("{err}");
-    assert!(msg.contains("wrong way"), "{msg}");
-    assert!(msg.contains("cusps or crosses itself"), "{msg}");
+    assert!(msg.contains("another way"), "{msg}");
+    assert!(
+        msg.contains("a loop that thin, a cusp or a crossing"),
+        "{msg}"
+    );
 }
 
 #[test]
