@@ -2578,6 +2578,7 @@ fn past_the_endpoint_pins(error: CertifyError) -> bool {
         | E::TangentOrientationFlips { .. }
         | E::ContactTurns { .. }
         | E::ContactContrary { .. }
+        | E::ContactUnread { .. }
         | E::PlaneNurbs(_)
         | E::AnalyticRung3(_) => true,
         E::OutsideSessionBox { .. }

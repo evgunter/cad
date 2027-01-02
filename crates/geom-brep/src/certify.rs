@@ -902,6 +902,17 @@ pub enum CertifyError {
         /// tangency), rather than a touch (the samples a crease).
         crossing: bool,
     },
+    /// `Intersection` or `TangentIntersection`: the one reading of the
+    /// faces' contact over the whole edge (C7, [`crate::contact`])
+    /// decided neither class over it, a touch no identity reaches or a
+    /// crease no turn bound carries across some span
+    /// ([`crate::WedgeRung::Span`]). A kernel limit: the samples prove
+    /// no defect, and the kernel has no argument for the class between
+    /// them.
+    ContactUnread {
+        /// The reading that decided nothing.
+        cause: Indeterminate,
+    },
     /// A classification escalated: the margin landed in the sliver band
     /// or was poisoned (D4 ¶3's escalate-never-guess).
     ///
@@ -1071,17 +1082,16 @@ fn row_crossing_verdict<T: Decide>(
 /// the certificate's samples read, `tangency` or a crease, checked
 /// against the one reading of the faces' contact over the edge
 /// ([`crate::dihedral::pair_contact_class`]). A reading that does not
-/// decide the class over the whole edge (one the edge's geometry gives no
-/// means, or a crease or touch that leaves the band only short of an
-/// end) refutes nothing, and the certificate stands on its samples as an
-/// unread edge does. The undecided reading's escalation is on the log all
-/// the same, so a drive certifies no leaf on such an edge.
+/// decide the class over the whole edge refuses as a kernel limit: the
+/// samples alone prove no class between them. `true` where it proves the
+/// class: then a sample has nothing to refute.
 ///
 /// # Errors
 ///
 /// [`CertifyError::ContactTurns`] where the reading finds the contact
 /// turning along the edge; [`CertifyError::ContactContrary`] where it
-/// decides the other class over the whole edge.
+/// decides the other class over the whole edge;
+/// [`CertifyError::ContactUnread`] where it decides neither.
 ///
 /// The reading is `kept`'s where one covers the edge
 /// ([`crate::contact_certificate`]). What comes back is the certificate of
@@ -1099,7 +1109,12 @@ fn edge_contact<T: Decide>(
     let (class, certificate) =
         crate::dihedral::pair_contact_held(kept, surfaces, carrier, span, tangency, reach, band);
     match class {
-        Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(certificate),
+        Ok(_) => Ok(certificate),
+        Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(escalation))) => {
+            Err(CertifyError::ContactUnread {
+                cause: escalation.diag(),
+            })
+        }
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
             Err(CertifyError::ContactTurns { turn })
         }
@@ -1447,6 +1462,11 @@ impl core::fmt::Display for CertifyError {
                 f,
                 "the faces touch along the whole edge, where its samples read them crossing"
             ),
+            Self::ContactUnread { cause } => write!(
+                f,
+                "whether the faces cross or touch between the edge's samples is undecided: {}",
+                cause.payload()
+            ),
             Self::TangentDriftUnargued { surface } => write!(
                 f,
                 "the tangent edge's circle is off the axis of its {} operand, where the \
@@ -1680,6 +1700,7 @@ impl CertifyError {
             | Self::TangentOrientationFlips { .. }
             | Self::ContactTurns { .. }
             | Self::ContactContrary { .. }
+            | Self::ContactUnread { .. }
             | Self::StatedInterval { .. }
             | Self::PeriodicView(_)
             | Self::Band(_) => return None,
@@ -1764,6 +1785,9 @@ impl CertifyError {
             Self::ContactContrary { .. } => Some(f(crate::recourse::End::Text(
                 CONTACT_CONTRARY.into(),
                 Err(geom_core::ladder::Aborts),
+            ))),
+            Self::ContactUnread { cause } => Some(f(crate::recourse::End::NotYet(
+                crate::recourse::RefusedArm::Undecided(cause),
             ))),
             _ => self.incidence_read().map(|read| f(read.end())),
         }

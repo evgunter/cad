@@ -979,3 +979,17 @@ fn each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate() {
         "the walls whose lone flip the sense check does not name, each with its report"
     );
 }
+
+#[test]
+fn pinnb_tmp_tilted_wedges() {
+    let pose = turn([0.3, 0.7, -0.2], [1.0, 2.0, 3.0], 0.7);
+    let tol = Tol::witness();
+    for (angles, deg) in [(vec![0.0, 0.5], 1), (vec![0.0, 0.25, 0.5], 1), (vec![0.0, 0.2, 0.5], 2)] {
+        let ms: Vec<_> = angles.iter().map(|&a| pose * hinge(a)).collect();
+        let r = loft_body::<f64>(&vec![square(); ms.len()], &places(&ms, tol), &sweep::LoftMatch::InOrder, deg, tol);
+        let pose2 = pose * turn([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -0.4);
+        let r2 = loft_body::<f64>(&vec![dee(); 2], &places(&[pose, pose2], tol), &sweep::LoftMatch::InOrder, 1, tol);
+        println!("TILTED ARC: {:?}", r2.map(|_| ()).map_err(|e| e.to_string()));
+        println!("TILTED {deg} {angles:?}: {:?}", r.map(|_| ()).map_err(|e| e.to_string()));
+    }
+}
