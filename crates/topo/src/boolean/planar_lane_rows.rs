@@ -1267,11 +1267,12 @@ struct PyramidOverAPlate {
 ///   corner's bisector, though the outline has no notch.
 /// - `a reflex edge`: the pyramid's section has a dent there, so the faces'
 ///   germs turn the other way about it.
-///   The union is built, and the finish refuses it: whether it crosses itself
-///   at the corner reads in band
-///   (`work/censusread/a-ridge-in-band-over-a-corner-leaves-a-union-whose-touch-of-itself-the-gate-reads-in-band.md`).
-///   The row pins that refusal, and moves with it.
 /// - `a notch's tip`: the corner is reflex, and the apex is the end in band.
+///
+/// The unions of the last two are built, and the finish refuses them: whether
+/// each crosses itself at the corner reads in band
+/// (`work/censusread/a-ridge-in-band-over-a-corner-leaves-a-union-whose-touch-of-itself-the-gate-reads-in-band.md`).
+/// The row pins that refusal, and moves with it.
 #[test]
 fn a_pyramids_edge_rising_off_a_face_beside_a_corner_builds() {
     let (tol, zero) = (Tol::witness(), band().zero());
@@ -1368,7 +1369,7 @@ fn a_pyramids_edge_rising_off_a_face_beside_a_corner_builds() {
             ("intersect", crate::intersect(&a, &b, tol), common),
         ] {
             let got = held(got);
-            if (what, op) == ("a reflex edge", "union") {
+            if op == "union" && what != "a wedge's corner" {
                 assert!(
                     got.as_ref().is_err_and(|why| matches!(
                         why,
