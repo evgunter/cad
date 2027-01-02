@@ -255,7 +255,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
             | geom_brep::SectionError::Pinched { .. }
             | geom_brep::SectionError::Unordered { .. }
             | geom_brep::SectionError::NoMarch { .. }
-            | geom_brep::SectionError::ApexPastReach(_)
+            | geom_brep::SectionError::ApexPastReach { .. }
             | geom_brep::SectionError::Unaccounted { .. },
         ) => return Ok(None),
     };

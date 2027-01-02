@@ -12,10 +12,9 @@
 //!
 //! A carrier held about a point of the piece it serves is asked that
 //! point alone: an ellipse held on its arc lists its anchor, no radii. A
-//! cone's apex is not asked here: it stands far off wherever a wall is nearly
+//! cone's apex is not asked: it stands far off wherever a wall is nearly
 //! parallel to its axis, so a reading from a far apex is outside what the
-//! README promises, and a cone lists nothing. The one reader that asks it
-//! ([`StoredPoint::Apex`]) is a cone's section read along its rulings. A spline, and an
+//! README promises, and a cone lists nothing. A spline, and an
 //! approximated surface, list nothing today. A spline's control net is
 //! its whole cover's hull, but the box is asked of a carrier over its
 //! piece's span, which need not hold the net's far points; and an
@@ -40,9 +39,6 @@ pub enum StoredPoint {
     LineOrigin,
     /// The point an ellipse held on its arc is held about.
     Anchor,
-    /// A cone's stored apex, asked by its section's ruling sweep alone
-    /// (module docs).
-    Apex,
     /// The foot of a spiric's plane from its torus's centre: the centre
     /// moved along the plane's normal by the plane's stored stand-off.
     SpiricPlane,
@@ -56,7 +52,6 @@ impl core::fmt::Display for StoredPoint {
             Self::PlaneOrigin => "a plane's origin",
             Self::LineOrigin => "a line's origin",
             Self::Anchor => "an ellipse's anchor",
-            Self::Apex => "a cone's apex",
             Self::SpiricPlane => "a spiric's plane",
         })
     }

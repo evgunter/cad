@@ -30,6 +30,9 @@ geom_core::decisions! {
         /// half-extent less how far a stored point, with its radii,
         /// reaches along an axis.
         StoredReach,
+        /// The rounding reach less how far a cone's apex stands from the place
+        /// it is read beside ([`crate::implicit::apex_within_reach`]).
+        ApexReach,
     }
 }
 
@@ -48,15 +51,6 @@ pub const STORED_REACH_RECOURSE: &str = concat!(
 /// anchor, a spiric's plane.
 pub const STORED_POINT_RECOURSE: &str = concat!(
     "Recourse: draw the piece nearer the origin; or loosen the tolerance, ",
-    geom_core::kernel_limit_last_resort!()
-);
-
-/// The stored extent's recourse where the point is a cone's apex, which
-/// stands off by the cone's radius over its slope wherever the piece is drawn:
-/// so the wall is opened, or is drawn with none.
-pub const STORED_APEX_RECOURSE: &str = concat!(
-    "Recourse: give the cone's wall more slope, or draw it as a cylinder; or loosen the \
-     tolerance, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -262,9 +256,7 @@ impl PastReach {
     /// would read the piece.
     #[must_use]
     pub const fn recourse(&self) -> &'static str {
-        use geom::StoredPoint::{
-            Anchor, Apex, AxisPoint, Centre, LineOrigin, PlaneOrigin, SpiricPlane,
-        };
+        use geom::StoredPoint::{Anchor, AxisPoint, Centre, LineOrigin, PlaneOrigin, SpiricPlane};
         let flat = match self.admitted_from {
             Some(_) => FLAT_ARC_OR_TOLERANCE_RECOURSE,
             None => FLAT_ARC_RECOURSE,
@@ -273,7 +265,6 @@ impl PastReach {
             Kept::Radius => flat[0],
             Kept::SemiAxis => flat[1],
             Kept::Extent(Centre | AxisPoint) => STORED_REACH_RECOURSE,
-            Kept::Extent(Apex) => STORED_APEX_RECOURSE,
             Kept::Extent(PlaneOrigin | LineOrigin | Anchor | SpiricPlane) => STORED_POINT_RECOURSE,
         }
     }
@@ -343,8 +334,7 @@ fn admitting(margin: MarginDiag, bound: f64, k: f64) -> f64 {
 /// mints none. Every carrier kind answers through
 /// [`geom::StoredExtent`], so this is the predicate's one home: a carrier
 /// held about a point of the piece it serves lists only that point, and
-/// a cone's apex is asked by its section's ruling sweep alone
-/// (`geom::cover::stored`). An extent in the
+/// a cone's apex is not asked (`geom::cover::stored`). An extent in the
 /// band of the bound is within it. A finite extent the door cannot show
 /// within the bound, at `Interval` one whose enclosure straddles the band's
 /// edge, is refused as past it.

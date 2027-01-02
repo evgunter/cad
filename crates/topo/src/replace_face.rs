@@ -4054,7 +4054,7 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
                 | geom_brep::SectionError::Pinched { .. }
                 | geom_brep::SectionError::Unordered { .. }
                 | geom_brep::SectionError::NoMarch { .. }
-                | geom_brep::SectionError::ApexPastReach(_)
+                | geom_brep::SectionError::ApexPastReach { .. }
                 | geom_brep::SectionError::Unaccounted { .. }
                 | geom_brep::SectionError::Spiric(_)) => unreachable!(
                     "{edge:?}: `route_pose` answers only an escalation, a spent sweep, a torus refusal or a misdispatch, and \
@@ -4530,7 +4530,7 @@ fn arm_serves<T: Decide>(
         | E::Pinched { .. }
         | E::Unordered { .. }
         | E::NoMarch { .. }
-        | E::ApexPastReach(_)
+        | E::ApexPastReach { .. }
         | E::Unaccounted { .. }
         | E::Spiric(_)) => unreachable!(
             "{edge:?}: `route_pose` answers only an escalation, a spent sweep, a torus \

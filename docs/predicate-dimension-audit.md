@@ -3828,8 +3828,10 @@ Notes (verified honest, kept for the design conversation):
   That is its dimension, not a defect. `SessionBoxRead::StoredReach`
   (`geom-brep/src/session_box.rs`, `stored_past_reach`) is the same of
   what a carrier stores: the scaled box's half-extent less how far a
-  stored point reaches. The model-scale twin suites
-  (`topo`'s `rim_dim_boolean_twins`) list both in `KNOWN_NONLINEAR`,
+  stored point reaches. `SessionBoxRead::ApexReach` (`implicit::apex_within_reach`)
+  is the same of a cone's apex: the run's rounding reach less how far the
+  apex stands from the place it is read beside. The model-scale twin suites
+  (`topo`'s `rim_dim_boolean_twins`) list the first two in `KNOWN_NONLINEAR`,
   citing this note.
 - **F75** (added by BOXFINISH's picks off the record, for a draft's wall)
   `topo/src/draft.rs` `Wall::turned_over`, under

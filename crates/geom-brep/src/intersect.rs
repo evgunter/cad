@@ -828,7 +828,7 @@ pub fn route_pose<T: Decide>(
         Err(SectionError::DegenerateOperand { what } | SectionError::ConeAtTheBand { what }) => {
             refused(what)
         }
-        Err(SectionError::ApexPastReach(_)) => {
+        Err(SectionError::ApexPastReach { .. }) => {
             refused("a cone's apex stands farther off than the kernel reads at this tolerance")
         }
         // The section value's readings of the pose disagree: the pose is
@@ -918,6 +918,16 @@ impl core::ops::Deref for SectionMargin {
         &self.reading
     }
 }
+
+/// What to do about a cone whose apex stands past the rounding reach
+/// ([`SectionError::ApexPastReach`]): it stands off by the cone's radius over its
+/// slope wherever the piece is drawn, so the wall is opened, or is drawn with
+/// none.
+pub(crate) const APEX_PAST_REACH_RECOURSE: &str = concat!(
+    "Recourse: give the cone's wall more slope, or draw it as a cylinder; or loosen the \
+     tolerance, ",
+    geom_core::kernel_limit_last_resort!()
+);
 
 /// Typed refusal of a section function — D4 ¶3: actionable, closed.
 #[derive(Clone, Debug, PartialEq)]
@@ -1020,11 +1030,14 @@ pub enum SectionError {
         /// The scalar.
         scalar: &'static str,
     },
-    /// A cone's stored apex stands past the box the run's rounding reach
-    /// reads (the geom-core README, "Stored lengths"), and the section is read
+    /// A cone's apex is not shown within the run's rounding reach of the
+    /// region (the geom-core README, "Stored lengths"), and the section is read
     /// along its rulings, which a far apex places no better than its own
     /// rounding: a limit of the kernel.
-    ApexPastReach(crate::session_box::PastReach),
+    ApexPastReach {
+        /// The reach, metres.
+        reach: f64,
+    },
     /// A cap of the kernel's was reached with the section still being
     /// read, and no margin stands in the band: the sweep along a ruled
     /// operand's rulings, or of a torus's turn for the gap to its partner
@@ -1142,7 +1155,7 @@ impl SectionError {
             // `work/standing/row-2-is-a-typed-standing-in-code.md`).
             Self::RoutesToGeneralRung { .. } | Self::NoMarch { .. } => Ok(Refusal::Limit),
             // The run's rounding reach (row 2).
-            Self::ApexPastReach(_) => Ok(Refusal::Limit),
+            Self::ApexPastReach { .. } => Ok(Refusal::Limit),
             // The kernel's own cap, which no call hands a factor
             // ([`geom_core::work::Allowed::fixed`]), so it is no
             // [`Refusal::Capped`].
@@ -1251,13 +1264,12 @@ impl SectionError {
                 "the section of a plane and a spline surface is read by marching it, which \
                  the `{scalar}` scalar does not do. Recourse: run the operation at `f64`"
             ),
-            Self::ApexPastReach(past) => {
-                write!(
-                    f,
-                    "a cone's section is not read: {past}. {}",
-                    past.recourse()
-                )
-            }
+            Self::ApexPastReach { reach } => write!(
+                f,
+                "a cone's section is not read: its apex is not shown within the {reach:e} m \
+                 of the section that the kernel reads at this tolerance, a limit of the \
+                 kernel. {APEX_PAST_REACH_RECOURSE}"
+            ),
             Self::Spent(cap) => write!(
                 f,
                 "the section was not read whole: {cap} with the reading unfinished. {}",

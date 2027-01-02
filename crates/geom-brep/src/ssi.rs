@@ -1616,7 +1616,7 @@ impl SsiError {
                        accounted",
             },
             E::Spent(cap) => Self::SectionSpent(cap),
-            E::ApexPastReach(_) => Self::UnsupportedCertificate {
+            E::ApexPastReach { .. } => Self::UnsupportedCertificate {
                 what: "a cone's apex stands farther off than the kernel reads at this tolerance",
             },
             E::Size { .. } => Self::UnsupportedCertificate {
