@@ -2194,19 +2194,7 @@ pub enum EvalError {
     /// formula in a document first.
     Unlowered(crate::LowerFault),
     /// A thread's size names a row that its table does not have.
-    NoThread {
-        /// The table.
-        table: VarId,
-        /// The name.
-        name: crate::ThreadName,
-        /// The threads nearest to it that the table has
-        /// ([`crate::ThreadTable::near`]).
-        near: Vec<crate::ThreadName>,
-        /// The thread that the name asks for at a pitch of its own, as
-        /// `M6x0.75` asks for the M6
-        /// ([`crate::ThreadTable::of_another_pitch`]).
-        of_another_pitch: Option<crate::ThreadName>,
-    },
+    NoThread(Box<crate::NoThread>),
     /// A thread's size is written out with a length that came to zero or
     /// less.
     ThreadLengthNotPositive {
@@ -2334,12 +2322,13 @@ impl crate::spoken::Say for EvalError {
                     ))
                 )
             }
-            Self::NoThread {
-                table,
-                name,
-                near,
-                of_another_pitch,
-            } => {
+            Self::NoThread(missing) => {
+                let crate::NoThread {
+                    table,
+                    name,
+                    near,
+                    of_another_pitch,
+                } = &**missing;
                 named(f, "the table", *table)?;
                 write!(f, " has no thread {name}")?;
                 if let Some(row) = of_another_pitch {

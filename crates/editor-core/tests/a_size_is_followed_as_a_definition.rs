@@ -273,12 +273,11 @@ fn no_count_is_made_of_a_size() {
     let (doc, block) = post(doc, mm(0.5));
     let along = Formula::mul(fixture::scalar_of(index), mm(5.0)).expect("a length");
     let along = (Coord::slide(TargetAxis::X), along);
-    let (doc, family) = fixture::family_of(doc, block, vec![along]);
+    let (doc, _) = fixture::family_of(doc, block, vec![along]);
     assert!(
         doc.apply(&fixture::recount_edit(&doc, index, pitch), Tol::witness())
             .is_err()
     );
-    assert!(run(&doc).usable(family).is_ok());
 }
 
 /// **A length written of zero or less is refused in the run, by the

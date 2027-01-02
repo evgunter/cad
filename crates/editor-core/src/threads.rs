@@ -406,6 +406,22 @@ impl RowLength<'_> {
     }
 }
 
+/// **A name that a table does not have** ([`crate::EvalError::NoThread`]),
+/// with what the table has beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoThread {
+    /// The table.
+    pub table: crate::VarId,
+    /// The name.
+    pub name: ThreadName,
+    /// The threads nearest to it that the table has
+    /// ([`ThreadTable::near`]).
+    pub near: Vec<ThreadName>,
+    /// The thread that the name asks for at a pitch of its own
+    /// ([`ThreadTable::of_another_pitch`]).
+    pub of_another_pitch: Option<ThreadName>,
+}
+
 /// **Why a table of threads is refused** ([`ThreadTable::new`],
 /// [`ThreadName::new`]).
 #[derive(Debug, Clone, PartialEq, Eq)]

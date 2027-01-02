@@ -933,7 +933,7 @@ pub(crate) fn eval_err(
         cause = source;
     }
     let err = match cause {
-        E::NoThread { .. } | E::ThreadLengthNotPositive { .. } => cause,
+        E::NoThread(_) | E::ThreadLengthNotPositive { .. } => cause,
         _ => err,
     };
 
@@ -947,7 +947,7 @@ pub(crate) fn eval_err(
         | E::DefinitionRefused { var, .. }
         | E::ThreadLengthNotPositive { size: var, .. }
         | E::IndexOutsideMember { var } => (text(&var_text(var)), none(), none(), none()),
-        E::NoThread { name, .. } => (text(name.as_str()), none(), none(), none()),
+        E::NoThread(missing) => (text(missing.name.as_str()), none(), none(), none()),
         E::VarKindMismatch { var, bound, read } => {
             (text(&var_text(var)), dim(*read), dim(*bound), none())
         }

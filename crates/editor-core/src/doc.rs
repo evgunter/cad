@@ -4227,11 +4227,13 @@ impl<P> Doc<P> {
                 }
                 let table = self.vars.get(&def.table()).and_then(|v| v.def().threads());
                 let table = table.ok_or(crate::EvalError::UnresolvedVar { var: def.table() })?;
-                let row = table.row(name).ok_or_else(|| crate::EvalError::NoThread {
-                    table: def.table(),
-                    name: name.clone(),
-                    of_another_pitch: table.of_another_pitch(name).cloned(),
-                    near: table.near(name),
+                let row = table.row(name).ok_or_else(|| {
+                    crate::EvalError::NoThread(Box::new(crate::NoThread {
+                        table: def.table(),
+                        name: name.clone(),
+                        near: table.near(name),
+                        of_another_pitch: table.of_another_pitch(name).cloned(),
+                    }))
                 })?;
                 Ok(crate::ThreadLengths {
                     diameter: crate::expr::authored(row.diameter.meters()),

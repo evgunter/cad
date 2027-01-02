@@ -3013,7 +3013,7 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
     match err {
         EvalError::UnresolvedVar { .. } => "unresolved_var",
         EvalError::OutputRead { .. } => "output_read",
-        EvalError::NoThread { .. } => "no_thread",
+        EvalError::NoThread(_) => "no_thread",
         EvalError::ThreadLengthNotPositive { .. } => "thread_length_not_positive",
         EvalError::VarKindMismatch { .. } => "var_kind_mismatch",
         EvalError::DefinitionRefused { .. } => "definition_refused",

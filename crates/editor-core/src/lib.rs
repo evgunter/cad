@@ -278,7 +278,7 @@ pub use step_handle::{
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
 pub use threads::{
-    SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
+    NoThread, SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
     ThreadTableFault,
 };
 pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};

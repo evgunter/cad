@@ -273,14 +273,17 @@ fn a_name_the_table_lacks_is_refused_by_name() {
         while let EvalError::DefinitionRefused { source, .. } = fault {
             fault = source;
         }
-        let EvalError::NoThread {
+        let EvalError::NoThread(missing) = fault else {
+            panic!("not the refusal of a name: {fault:?}");
+        };
+        let editor_core::NoThread {
             table: held,
             name: named,
             near: listed,
             of_another_pitch: None,
-        } = fault
+        } = &**missing
         else {
-            panic!("not the refusal of a name: {fault:?}");
+            panic!("{asked} asks for no pitch: {missing:?}");
         };
         assert_eq!((*held, named.as_str()), (table, asked));
         assert!(listed.iter().map(ThreadName::as_str).eq(near), "{listed:?}");
