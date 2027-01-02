@@ -38,9 +38,9 @@ at its sharp end.
 - `a_side_nearly_in_the_wall_is_undecided_within_its_bend`, in the same file,
   poses a block so at any ε.
 
-## Since 2027-01-02 a wall's bend is read along the direction
+## Since 2027-01-02 an elliptic wall's bend is read along the direction
 
-`L` is the lever of the wall's section over `sin²` of the direction's angle to the
+On an elliptic wall `L` is the lever of the wall's section over `sin²` of the direction's angle to the
 wall's axis now (`ChargeLever::along`, `crates/topo/src/bound_side.rs`), since a wall
 is straight along its axis. Two poses build for it at 1e-6: a ring across a leaned
 post, whose face splits at a direction 0.0054 off the wall and 0.38 rad off its

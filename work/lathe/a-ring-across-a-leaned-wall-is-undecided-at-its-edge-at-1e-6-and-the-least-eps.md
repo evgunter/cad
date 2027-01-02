@@ -47,9 +47,9 @@ the halvings go to a double's mantissa.
 direction that splits the ring's face at a crossing, which goes straight up there,
 0.0054 rad off the wall. Its side is charged for how far the wall could bend back to
 it, and the charge took the wall's bend square across the rulings. The direction goes
-0.38 rad off the rulings, along which the wall bends a seventh as much. A wall's charge
-along a ray is levered by that angle now, on a round wall as on an elliptic one
-(`ChargeLever::along`, `crates/topo/src/bound_side.rs`).
+0.38 rad off the rulings, along which the wall bends a seventh as much. An elliptic
+wall's charge along a ray is levered by that angle now (`ChargeLever::along`,
+`crates/topo/src/bound_side.rs`).
 
 What stays: a bisector stands where the face's corner puts it, and one that comes
 nearer the wall is still undecided at a coarse ε, though nothing of the solids is near.

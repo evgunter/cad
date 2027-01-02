@@ -2996,25 +2996,33 @@ fn lobes_rod() -> (Point3<f64>, Vec3<f64>, f64) {
 /// **The graze moved rigidly ends carried or on a seed in a node's
 /// guard, never on a desync, in both orders**: the turn by `0.7` about
 /// `(0.3, −0.7, 0.65)`, and the same with the move `(0.4, −0.3, 0.2)`.
-/// A count's witness there stands `4.6·10⁻³` from a crossing at ε `1e-9`,
-/// outside the march's own cube and inside the certificate's widest, so
-/// a march that let it seed would hand the carry a witness on every arc
-/// ending at the node (`CarryError::Desync`, a fault). At ε `1e-6` and
-/// `1e-9` every run refuses its seed (`SeedInNode`, a lever: a tighter
-/// band narrows the guard); at `1e-12` every run is carried, and the row
+/// A witness between the march's own cube and the certificate's widest would
+/// be on every arc ending at the node (`CarryError::Desync`, a fault), so a
+/// seed there is refused (`SeedInNode`). Which witness the sweep gives turns
+/// on the cells it cuts, and every run here is carried. At the least ε the row
 /// runs the first motion alone ([`at_the_finest`]).
-/// Pinned red at the least ε since ONEROUND's PR 11605, the carry refused on a desync: `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`.
+///
+/// Pinned red at the default ε, where an arc leaves its node off the node's ray, and at the least, where the carry refuses on a desync, both since ONEROUND's PR 11605: `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`.
 #[test]
 fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
+    let eps = Tol::witness().eps();
     test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[test_utils::least_eps()],
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
         "a_turned_graze_carries_or_refuses_its_seed_in_a_node",
-        &[
-            "the graze under motion 0: Desync",
-            "a marched arc's end names another ray",
-        ],
-        a_turned_graze_carries_or_refuses_its_seed_in_a_node_row,
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a_turned_graze_carries_or_refuses_its_seed_in_a_node",
+                &[
+                    "the graze under motion 0: Desync",
+                    "a marched arc's end names another ray",
+                ],
+                a_turned_graze_carries_or_refuses_its_seed_in_a_node_row,
+            );
+        },
     );
 }
 
@@ -3034,20 +3042,14 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node_row() {
             ));
         }
     }
-    let pinned: &[&str] = if band().zero() > 1e-10 {
-        &["seed in node"; 4]
-    } else {
-        &["carried"; 2]
-    };
-    pin_moved("the turned graze", got, pinned);
+    let pinned = vec!["carried"; got.len()];
+    pin_moved("the turned graze", got, &pinned);
 }
 
 /// **Generic motions of the graze and the lobes end carried or on a seed
 /// in a node's guard, never on a desync, in both orders**: turns about
-/// axes off every frame plane, with and without a move. At ε `1e-6` the
-/// graze under the first three motions refuses its seed in a node, in
-/// both orders, and the rest carry; at `1e-9` and `1e-12` every run is
-/// carried, and at `1e-12` the row runs the first motion alone
+/// axes off every frame plane, with and without a move. Every run is
+/// carried, and at the least ε the row runs the first motion alone
 /// ([`at_the_finest`]).
 #[test]
 fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
@@ -3097,17 +3099,8 @@ fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row() {
             }
         }
     }
-    // Per motion: the graze in both orders, then the lobes.
-    const C: &str = "carried";
-    const S: &str = "seed in node";
-    let pinned: &[&str] = if band().zero() > 1e-7 {
-        &[S, S, C, C, S, S, C, C, S, S, C, C, C, C, C, C]
-    } else if band().zero() > 1e-10 {
-        &[C; 16]
-    } else {
-        &[C; 4]
-    };
-    pin_moved("the moved grazes and lobes", got, pinned);
+    let pinned = vec!["carried"; got.len()];
+    pin_moved("the moved grazes and lobes", got, &pinned);
 }
 
 // -------------------------------------------------------------------

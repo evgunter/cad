@@ -2,10 +2,11 @@
 id: the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall
 kind: issue
 title: The rod near a cone's generator desyncs its join at the least ε since PR 10976
-status: open
+status: parked
 opened: 2026-12-30
 priority: P2
 cost: M
+blocked_on: [a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605]
 ---
 
 

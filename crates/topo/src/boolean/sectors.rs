@@ -1301,8 +1301,8 @@ pub(in crate::boolean) enum PierceLever<T: geom_core::Real> {
     /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]),
     /// which no charge reads past: it reads at most half its lever.
     Within(f64),
-    /// A wall's of either kind, every charge along a ray levered by the
-    /// ray's angle to the axis ([`crate::bound_side::WallLever`]).
+    /// An elliptic wall's, a charge along a ray levered by the ray's angle to
+    /// the axis ([`crate::bound_side::WallLever`]).
     Wall(crate::bound_side::WallLever<T>),
 }
 
@@ -1315,15 +1315,9 @@ impl<T: Decide> PierceLever<T> {
             geom::Surface::EllipticCylinder { frame, section } => {
                 Self::Wall(crate::bound_side::WallLever {
                     section: geom_brep::bend_radius_about(frame, *section, p),
-                    formed: true,
                     axis: frame.axis(),
                 })
             }
-            geom::Surface::Cylinder { frame, .. } => Self::Wall(crate::bound_side::WallLever {
-                section: at_p,
-                formed: false,
-                axis: frame.axis(),
-            }),
             _ => Self::Everywhere(geom_brep::spheroid_radius_beside(surface, p).unwrap_or(at_p)),
         }
     }
