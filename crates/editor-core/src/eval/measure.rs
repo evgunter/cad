@@ -177,6 +177,27 @@ impl MeasureUnsupported {
             }
             Self::Pair {
                 verb,
+                a: CYLINDER_FACE,
+                b: CYLINDER_FACE,
+            } if verb == P::Distance.verb() => {
+                "ask for a gap, which reads the two walls, or write `offset(project(wall, onto \
+                 its axis), from the other axis)`, which reads their axes"
+            }
+            Self::Pair {
+                verb,
+                a: CYLINDER_FACE,
+                b: VERTEX,
+            }
+            | Self::Pair {
+                verb,
+                a: VERTEX,
+                b: CYLINDER_FACE,
+            } if verb == P::Distance.verb() => {
+                "ask for a gap, which reads the wall, or write `offset(vertex, from axis)`, \
+                 which reads its axis"
+            }
+            Self::Pair {
+                verb,
                 a: CYLINDER_FACE | AXIS,
                 b: CYLINDER_FACE | AXIS | VERTEX | POINT,
             }

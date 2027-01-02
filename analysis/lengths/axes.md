@@ -93,8 +93,11 @@ then the longer face's order refuses, and the other one says the row.
 - Document and evaluation (TALLY), at-rest rows and quieting (ATREST), Python and
   its stub (BIND, PYDOOR), the viewer's measure tool.
 - A file that holds a `Distance` over an axis refuses at load by name, as
-  `min_clearance` does. No converter: none of the 418 committed `.cad` and
-  `.json` files holds a `Distance` at all.
+  `min_clearance` does. One over two cylinder faces loads, and its measure
+  refuses when it is evaluated. No converter: of the committed files, three hold
+  a measured `Distance`. One is over two flat faces, one is kept in a form that no
+  build reads any more, and `crates/pncad/tests/plate_param.pncad` was over two
+  bores and is written again from its test.
 - Not in it: stretches as `min` or `max` (their ends need bounds from both sides,
   REFS' PR 11359), a round face from an axis, and parts as operands of
   `min distance` (PR 4).
