@@ -2,10 +2,13 @@
 id: a-polynomial-walls-lune-pad-reads-the-flux-over-its-whole-knot-span
 kind: issue
 title: A trimmed polynomial wall's lune pad reads the flux over the whole knot span, so a thin lens's volume holds zero at the last round
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2027-01-02
+branch: quad/lune-pad-at-its-box
+pr: 12542
 ---
 
 ## Seen (ONEROUND, 2026-12-27)
@@ -44,3 +47,23 @@ and 10,000 ε into the wall, the intersections refused with this sentence at
 ε = 1e-9 are the depths of 30 ε at radii 5, 10, 20, 50, 200 and 400 mm, and
 of 1000 ε at 2, 5, 10 and 20 mm: ten valid bodies. The term by term reading
 above was taken on one of them. At 1e-6 none is.
+
+## Closed (QUAD, 2027-01-02)
+
+Every box of a polynomial wall is read at the box, by the reading a rational
+wall's had (`Breaks::over`, `Chart::over`): de Boor's recurrence at the box's
+own parameter ranges, span by span. The lunes of the flux and of the area, the
+sups and rates over the trim box, the gap's lever and the composite rule's
+first-order bounds all take it.
+
+The same 63 operations at ε = 1e-9 on main (841e33cdc5c) and here:
+
+| | main | here |
+|---|---|---|
+| refused by the volume's sign | 8 intersections: 30 ε at 5, 10, 20, 50, 200 and 400 mm, 1000 ε at 2 and 5 mm | none |
+| refused otherwise | 3, the 2 mm rod 30 ε deep: a seam coincidence in band | the same 3 |
+| build, at a volume that holds the closed form | 52 | 60 |
+
+The 1000 ε lenses at 10 and 20 mm of the table above had built since PR 11224,
+with a bracket over half their volume wide. Asked at ε they now read to a
+thousandth of it.

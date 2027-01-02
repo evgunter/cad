@@ -2,10 +2,13 @@
 id: a-thin-lens-of-a-lofted-wall-misses-its-resolution
 kind: issue
 title: A lens a hundredth across of a lofted wall and a rod misses a resolution of ε at 1e-6, with a width half its volume
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: M
+closed: 2027-01-02
+branch: quad/lune-pad-at-its-box
+pr: 12542
 ---
 
 ## Seen (SECTARMS, PR 10281, 2026-12-24)
@@ -70,3 +73,22 @@ Find what a round leaves of the wall's 5.46e-7 m²: a third of the face's area,
 which no resolution takes down.
 `a-converged-face-takes-most-of-a-measurements-budget` is one thing to rule
 in or out.
+
+## Closed (QUAD, 2027-01-02)
+
+The cause is the flux half's, and it is gone
+(`a-polynomial-walls-lune-pad-reads-the-flux-over-its-whole-knot-span`): each
+of these lenses meets a resolution of ε, and its bracket holds its volume.
+
+| ε | radius, depth | volume (m³) | half-width asked at ε | share | stop |
+|---|---|---|---|---|---|
+| 1e-6 | 0.2, 30 ε | 8.162e-10 | 3.13e-11 | 3.8 % | `Met` |
+| 1e-9 | 0.2, 30 ε | 8.162e-16 | 1.44e-17 | 1.8 % | `Met` |
+| 1e-9 | 0.01, 1000 ε | 2.0279e-13 | 2.08e-16 | 0.10 % | `Met` |
+| 1e-9 | 0.02, 1000 ε | 2.8679e-13 | 2.05e-16 | 0.07 % | `Met` |
+
+The area's width was never what stopped them. The wall's, 1000 ε deep, is
+2.4e-7 m² where it was 4.6e-7, since its lunes are read at their boxes too, and
+no round takes the rest down, because an area is read only as far as its lever
+needs. What refines it is
+`trimmed-area-climb-does-not-refine-the-cells-that-carry-the-width`.

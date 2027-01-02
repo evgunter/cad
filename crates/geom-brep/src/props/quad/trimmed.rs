@@ -16,7 +16,7 @@ use super::cells::{
 use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_column, grid_slice,
     grid_slice_at, grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partial,
-    normal_partials, range_spans, refused_vec, rv_add, widen,
+    normal_partials, range_spans, rv_add, widen,
 };
 use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldFace, LaneRun, RoundWindow, Run, face_extent,
@@ -1297,6 +1297,7 @@ enum Chart {
 pub(super) struct PolyChart {
     /// The domains of `u` and of `v`.
     domain: [(f64, f64); 2],
+    breaks: Breaks,
     s: PatchGrid,
     su: Option<PatchGrid>,
     sv: Option<PatchGrid>,
@@ -1309,6 +1310,7 @@ impl PolyChart {
     /// Its flux integrand.
     pub(super) fn integrand(&self) -> PolyIntegrand<'_> {
         PolyIntegrand::of(
+            &self.breaks,
             &self.s,
             [
                 self.su.as_ref(),
@@ -1329,6 +1331,7 @@ impl PolyChart {
         let svv = sv.as_ref().and_then(PatchGrid::deriv_v);
         Self {
             domain: [net.knots_u().domain(), net.knots_v().domain()],
+            breaks: Breaks::of(net),
             s,
             su,
             sv,
@@ -1383,7 +1386,7 @@ pub(super) struct Quotient {
     /// The `v` spans the trim column `[v₀, top of the trim box]` meets:
     /// the legs of a column, at most.
     column_spans: usize,
-    breaks: (Vec<f64>, Vec<f64>),
+    breaks: Breaks,
     /// The domains of `u` and of `v`.
     domain: [(f64, f64); 2],
     /// The area rule's reads; `None` where the caller holds the area.
@@ -1451,10 +1454,7 @@ impl Quotient {
             a,
             w,
             domain: [du, dv],
-            breaks: (
-                net.knots_u().breakpoints().collect(),
-                net.knots_v().breakpoints().collect(),
-            ),
+            breaks: Breaks::of(net),
             blocks: match reads {
                 AreaReads::Asked => Some(QuotientBlocks::build(net, rect)?),
                 AreaReads::Held => None,
@@ -1474,7 +1474,7 @@ impl Quotient {
         blocks.area_over(u, v)
     }
 
-    /// `|S_u×S_v|` along the column at `u`, as [`Chart::normal`] reads
+    /// `|S_u×S_v|` along the column at `u`, as [`Chart::over`] reads
     /// it at a point, with the u collapse taken once per column: every
     /// point the area rule reads under one sub-chord shares its `u`.
     fn area_column(&self, u: f64) -> impl Fn(f64) -> Interval + '_ {
@@ -1506,6 +1506,7 @@ impl Quotient {
     pub(super) fn integrand(&self) -> QuotientIntegrand<'_> {
         QuotientIntegrand {
             homogeneous: PolyIntegrand::of(
+                &self.breaks,
                 &self.a,
                 [
                     self.au.as_ref(),
@@ -1516,13 +1517,13 @@ impl Quotient {
                 ],
             ),
             q: self,
-            v0: self.breaks.1[0],
+            v0: self.breaks.v[0],
         }
     }
 
-    /// `f = N/w³` ([`Self::over`]).
+    /// `f = N/w³` ([`Breaks::over`]).
     fn flux(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        self.over(u, v, |u, v| {
+        self.breaks.over(u, v, |u, v| {
             [self.numerator(u, v) / self.weight(u, v).powi(3)]
         })[0]
     }
@@ -1544,19 +1545,43 @@ impl Quotient {
             ),
         )
     }
+}
+
+/// The breakpoints of a chart's two knot vectors, and the one way a box
+/// of the chart is read ([`Self::over`]), whatever the chart's kind.
+struct Breaks {
+    u: Vec<f64>,
+    v: Vec<f64>,
+}
+
+impl Breaks {
+    fn of(net: &PatchNet<'_>) -> Self {
+        Self {
+            u: net.knots_u().breakpoints().collect(),
+            v: net.knots_v().breakpoints().collect(),
+        }
+    }
 
     /// `read` at `u × v`, each `Over` side read span by span at its
     /// enclosed parameter ([`Collapse::AtSpan`]) and the readings
-    /// hulled. A range hull is the control net's, span-granular, and the
-    /// quotient rule's dependency widens it past use; the de Boor
-    /// enclosure at an interval narrows with the interval.
+    /// hulled: every point of the box lies in one of the spans' parts of
+    /// it, and there the chart is the span's polynomial, which de Boor's
+    /// recurrence encloses over the part.
+    ///
+    /// A range hull is the control net's, as wide over a box as over the
+    /// whole span the box lies in, and a pad levered by it narrows with
+    /// its lune's area and not with where the lune is. Over a wall's thin
+    /// lens, which lies beside the reference point's own tangent plane,
+    /// that is a million times the flux density there. The enclosure at an
+    /// interval narrows with the interval, and is never wider than the
+    /// span's hull, each of its steps lying between its two sources.
     fn over<const N: usize>(
         &self,
         u: Collapse<'_>,
         v: Collapse<'_>,
         read: impl Fn(Collapse<'_>, Collapse<'_>) -> [Interval; N],
     ) -> [Interval; N] {
-        let (us, vs) = (span_reads(&self.breaks.0, u), span_reads(&self.breaks.1, v));
+        let (us, vs) = (span_reads(&self.u, u), span_reads(&self.v, v));
         let mut out: Option<[Interval; N]> = None;
         for su in &us {
             for sv in &vs {
@@ -1571,7 +1596,7 @@ impl Quotient {
     }
 }
 
-/// One side of a [`Quotient::over`] read: the collapse as given, or one
+/// One side of a [`Breaks::over`] read: the collapse as given, or one
 /// span's part of an `Over` range.
 enum SpanRead<'a> {
     Given(Collapse<'a>),
@@ -1653,59 +1678,73 @@ impl Chart {
         }
     }
 
-    fn point(&self, u: Collapse<'_>, v: Collapse<'_>) -> RVec3 {
-        match self {
-            Self::Polynomial(c) => c.s.vec(u, v),
-            Self::Rational(q) => q.over(u, v, |u, v| {
-                let (a, _, _, w, _) = q.jet(u, v);
-                a.map(|x| x / w)
-            }),
-        }
-    }
-
-    /// `(S_u, S_v)`; on the rational chart `S_u = (A_u − S·w_u)/w` and
-    /// `S_v = (A_v − S·w_v)/w`.
-    fn tangents(&self, u: Collapse<'_>, v: Collapse<'_>) -> (RVec3, RVec3) {
-        match self {
-            Self::Polynomial(c) => (grid_vec(c.su.as_ref(), u, v), grid_vec(c.sv.as_ref(), u, v)),
-            Self::Rational(q) => {
-                let t: [Interval; 6] = q.over(u, v, |u, v| {
-                    let (a, au, av, w, (wu, wv)) = q.jet(u, v);
-                    core::array::from_fn(|k| {
-                        if k < 3 {
-                            (au[k] - a[k] / w * wu) / w
-                        } else {
-                            (av[k - 3] - a[k - 3] / w * wv) / w
-                        }
-                    })
-                });
-                ([t[0], t[1], t[2]], [t[3], t[4], t[5]])
+    /// **What the chart is over `u × v`**, each grid read once: the one
+    /// reading of a box that every lune, sup, rate and gap lever takes,
+    /// whatever the chart's kind ([`Breaks::over`]).
+    ///
+    /// On the rational chart `S_u = (A_u − S·w_u)/w`, `S_v` the same,
+    /// `S_u×S_v = (w·A_u×A_v − w_v·A_u×A − w_u·A×A_v)/w³` and `f = N/w³`.
+    fn over(&self, u: Collapse<'_>, v: Collapse<'_>) -> ChartRead {
+        let breaks = match self {
+            Self::Polynomial(c) => &c.breaks,
+            Self::Rational(q) => &q.breaks,
+        };
+        let read = breaks.over(u, v, |u, v| match self {
+            Self::Polynomial(c) => {
+                let s = c.s.vec(u, v);
+                let [su, sv] = [&c.su, &c.sv].map(|g| grid_vec(g.as_ref(), u, v));
+                let n = cross(&su, &sv);
+                ChartRead::channels(s, su, sv, n, dot(&s, &n))
             }
-        }
-    }
-
-    /// `S_u×S_v`; on the rational chart
-    /// `(w·A_u×A_v − w_v·A_u×A − w_u·A×A_v)/w³`.
-    fn normal(&self, u: Collapse<'_>, v: Collapse<'_>) -> RVec3 {
-        match self {
-            Self::Polynomial(c) => cross(
-                &grid_vec(c.su.as_ref(), u, v),
-                &grid_vec(c.sv.as_ref(), u, v),
-            ),
-            Self::Rational(q) => q.over(u, v, |u, v| {
+            Self::Rational(q) => {
                 let (a, au, av, w, (wu, wv)) = q.jet(u, v);
                 let (base, ta, tb) = (cross(&au, &av), cross(&au, &a), cross(&a, &av));
-                let w3 = w.powi(3);
-                core::array::from_fn(|k| (w * base[k] - wv * ta[k] - wu * tb[k]) / w3)
-            }),
-        }
+                let (s, w3) = (a.map(|x| x / w), w.powi(3));
+                ChartRead::channels(
+                    s,
+                    core::array::from_fn(|k| (au[k] - s[k] * wu) / w),
+                    core::array::from_fn(|k| (av[k] - s[k] * wv) / w),
+                    core::array::from_fn(|k| (w * base[k] - wv * ta[k] - wu * tb[k]) / w3),
+                    dot(&a, &base) / w3,
+                )
+            }
+        });
+        ChartRead::of(read)
     }
 
-    /// `f = ⟨S, S_u×S_v⟩`; on the rational chart `N/w³`.
-    fn flux(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        match self {
-            Self::Polynomial(c) => flux_at(&c.s, c.su.as_ref(), c.sv.as_ref(), u, v),
-            Self::Rational(q) => q.flux(u, v),
+    /// [`Self::over`] on a bracket box, refused where a side is.
+    fn over_box(&self, bu: Interval, bv: Interval) -> ChartRead {
+        certified_box(bu, bv).map_or_else(
+            || ChartRead::of([Interval::refused(); 13]),
+            |(u, v)| self.over(u, v),
+        )
+    }
+}
+
+/// What a chart is over a box ([`Chart::over`]).
+struct ChartRead {
+    point: RVec3,
+    /// `(S_u, S_v)`.
+    tangents: (RVec3, RVec3),
+    /// `S_u×S_v`.
+    normal: RVec3,
+    /// `f = ⟨S, S_u×S_v⟩`.
+    flux: Interval,
+}
+
+impl ChartRead {
+    fn channels(s: RVec3, su: RVec3, sv: RVec3, n: RVec3, f: Interval) -> [Interval; 13] {
+        let each = [s, su, sv, n];
+        core::array::from_fn(|k| each.get(k / 3).map_or(f, |v| v[k % 3]))
+    }
+
+    fn of(c: [Interval; 13]) -> Self {
+        let [s, su, sv, n] = [0, 3, 6, 9].map(|k| [c[k], c[k + 1], c[k + 2]]);
+        Self {
+            point: s,
+            tangents: (su, sv),
+            normal: n,
+            flux: c[12],
         }
     }
 }
@@ -2607,7 +2646,7 @@ struct Piece {
 /// rule's argument ([`chord_polygon_flux`]'s docs) holds for any
 /// integrand these answer for.
 trait PieceIntegrand {
-    /// `f` at one collapse pair.
+    /// `f` at one collapse pair, a box as [`Breaks::over`] reads it.
     fn f(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval;
     /// `G_f = ∫_{v₀}^{top} f` at `u` by the inner rule, as its value and
     /// its remainder (zero where the inner rule is exact).
@@ -2633,6 +2672,7 @@ trait PieceIntegrand {
 /// A polynomial chart's integrand `f = ⟨S, S_u×S_v⟩`, with the
 /// curvature its remainder reads.
 pub(super) struct PolyIntegrand<'a> {
+    breaks: &'a Breaks,
     s: &'a PatchGrid,
     su: Option<&'a PatchGrid>,
     sv: Option<&'a PatchGrid>,
@@ -2640,9 +2680,15 @@ pub(super) struct PolyIntegrand<'a> {
 }
 
 impl<'a> PolyIntegrand<'a> {
-    /// The integrand of the position grid `s` and its derivative ladder.
-    fn of(s: &'a PatchGrid, [su, sv, suu, suv, svv]: [Option<&'a PatchGrid>; 5]) -> Self {
+    /// The integrand of the position grid `s` and its derivative ladder,
+    /// over knots that break at `breaks`.
+    fn of(
+        breaks: &'a Breaks,
+        s: &'a PatchGrid,
+        [su, sv, suu, suv, svv]: [Option<&'a PatchGrid>; 5],
+    ) -> Self {
         Self {
+            breaks,
             s,
             su,
             sv,
@@ -2709,7 +2755,8 @@ impl<'a> PolyIntegrand<'a> {
 
 impl PieceIntegrand for PolyIntegrand<'_> {
     fn f(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        flux_at(self.s, self.su, self.sv, u, v)
+        self.breaks
+            .over(u, v, |u, v| [flux_at(self.s, self.su, self.sv, u, v)])[0]
     }
 
     fn column(
@@ -3343,10 +3390,11 @@ impl Winding {
 /// same exact arm; and a chart whose weights vary both ways (or are
 /// equal along `v` only to rounding, the test being exact `f64`
 /// structure) takes the composite inner rule with its `f_vv` remainder.
-/// Its lunes, sups, rates and gap levers read the quotient over each box
-/// span by span ([`Quotient::over`]), and its area pads are the
-/// rational patch lane's quotient statement per hull block
-/// ([`QuotientBlocks`]).
+/// Its area pads are the rational patch lane's quotient statement per
+/// hull block ([`QuotientBlocks`]).
+///
+/// The lunes, sups, rates, gap levers and first-order bounds of either
+/// chart are read over their own boxes, span by span ([`Breaks::over`]).
 ///
 /// **`loops` is the face's outer loop and then its rings**, each in its
 /// traversal's order. Green's sum runs over every chord of every loop, so a
@@ -3460,28 +3508,20 @@ fn trimmed_rounds<T: Decide>(
             None => OuterRule::Composite(Box::new(c.integrand())),
         },
     };
-    let (s_hull, (h_su, h_sv), normal, sup_f) = match certified_box(tb_u, tb_v) {
-        Some(over) => (
-            chart.point(over.0, over.1),
-            chart.tangents(over.0, over.1),
-            chart.normal(over.0, over.1),
-            chart.flux(over.0, over.1).mag(),
-        ),
-        None => (
-            refused_vec(),
-            (refused_vec(), refused_vec()),
-            refused_vec(),
-            Interval::refused().mag(),
-        ),
-    };
+    let whole = chart.over_box(tb_u, tb_v);
+    let (s_hull, (h_su, h_sv)) = (whole.point, whole.tangents);
+    let sup_f = whole.flux.mag();
     let p_bound = s_hull[0].mag() + s_hull[1].mag() + s_hull[2].mag();
+    // The envelope's strip reaches past the trim box, by an edge's envelope
+    // at most, and the point with it.
+    let off_chart = chords.iter().map(|c| c.env.mag()).fold(0.0, f64::max);
     // Whole-box `sup|f|` and `sup g` are the PADS' levers only — the
     // vertex connectors and the sliver; the gap's is the column's,
     // below. The area RULE reads its own per-cell hulls ([`area_cell`]):
     // a whole-box hull inside a fixed-resolution midpoint rule is a pad
     // that does not shrink with the cell, which is how an ordinary
     // curved chart came out `DegenerateFace`.
-    let sup_g = norm(normal);
+    let sup_g = norm(whole.normal);
     // The chart's own metric RATE, bounded above over the trim box:
     // the door crosses each cell's chart variation to metres with it
     // rather than taking a caller's length (`TrimChord`'s docs, and
@@ -3495,14 +3535,8 @@ fn trimmed_rounds<T: Decide>(
     // which the flux's `G` integrates and which holds the area's, whose
     // columns start at the region's own lowest `v`.
     let v_reach = (kv_v.domain().1 - kv_v.domain().0).abs();
-    let (col_normal, col_f) = match certified_box(tb_u, Interval::hull(pt(kv_v.domain().0), tb_v)) {
-        Some(over) => (
-            chart.normal(over.0, over.1),
-            chart.flux(over.0, over.1).mag(),
-        ),
-        None => (refused_vec(), Interval::refused().mag()),
-    };
-    let col_g = norm(col_normal).mag();
+    let column = chart.over_box(tb_u, Interval::hull(pt(kv_v.domain().0), tb_v));
+    let (col_f, col_g) = (column.flux.mag(), norm(column.normal).mag());
     // `cost` does not count the pieces an iso chord's knot and crossing
     // cuts add, in either rule (the exact rule's cells have always been
     // counted so). The area's reads are charged to the call's entry by
@@ -3598,7 +3632,7 @@ fn trimmed_rounds<T: Decide>(
         let pad_f = poly.lune_f
             + (poly.vertex_pad + poly.sliver) * sup_f
             + poly.gap_u * col_f * v_reach
-            + poly.boundary_defect * p_bound;
+            + poly.boundary_defect * (p_bound + off_chart);
         let flux = widen(flux_raw, pad_f);
         if !entered {
             entered = true;
@@ -3729,7 +3763,7 @@ impl Polygon {
             .zip(&edge_len)
             .map(|(c, l)| l * c.env.mag())
             .sum();
-        let (mut lune_f, mut lune_g) = (0.0f64, 0.0f64);
+        let (mut lune_f, mut lune_g) = (pt(0.0), pt(0.0));
         let mut vertex_pad = 0.0f64;
         let (mut sliver, mut arc_sliver) = (0.0f64, 0.0f64);
         for c in &cells {
@@ -3749,13 +3783,10 @@ impl Polygon {
             let Some((bu, bv)) = c.hull else {
                 continue;
             };
-            let a = c.lune_pad;
-            let (hf, hc) = match certified_box(bu, bv) {
-                Some(ov) => (chart.flux(ov.0, ov.1), chart.normal(ov.0, ov.1)),
-                None => (Interval::refused(), refused_vec()),
-            };
-            lune_f += a * hf.mag();
-            lune_g += a * norm(hc).mag();
+            let a = pt(c.lune_pad);
+            let over = chart.over_box(bu, bv);
+            lune_f = lune_f + a * pt(over.flux.mag());
+            lune_g = lune_g + a * pt(norm(over.normal).mag());
         }
         let winding = Winding::of(&cells, vertex_pad, gap_u);
         Ok(Self {
@@ -3765,8 +3796,8 @@ impl Polygon {
             perimeter,
             boundary_defect,
             vertex_pad,
-            lune_f,
-            lune_g,
+            lune_f: certified_hi(lune_f),
+            lune_g: certified_hi(lune_g),
             sliver,
             arc_sliver,
             winding,
@@ -4287,6 +4318,8 @@ fn climb_area(
     }
 }
 
+#[cfg(test)]
+mod box_fuzz;
 #[cfg(test)]
 mod corner_rows;
 #[cfg(test)]
@@ -5213,7 +5246,7 @@ mod tests {
     /// that displacement can reach. Displacing Q1's diagonal outward
     /// by `env` grows the region's area by `L·env` to first order —
     /// exactly the `boundary_defect` this lane pads with, and `c·L·env`
-    /// of flux against a pad of `L·env·p_bound` with
+    /// of flux against a pad of `L·env·(p_bound + env)` with
     /// `p_bound = sup|u| + sup|v| + |c| = 2 + c`. At `c = 10` the full
     /// pad covers the displaced truth and HALF of it does not, which
     /// is the mutant this row is written for.
@@ -5253,11 +5286,11 @@ mod tests {
         let door_len = 2.0;
         let grew_flux = padded.flux.width() - bare.flux.width();
         let grew_area = padded.area.width() - bare.area.width();
-        let want_flux = 2.0 * door_len * env * (2.0 + c);
+        let want_flux = 2.0 * door_len * env * (2.0 + c + env);
         let want_area = 2.0 * door_len * env;
         assert!(
             (grew_flux - want_flux).abs() <= 1e-9 * want_flux,
-            "Q4: the flux pad is L·env·p_bound each side — wanted {want_flux:e}, grew {grew_flux:e}"
+            "Q4: the flux pad is L·env·(p_bound + env) each side — wanted {want_flux:e}, grew {grew_flux:e}"
         );
         assert!(
             (grew_area - want_area).abs() <= 1e-9 * want_area,
@@ -9202,7 +9235,7 @@ mod tests {
     /// **The rational chart's box reads enclose the chart.** Over every
     /// pair of eight ranges (whole, an end's hairline, across and on a
     /// knot, a point), the quotient's point, tangents, normal and flux
-    /// integrand (`Chart::point`, `tangents`, `normal`, `flux`) hold the
+    /// integrand ([`Chart::over`]) hold the
     /// reference chart's values at a 7×7 grid of samples in the box, on a
     /// (2, 3) chart with weights from 0.05 to 25 along `u`, and on the same
     /// chart with weights varying along `v` too. Measured (PR 7881's
@@ -9240,12 +9273,12 @@ mod tests {
                         Collapse::Over(ParamRange::new(u0, u1).unwrap()),
                         Collapse::Over(ParamRange::new(v0, v1).unwrap()),
                     );
-                    let (p, (tu, tv), n, f) = (
-                        lane.point(cu, cv),
-                        lane.tangents(cu, cv),
-                        lane.normal(cu, cv),
-                        lane.flux(cu, cv),
-                    );
+                    let ChartRead {
+                        point: p,
+                        tangents: (tu, tv),
+                        normal: n,
+                        flux: f,
+                    } = lane.over(cu, cv);
                     for a in 0..=6 {
                         for b in 0..=6 {
                             // The reference's basis is half-open: it reads the
