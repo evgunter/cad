@@ -237,6 +237,12 @@ impl<X> HeldBrackets<X> {
     pub fn read(&self) -> &Arc<X> {
         &self.read
     }
+
+    /// The record at `Interval` where every bracket certifies.
+    #[must_use]
+    pub fn whole(&self) -> Option<&Arc<X>> {
+        self.certified.then_some(&self.read)
+    }
 }
 
 impl<T: Real> Walk<T> for ValueChannel {
@@ -486,6 +492,23 @@ impl<T: crate::Decide> Lift<T, T> for Resting {
 }
 
 impl<T: crate::Decide> Walk<T> for Resting {
+    type To = T;
+}
+
+/// **Each number's slope as one that holds while a gap stays zero**
+/// ([`crate::Decide::slope_resting_on`]): the walk of a form's data
+/// ([`crate::scalar_map::slope_resting_on`]). It moves no value.
+pub(crate) struct SlopeResting<T>(pub(crate) T);
+
+impl<T> sealed::Sealed for SlopeResting<T> {}
+
+impl<T: crate::Decide> Lift<T, T> for SlopeResting<T> {
+    fn of(&self, x: T) -> T {
+        x.slope_resting_on(self.0)
+    }
+}
+
+impl<T: crate::Decide> Walk<T> for SlopeResting<T> {
     type To = T;
 }
 

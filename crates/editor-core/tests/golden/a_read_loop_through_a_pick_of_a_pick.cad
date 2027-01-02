@@ -396,7 +396,7 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
               "Drawn": {
                 "Chain": [
                   {
-                    "At": [
+                    "Start": [
                       "2:5c1db02f7111e774",
                       "3:25c9f4bf06ec6e48"
                     ]
@@ -460,7 +460,7 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
               "Drawn": {
                 "Chain": [
                   {
-                    "At": [
+                    "Start": [
                       "20:fcc5090df578e2d6",
                       "21:9c8e9dc6067c9338"
                     ]
@@ -591,7 +591,7 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
               "Drawn": {
                 "Chain": [
                   {
-                    "At": [
+                    "Start": [
                       "55:99c92f1d32b25160",
                       "56:f43c24c3588675f3"
                     ]
@@ -1153,7 +1153,14 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
                 "node": "36:4081d2611ba99515",
                 "path": [
                   {
-                    "Cap": "Start"
+                    "Cap": [
+                      "Start",
+                      {
+                        "Drawn": {
+                          "step": "29:f13892f4bb64a4c9"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -1182,7 +1189,14 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
                 "node": "17:ff2efcb465a2805e",
                 "path": [
                   {
-                    "Cap": "Start"
+                    "Cap": [
+                      "Start",
+                      {
+                        "Drawn": {
+                          "step": "11:264735ef246c9be9"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -1398,7 +1412,14 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
                 "node": "71:1ff52fad3491fae9",
                 "path": [
                   {
-                    "Cap": "Start"
+                    "Cap": [
+                      "Start",
+                      {
+                        "Drawn": {
+                          "step": "64:6fedbfc42dc5b854"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -1427,7 +1448,14 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
                 "node": "17:ff2efcb465a2805e",
                 "path": [
                   {
-                    "Cap": "Start"
+                    "Cap": [
+                      "Start",
+                      {
+                        "Drawn": {
+                          "step": "11:264735ef246c9be9"
+                        }
+                      }
+                    ]
                   }
                 ]
               }

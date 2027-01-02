@@ -64,13 +64,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use std::error::Error;
 
 use pncad::authoring::{p2, polygon};
 use pncad::document::{
-    Doc, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    Doc, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    SweepMotion,
 };
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
-use pncad::prelude::{Bulge, End, Open, Start, Via};
+use pncad::prelude::{Bulge, End, Start, Via, start};
 use pncad::profile::SketchPlane;
 use pncad::profile::{ConstructedLoop, ConstructedSegment};
 use pncad::sweep::skin::{Section, loft_geometry, loft_parameters, sweep_geometry};
@@ -78,6 +80,7 @@ use pncad::sweep::{SketchSegment, segment_curve, sweep_places};
 use pncad::topo::readback::euler_counts;
 
 use crate::scalar::frame_across;
+use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
 use pncad::geom_core::Tol;
 
@@ -94,8 +97,7 @@ fn chain(s: f64, tol: Tol) -> Section<ConstructedLoop<f64>> {
     // the apex at x = 2 + 0.125, y = 0.5 — and bulge_from_via returns
     // 0.25 back from it.
     let p = |x: f64, y: f64| Point2::new(x * s, y * s);
-    let loop_ = Open
-        .at(p(0.0, 0.0))
+    let loop_ = start(p(0.0, 0.0))
         .line_to(p(2.0, 0.0), tol)
         .and_then(|t| {
             t.arc_to(
@@ -196,8 +198,7 @@ pub fn narration(tol: Tol) {
     // `OpenPath`. `geom::compose_chain` joins curves, so each leg has to be
     // one first: the caller takes the leg out and converts it
     // (`segment_curve`).
-    let arc_path = Open
-        .at(Point2::new(0.0, 0.0))
+    let arc_path = start(Point2::new(0.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(3.0, 3.0),
@@ -550,19 +551,21 @@ fn corner_points(body: &pncad::topo::Body<f64>) -> Vec<[f64; 3]> {
 
 /// The S-duct as a document, and its sweep: a square carried along a
 /// quarter arc to the left and one to the right.
+fn s_duct_doc(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
+    build_s_duct(tol).unwrap_or_else(|err| panic!("the S-duct's document is refused: {err}"))
+}
+
 // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
 // a drawn loop or path is lifted from its recording and wrapped by hand,
 // where Python hands it to `Node.profile` or `Node.path`.
-fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
+fn build_s_duct(tol: Tol) -> Result<(ProfileDoc, RecipeNodeId), Box<dyn Error>> {
     let drawn = |loop_: LoopProgram<Formula>| ProfileProgram {
         loops: vec![loop_.into()],
         ids: Vec::new(),
         on: None,
     };
-    let square =
-        LoopProgram::rectangle(0.0, 0.0, 2.0 * ELBOW_H, 2.0 * ELBOW_H).expect("a finite square");
-    let s = Open
-        .at(p2(0.0, 0.0))
+    let square = LoopProgram::rectangle(0.0, 0.0, 2.0 * ELBOW_H, 2.0 * ELBOW_H)?;
+    let s = start(p2(0.0, 0.0))
         .toward(1.0, 0.0, tol)
         .and_then(|t| t.arc_to(End { p: p2(S_R, S_R) }, tol))
         .and_then(|t| {
@@ -577,30 +580,27 @@ fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
         .expect("the S is two tangent quarter arcs");
     let s = LoopProgram::from_recorded(&s.program).expect("a recording lifts");
 
-    let blank = Doc::empty_derived("s_duct", tol);
-    let mut doc = Recording::start(&blank, tol);
-    let square = doc
-        .insert(Node::Profile(drawn(square)))
-        .expect("the section");
-    let path = doc.insert(Node::Path(drawn(s))).expect("the path");
-    let duct = doc
-        .insert(Node::Sweep {
-            profile: square.into(),
+    let empty = Doc::empty_derived("s_duct", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let square = rec.insert(Node::Profile(drawn(square)))?;
+    let path = rec.insert(Node::Path(drawn(s)))?;
+    let duct = rec.insert(Node::Sweep {
+        section: square.into(),
+        motion: SweepMotion::Path {
             path: path.into(),
             // The path's left is the section's +y, so the S bends that
             // way first.
-            heading: Formula::turn_over(4).expect("a quarter turn"),
-        })
-        .expect("the sweep");
-    (doc.finish().expect("every edit applied").doc, duct)
+            heading: Formula::turn_over(4)?,
+        },
+    })?;
+    Ok((rec.finish()?.doc, duct))
 }
 
 /// The S-duct's recipe, as a document the GUI can open: the duct placed
 /// in the world.
 pub fn s_duct_gallery_document(tol: Tol) -> ProfileDoc {
-    let (doc, duct) = s_duct_document(tol);
-    let placed = crate::world::place_in_world(&doc, duct, tol);
-    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+    let (doc, duct) = s_duct_doc(tol);
+    with_product(&doc, duct, tol)
 }
 
 /// **The S-duct's stop, held to Pappus.** The path is planar and carries
@@ -608,9 +608,9 @@ pub fn s_duct_gallery_document(tol: Tol) -> ProfileDoc {
 /// outline through the leg's length: `V = (2h)²·L` and
 /// `A = 8h·L + 2·(2h)²`, with `L = πR` for two quarter turns.
 fn s_duct_stop(tol: Tol) -> TourStop {
-    let (doc, duct) = s_duct_document(tol);
-    let ev = crate::world::evaluated(&doc, tol);
-    let body = crate::world::body_of(&ev, duct, tol);
+    let (doc, duct) = s_duct_doc(tol);
+    let ev = evaluated(&doc, tol);
+    let body = body_of(&ev, duct, tol);
 
     let side = 2.0 * ELBOW_H;
     let length = PI * S_R;

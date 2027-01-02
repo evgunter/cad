@@ -5,7 +5,7 @@
 //! reads a `Face`), so a pose definition is evaluated when its reader
 //! is, after every operation it reaches ([`crate::Doc::read_ports`] puts
 //! them upstream of the reader). One door, [`eval_pose`], answers an
-//! operation's pose output (a revolve's axis) and a pose
+//! operation's pose output (the axis a revolve or a screw turns about) and a pose
 //! definition alike; a definition reading another pose reads it through
 //! the same door.
 //!
@@ -16,7 +16,7 @@
 //! degenerate case ([`PoseConstruction`]).
 
 use geom_brep::OutwardNormal;
-use geom_core::{Decide, Point3, RigidMotion, Tol, UnitVec3, UnitVec3Error, Vec3};
+use geom_core::{Decide, Point2, Point3, RigidMotion, Tol, UnitVec3, UnitVec3Error, Vec3};
 
 use super::{
     AXIS_DIRECTION_ROLE, DirectionRefusal, PLANE_NORMAL_ROLE, View, band, frame_axes,
@@ -26,7 +26,7 @@ use crate::eval::{Frame, NodeErrorKind, ValuePayload};
 use crate::expr::{VarEnv, eval_var};
 use crate::mate::PoseSymmetry;
 use crate::names;
-use crate::node::Node;
+use crate::node::{Node, SlotId};
 use crate::pose::{
     AxisLine, Carrier, CutOf, FlagLine, PoseConstruction, PoseDef, PoseRead, PoseReadFault,
     PoseValue, RoleRead,
@@ -89,8 +89,8 @@ fn carried_frame<T: Decide>(
 ) -> Result<RigidMotion<T>, NodeErrorKind> {
     frame_axes(
         motion.transform_point(f.origin()),
-        motion.transform_vec(f.u().get()),
-        motion.transform_vec(f.v().get()),
+        motion.transform_vec(f.linear().c0),
+        motion.transform_vec(f.linear().c1),
         b,
     )
     .map_err(DirectionRefusal::node_error)
@@ -414,7 +414,11 @@ fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         | VarDef::Select(_)
         | VarDef::Pick(_)
         | VarDef::Source(_)
-        | VarDef::Index(_) => {
+        | VarDef::Threads(_)
+        | VarDef::Size(_)
+        | VarDef::Index(_)
+        | VarDef::Text(_)
+        | VarDef::Font(_) => {
             return Err(NodeErrorKind::UnresolvedRead { slot, var });
         }
     };
@@ -426,7 +430,8 @@ fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     Ok(value)
 }
 
-/// **An operation's pose output**: a revolve's axis, the lift of its 2-D axis line through its profile's plane.
+/// **An operation's pose output**: the axis a revolve or a screw turns its
+/// section about, lifted out of the section's plane, or a datum's frame.
 fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     results: &View<'_, T>,
@@ -437,42 +442,13 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     tol: Tol,
 ) -> Result<Posed<T>, NodeErrorKind> {
     let value = value_as(results, node, super::super::family::BODY)?;
+    if let Some(turning) = doc.node(node)
+        && turning.axis_port() == Some(port)
+        && let Some((seat, &section)) = turning.axis_section()
+    {
+        return turned_about(doc, results, turning, (seat, section), env, tol);
+    }
     match (&value.payload, doc.node(node)) {
-        (_, Some(revolve @ Node::Revolve { profile, axis, .. })) if port == 1 => {
-            let at = super::super::read_at(doc, OperandSlot::Profile, *profile)?;
-            let ValuePayload::Profile(drawn) =
-                &value_as(results, at, super::super::family::PROFILE)?.payload
-            else {
-                return Err(NodeErrorKind::MissingInput { input: at });
-            };
-            let vals = slots::eval_slots(doc, revolve, env)
-                .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
-            let sweep::RevolveAxis { origin, dir } =
-                super::revolve_axis(doc, *axis, results, &vals)?;
-            // The sweep's own arithmetic (`sweep::revolve`'s authored
-            // axis frame): the origin placed as a point, the direction
-            // decided in the sketch and turned by the plane's frame, so
-            // the line this port answers, heading included, is the axis
-            // the body's revolution walls carry, whichever side of it the
-            // profile lies on.
-            let plane = drawn.validated.plane();
-            let sketch = pose_unit(
-                Vec3::new(dir.x, dir.y, T::zero()),
-                AXIS_DIRECTION_ROLE,
-                band(tol)?,
-            )
-            .map_err(DirectionRefusal::node_error)?;
-            // In the revolve's own coordinates, the ones its profile is
-            // drawn in, whatever frame its body was then read into: the
-            // frame the profile is drawn on, where it is drawn on one.
-            Ok(Posed {
-                value: PoseValue::axis_through(plane.to_world(origin), plane.frame().turn(sketch)),
-                frame: drawn
-                    .frame
-                    .as_ref()
-                    .map_or(Frame::Own, |d| d.frame().clone()),
-            })
-        }
         // A datum's frame: its target's axes where its bundle placed them.
         (ValuePayload::Datum(datum), Some(Node::Datum { .. })) if port == 0 => Ok(Posed {
             value: PoseValue::Frame(*datum.frame()),
@@ -491,6 +467,70 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             Err(super::wrong_operand(value, node, expected))
         }
     }
+}
+
+/// **The axis that `node` turns its section about**, `section` read at
+/// `seat` ([`Node::axis_section`]), lifted out of the section's plane.
+fn turned_about<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &View<'_, T>,
+    node: &Node<ProfileProgram>,
+    (seat, section): (OperandSlot, VarId),
+    env: &VarEnv<T>,
+    tol: Tol,
+) -> Result<Posed<T>, NodeErrorKind> {
+    let at = super::super::read_at(doc, seat, section)?;
+    let (plane, frame) = match seat {
+        // An outline is drawn in the screw's own coordinates.
+        OperandSlot::Outline => (profile::SketchPlane::xy(), Frame::Own),
+        _ => {
+            let ValuePayload::Profile(drawn) =
+                &value_as(results, at, super::super::family::PROFILE)?.payload
+            else {
+                return Err(NodeErrorKind::MissingInput { input: at });
+            };
+            // In the body's own coordinates, the ones its profile is
+            // drawn in, whatever frame the body was then read into:
+            // the frame the profile is drawn on, where it is drawn on
+            // one.
+            let frame = drawn.frame.as_ref();
+            (
+                *drawn.validated.plane(),
+                frame.map_or(Frame::Own, |d| d.frame().clone()),
+            )
+        }
+    };
+    let vals = slots::eval_slots(doc, node, env)
+        .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
+    let Some(&line) = node.turned_line() else {
+        // A screw across its section turns about the section's
+        // normal, through the point it is written with.
+        let at = Point2::new(
+            super::slot_scalar(&vals, SlotId::AcrossX),
+            super::slot_scalar(&vals, SlotId::AcrossY),
+        );
+        return Ok(Posed {
+            value: PoseValue::axis_through(plane.to_world(at), plane.normal()),
+            frame,
+        });
+    };
+    let sweep::RevolveAxis { origin, dir } = super::turned_axis(doc, line, results, &vals)?;
+    // The sweep's own arithmetic (`sweep::revolve`'s authored
+    // axis frame): the origin placed as a point, the direction
+    // decided in the sketch and turned by the plane's frame, so
+    // the line this port answers, heading included, is the axis
+    // the body's walls carry, whichever side of it the section lies
+    // on.
+    let sketch = pose_unit(
+        Vec3::new(dir.x, dir.y, T::zero()),
+        AXIS_DIRECTION_ROLE,
+        band(tol)?,
+    )
+    .map_err(DirectionRefusal::node_error)?;
+    Ok(Posed {
+        value: PoseValue::axis_through(plane.to_world(origin), plane.frame().turn(sketch)),
+        frame,
+    })
 }
 
 /// **A pose definition, bound** at the lane scalar.
@@ -856,7 +896,7 @@ pub(crate) fn flip<T: Decide>(
         // A half-turn about the frame's own x: `u` kept, `v` and the
         // normal reversed.
         Err(PoseValue::Frame(f)) => PoseValue::Frame(
-            frame_axes(f.origin(), f.u().get(), -f.v().get(), b)
+            frame_axes(f.origin(), f.linear().c0, -f.linear().c1, b)
                 .map_err(DirectionRefusal::node_error)?,
         ),
         Err(PoseValue::Flag(flag)) => PoseValue::Flag(flag.flipped()),
@@ -1430,7 +1470,7 @@ pub(crate) fn key_words<T: Decide>(
     Ok((!out.is_empty()).then_some(out))
 }
 
-/// **The words of the line a revolve turns about**
+/// **The words of the line a revolve or a screw turns about**
 /// ([`crate::eval::tag::line_arm`]). A piece is keyed by where its step is
 /// written and not by the step's id: the content key of the profile that
 /// draws it, among the read's upstream keys, holds the program and no id,
@@ -1612,7 +1652,11 @@ fn walk<T: Decide>(
             | VarDef::Pose2(_)
             | VarDef::Pick(_)
             | VarDef::Source(_)
-            | VarDef::Index(_),
+            | VarDef::Threads(_)
+            | VarDef::Size(_)
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_),
         )
         | None => {
             out.push(PoseWord::Tag(w::OUTPUT));
@@ -1662,7 +1706,7 @@ mod held_text {
         let source = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
-            predicate: Some(topo::PoseQueryRead::UnitNorm.erased()),
+            predicate: topo::PoseQueryRead::UnitNorm.erased(),
             terminal_sliver: false,
         };
         let got = super::degenerate(UnitVec3Error::Escalated(source), PoseConstruction::Through);

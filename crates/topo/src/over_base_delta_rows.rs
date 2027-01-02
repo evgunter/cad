@@ -30,9 +30,7 @@ fn apex_past_the_box<T: Decide + AtRestPolicy>() -> Body<T> {
         T::from_f64(-1000.5),
     ))
     .expect("a translation");
-    crate::transform::map_isometry(&cap, &crate::Isometry::Proper(down))
-        .expect("the cap maps")
-        .body
+    crate::transform::map_isometry(&cap, &crate::Isometry::Proper(down)).expect("the cap maps")
 }
 
 /// **A body past the session box with every edge inside it reaches the

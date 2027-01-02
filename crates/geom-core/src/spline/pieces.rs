@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 
 use crate::exact::Expansion;
 use crate::real::Real;
+use crate::spline::SpanLocate;
 
 /// The largest `n` whose every binomial is an exact `f64`:
 /// `C(56, 28) < 2⁵³`, and `C(57, 25)` is the first that is not
@@ -214,7 +215,8 @@ pub fn binomial_rounded(n: usize, k: usize) -> f64 {
 /// threefold), and where `α` is 0 or 1, as at every step on a whole Bézier
 /// span, a coefficient passes through to the bit. Two equal coefficients
 /// are the price: their combination is a rounding from them, where a zero
-/// difference would keep it exact.
+/// difference would keep it exact. A channel that may be one constant, a
+/// weight above all, is read by [`channel_row`].
 ///
 /// The work is the degree's square, two triangles of steps:
 /// - de Boor's at `u0`, whose last entry of level `n − k` is
@@ -262,6 +264,63 @@ fn row_over<T: Real, V: Copy + Add<Output = V> + Mul<T, Output = V>>(
         }
     }
     Some(row)
+}
+
+/// **The one plain constant a channel is over a span**, where every active
+/// coefficient is it to the bit and it is finite ([`SpanLocate::plain_constant`]): the basis
+/// sums to one, so the channel is that constant over the whole span, and so
+/// is every row of it, exactly and at every scalar. A value that moves or
+/// carries a symbol is none.
+pub(super) fn one_constant<T: SpanLocate>(active: impl IntoIterator<Item = T>) -> Option<T> {
+    let mut active = active.into_iter();
+    let first = active.next()?;
+    let bits = (first.plain_constant())
+        .filter(|v| v.is_finite())?
+        .to_bits();
+    active
+        .all(|x| x.plain_constant().is_some_and(|v| v.to_bits() == bits))
+        .then_some(first)
+}
+
+/// **[`span_row`] of one scalar channel, a constant handed on and not
+/// stepped** ([`one_constant`]). So a polynomial curve's weights stay its one
+/// weight, and their derivative is zero, where the steps would leave each a
+/// rounding from it.
+///
+/// `None` as [`span_row`]'s.
+pub fn channel_row<T: SpanLocate>(
+    active: &[T],
+    knots: &[T],
+    first: usize,
+    ends: (T, T),
+) -> Option<Vec<T>> {
+    match one_constant(active.iter().copied()) {
+        Some(c) => Some(vec![c; active.len()]),
+        None => span_row(active, knots, first, ends),
+    }
+}
+
+/// **[`channel_row`] of each of the `N` channels** of the control points
+/// `active`, as control points.
+///
+/// `None` as [`span_row`]'s, and for no control points.
+pub fn channel_rows<T: SpanLocate, const N: usize>(
+    active: &[[T; N]],
+    knots: &[T],
+    first: usize,
+    ends: (T, T),
+) -> Option<Vec<[T; N]>> {
+    let mut out = active.to_vec();
+    for c in 0..N {
+        let channel: Vec<T> = active.iter().map(|q| q[c]).collect();
+        for (q, x) in out
+            .iter_mut()
+            .zip(channel_row(&channel, knots, first, ends)?)
+        {
+            q[c] = x;
+        }
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 /// **[`span_row`] over a window anywhere in the span's closure**, its ends

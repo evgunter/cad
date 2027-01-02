@@ -44,7 +44,7 @@ fn mm(x: f64) -> Formula {
 }
 
 fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
-    let mut steps = vec![ProgramStep::At([mm(points[0][0]), mm(points[0][1])])];
+    let mut steps = vec![ProgramStep::Start([mm(points[0][0]), mm(points[0][1])])];
     for p in &points[1..] {
         steps.push(ProgramStep::LineTo(ProgramTarget::Point([
             mm(p[0]),
@@ -728,7 +728,10 @@ fn a_range_builds_down_to_a_quarter_on_a_hollow_body() {
     let mut t = Tally::default();
     let mut bodies = 0;
     for (tag, open) in [("closed", Vec::new()), ("open", vec![faces[0].clone()])] {
-        let (doc, target) = mint(&base.doc, Node::shell(base.target, mm(3.0), open));
+        let (doc, target) = mint(
+            &base.doc,
+            Node::shell(base.target, mm(3.0), crate::fixture::flat(open)),
+        );
         let ev = eval(&doc);
         if ev.usable(target).is_err() {
             println!("hollow-{tag}: the shell does not build");

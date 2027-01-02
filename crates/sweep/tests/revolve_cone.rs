@@ -44,13 +44,14 @@ fn a_revolved_wall_stores_its_run_over_its_rise() {
         ])]);
         let t = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap();
         let wall = t.walls()[0][1].expect("the slant wall");
-        let Ok(Surface::Cone { slope, .. }) = t.body.face_surface(wall) else {
+        let Ok(Surface::Cone(cone)) = t.body.face_surface(wall) else {
             panic!("the slant wall is a cone");
         };
         assert_eq!(
-            slope.get().to_bits(),
+            cone.slope().get().to_bits(),
             (run / rise).to_bits(),
-            "{run} over {rise}: stored {slope:?}"
+            "{run} over {rise}: stored {:?}",
+            cone.slope()
         );
     }
 }
@@ -74,12 +75,12 @@ fn cone_full_revolve_has_an_apex_and_certifies() {
         Ok(Surface::Plane { .. })
     ));
     let slant = t.walls()[0][1].expect("slant wall");
-    let Ok(&Surface::Cone { frame, slope, .. }) = t.body.face_surface(slant) else {
+    let Ok(&Surface::Cone(cone)) = t.body.face_surface(slant) else {
         panic!("slant wall is a cone");
     };
-    let apex = frame.origin();
+    let apex = cone.apex();
     assert!(apex.distance(geom_core::Point3::new(0.0, 1.0, 0.0)) < 1e-12);
-    assert!((slope.get() - 1.0).abs() < 1e-12);
+    assert!((cone.slope().get() - 1.0).abs() < 1e-12);
     assert_eq!(t.walls()[0][2], None);
     let RevolvedKind::Full { meridians, .. } = &t.kind else {
         panic!("full revolve");

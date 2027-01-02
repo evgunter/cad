@@ -26,7 +26,7 @@ from pncad import (
     NamePat,
     LoftMatch,
     Node,
-    Open,
+    start,
     Pose2Def,
     StationMove,
     VarName,
@@ -861,6 +861,45 @@ class TestStepExport(unittest.TestCase):
         self.assertEqual(instance.within, [], "and nothing holds it")
         self.assertIn("relationship=None, within=[])", repr(instance))
         self.assertEqual(instance.eps_in, report.eps_in, "one part, one ε_in")
+        self.assertEqual(report.passed_over, [], "the kernel's own export is all read")
+        self.assertEqual(report.findings, [], "one solid has no other to meet")
+
+    def test_what_lies_between_a_files_solids_is_on_the_report(self):
+        """Two boxes that overlap come back as the two that they were, and
+        the report says that they overlap."""
+        doc = Doc()
+        low = unit_box(doc, 1 * m, 1 * m, 1 * m)
+        half = (0.5 * m, 2 * m)
+        high = slab(doc, half, half, half, on=low)
+        both = doc.insert(Node.assemble([low, high]))
+        report = import_step(evaluate(doc).step_string(both))
+        self.assertEqual(len(report.instances), 2)
+        self.assertEqual([row.index for row in report.instances], [0, 1])
+        self.assertNotEqual(report.findings, [])
+        for finding in report.findings:
+            self.assertIsInstance(finding, pncad.ValidationFinding)
+            self.assertEqual(finding.solids, (0, 1))
+            self.assertIn("solids=(0, 1))", repr(finding))
+
+    def test_what_the_import_did_not_read_is_on_the_report(self):
+        """A plane of construction geometry beside the box changes
+        nothing in the body, and the report names it."""
+        doc = Doc()
+        box = unit_box(doc, 1 * m, 1 * m, 1 * m)
+        step = evaluate(doc).step_string(box)
+        end = step.rindex("ENDSEC;")
+        beside = (
+            "#900001 = CONSTRUCTIVE_GEOMETRY_REPRESENTATION('',(#900002),#900003);\n"
+            "#900002 = PLANE('',#900004);\n"
+            "#900003 = GEOMETRIC_REPRESENTATION_CONTEXT('','',3);\n"
+            "#900004 = AXIS2_PLACEMENT_3D('',#900005,$,$);\n"
+            "#900005 = CARTESIAN_POINT('',(0.,0.,5.));\n"
+        )
+        (row,) = import_step(step[:end] + beside + step[end:]).passed_over
+        self.assertEqual(
+            (row.id, row.keyword, row.representation, row.why),
+            (900002, "PLANE", 900001, "not_the_parts_shape"),
+        )
 
     def test_the_report_is_frozen(self):
         """A report is a VALUE: it is restated by importing again,
@@ -1154,7 +1193,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
     @staticmethod
     def square(doc, x0=0.0, side=1.0):
         chain = (
-            Open.at((x0 * m, 0 * m))
+            start((x0 * m, 0 * m))
             .line_to(((x0 + side) * m, 0 * m))
             .line_to(((x0 + side) * m, side * m))
             .line_to((x0 * m, side * m))
@@ -1199,7 +1238,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         # `unbuilt_end`.
         doc = Doc()
         chain = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((2 * m, 0 * m))
             .line_to((2 * m, 1 * m))
             .line_to((1 * m, 1 * m))
@@ -1311,7 +1350,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         # so `profile_program_refused` cannot be inserted.
         with self.assertRaises(pncad.PathError):
             (
-                Open.at((0 * m, 0 * m))
+                start((0 * m, 0 * m))
                 .line_to((1 * m, 0 * m))
                 .toward(0.0, 1.0)
                 .fillet(50 * m)
@@ -1372,7 +1411,7 @@ class TestTheWholeProgramEdit(unittest.TestCase):
     def chain(points):
         """A closed polygon through `points`, and the handle of each of
         its steps as its verb returned it."""
-        path = Open.at((points[0][0] * m, points[0][1] * m))
+        path = start((points[0][0] * m, points[0][1] * m))
         steps = [path.step]
         for x, y in points[1:]:
             path = path.line_to((x * m, y * m))
@@ -1493,9 +1532,9 @@ class TestAuthoredStepHandles(unittest.TestCase):
     list."""
 
     def setUp(self):
-        start = Open.at((0 * m, 0 * m)).toward(1, 0)
-        self.bind = start.step
-        opened = start.fillet(0.5 * m)
+        entry = start((0 * m, 0 * m)).toward(1, 0)
+        self.bind = entry.step
+        opened = entry.fillet(0.5 * m)
         self.fillet = opened.step
         far = opened.toward(0, 1).to((2 * m, 2 * m))
         self.far = far.step

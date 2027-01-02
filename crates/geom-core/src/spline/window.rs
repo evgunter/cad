@@ -96,6 +96,18 @@ impl<'a, T: SpanLocate> KnotPiece<'a, T> {
         self.held_ends
     }
 
+    /// The whole knot span the piece lies in, as a piece of its own.
+    pub fn whole(&self) -> Self {
+        let (at, places) = (self.span.index(), self.span.knots_f64_interim().knots());
+        // Indexing justified: a span's index and the one after it are knots
+        // of the vector it was located on, which the held ones are beside.
+        Self {
+            ends: (places[at], places[at + 1]),
+            held_ends: (self.knots[at], self.knots[at + 1]),
+            ..*self
+        }
+    }
+
     /// **The piece's homogeneous Bernstein net**: `homogeneous(i)` is the
     /// curve's control `i` as `(w·P, w)`, its weight last, and each channel
     /// is restricted by the scalar's own body

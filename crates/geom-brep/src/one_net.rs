@@ -29,7 +29,7 @@ use core::ops::{Add, Mul};
 use geom::NurbsSurface;
 use geom_core::k_stats::{Pick, steer};
 use geom_core::spline::Knots;
-use geom_core::spline::pieces::span_row;
+use geom_core::spline::pieces::{channel_row, span_row};
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
 
 geom_core::decisions! {
@@ -146,9 +146,9 @@ fn reversed<T: Decide>(net: NurbsSurface<T>, back_u: bool, back_v: bool) -> Nurb
 /// `[0, 1]`: [`farthest_pair`] and the knots' charge. `None` where the
 /// degrees, multiplicities or weights differ.
 fn part_on_one_basis<T: Decide>(a: &NurbsSurface<T>, b: &NurbsSurface<T>) -> Option<T> {
-    let weights = a.weights().iter().zip(b.weights());
+    let weights = a.held_weights().iter().zip(b.held_weights());
     if a.control_counts() != b.control_counts()
-        || a.weights().len() != b.weights().len()
+        || a.held_weights().len() != b.held_weights().len()
         || !weights.into_iter().all(|(&w, &x)| same(w, x))
     {
         return None;
@@ -168,7 +168,7 @@ fn part_on_one_basis<T: Decide>(a: &NurbsSurface<T>, b: &NurbsSurface<T>) -> Opt
             })
             .unwrap_or((T::one(), T::one()))
     };
-    let (lightest, heaviest) = ends(a.weights());
+    let (lightest, heaviest) = ends(a.held_weights());
     Some(far + (cu + cv) * diagonal(a.control()) * (heaviest / lightest))
 }
 
@@ -401,17 +401,19 @@ fn spans_from<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> Option<Vec<Pi
             };
             for row in i - pu..=i {
                 let at = row * across + j - pv..row * across + j + 1;
-                let weights = patch.weights().get(at.clone())?;
+                let weights = patch.held_weights().get(at.clone())?;
                 let from: Vec<_> = (patch.control().get(at)?.iter().zip(weights))
                     .map(|(&q, &w)| (p - q) * w)
                     .collect();
                 let ends = (*tv.get(j)?, *tv.get(j + 1)?);
                 piece.from.extend(span_row(&from, tv, j - pv, ends)?);
-                piece.weights.extend(span_row(weights, tv, j - pv, ends)?);
+                piece
+                    .weights
+                    .extend(channel_row(weights, tv, j - pv, ends)?);
             }
             let ends = (*tu.get(i)?, *tu.get(i + 1)?);
             piece.from = along_u(&piece.from, pv + 1, |c| span_row(c, tu, i - pu, ends))?;
-            piece.weights = along_u(&piece.weights, pv + 1, |c| span_row(c, tu, i - pu, ends))?;
+            piece.weights = along_u(&piece.weights, pv + 1, |c| channel_row(c, tu, i - pu, ends))?;
             out.push(piece);
         }
     }

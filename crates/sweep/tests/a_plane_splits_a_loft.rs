@@ -426,7 +426,7 @@ fn past_the_knot(d: f64) -> Plane {
 
 /// **A cut at a loft's knot, or within a few ε of it, is two halves**, by
 /// the plane and by a block on each side of it: at the knot, one float step
-/// to either side, and at ±0.3, ±1 and ±30 ε. Each edge the plane cuts
+/// to either side, and at ±0.3, ±1, ±3, ±9 and ±30 ε. Each edge the plane cuts
 /// leaves a sliver of a knot span on one half or the other, which is no
 /// feature of the solid. Red where such a sliver is a refusal: of the
 /// crossing at the edge's end, or of the wall's row it is a part of.
@@ -447,6 +447,10 @@ fn a_barrel_cut_beside_its_knot_is_two_halves() {
         -0.3 * e,
         e,
         -e,
+        3.0 * e,
+        -3.0 * e,
+        9.0 * e,
+        -9.0 * e,
         30.0 * e,
         -30.0 * e,
     ] {
@@ -538,25 +542,6 @@ fn a_leaning_wall_cut_a_few_eps_from_its_knot_is_two_halves() {
     }
 }
 
-/// **A cut 3 to 9 ε from where the barrel is widest refuses by name**: the
-/// divider the star draws square to each corner edge lies that near the
-/// plane
-/// (`work/sectarms/a-divider-the-star-picks-itself-refuses-where-it-lies-a-few-eps-off-the-plane.md`).
-#[test]
-fn a_barrel_cut_a_few_eps_from_its_widest_refuses_on_a_divider() {
-    let loft = knotted();
-    for k in [3.0, -3.0, 9.0, -9.0] {
-        let got = split(&loft, past_the_knot(k * tol().eps()));
-        assert!(
-            matches!(
-                got,
-                Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
-            ),
-            "{k} ε past the knot: {got:?}"
-        );
-    }
-}
-
 #[test]
 fn a_barrel_cut_along_is_two_halves() {
     halves(BARREL, ALONG);
@@ -586,9 +571,8 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
 ///
 /// Where both leave it to one side with the material round them, a waist's
 /// ring, the plane cuts, and that side is two solids that touch along the
-/// ring, as a prism over the same outline is. *Not yet*: a block that takes
-/// the same side refuses
-/// (`work/sectarms/a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal.md`).
+/// ring, as a prism over the same outline is, and as a block that takes the
+/// same side leaves (`a_spline_edge_lying_in_a_face.rs`).
 #[test]
 fn a_plane_holding_a_ring_edge_cuts_or_only_touches() {
     let x = Vec3::new(1.0, 0.0, 0.0);
