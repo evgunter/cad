@@ -1,8 +1,7 @@
 """`Doc.thread` cuts a thread from a size in one call.
 
 What is checked here is what the call writes and what a person is told.
-The Rust example `thread_by_size` builds the threads and holds their
-volumes.
+`crates/pncad/tests/all.rs` builds the threads and holds their volumes.
 """
 
 import unittest
