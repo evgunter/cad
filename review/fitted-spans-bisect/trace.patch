@@ -1,0 +1,49 @@
+diff --git a/crates/geom-brep/src/curve_pair/walk.rs b/crates/geom-brep/src/curve_pair/walk.rs
+index 939599a5ee9..35e3d51c6be 100644
+--- a/crates/geom-brep/src/curve_pair/walk.rs
++++ b/crates/geom-brep/src/curve_pair/walk.rs
+@@ -1945,6 +1945,15 @@ fn strayed<T: geom::StoresFoot>(
+         shown(far - zero - parts((ra, pa, s), (rb, pb, t)))
+             || any_apart_by((ra, pa), (rb, pb), |bound| shown(bound - zero))
+     });
++    if !own && std::env::var_os("STRAY_TRACE").is_some() {
++        for (n, r, p, u) in [("a", ra, pa, s), ("b", rb, pb, t)] {
++            let arc = p.out_to(u);
++            let near = |x: &&T| (format!("{x:?}").parse::<f64>().unwrap_or(9e9) - format!("{u:?}").parse::<f64>().unwrap_or(0.0)).abs() < 1e-3;
++            let net = r.curve().whole_net();
++            eprintln!("  {n} kind {:?} accel {:?} reach {:?} arc {:?} seam {:?} creases {:?} domain {:?} near knots {:?}", r.curve().kind(), r.accel_over(arc), r.reach(arc), (arc.a, arc.b), r.seam, r.creases, net.map(|n| (n.knot_values().values().first().copied(), n.knot_values().values().last().copied())), net.map(|n| n.knot_values().values().iter().filter(near).collect::<Vec<_>>()));
++        }
++        eprintln!("STRAY gap {:?} off_a {:?} off_b {:?} far {:?} pa {:?} pb {:?} s {:?} t {:?}", (ra.curve().eval(s) - rb.curve().eval(t)).norm(), ra.off_chord(pa, s), rb.off_chord(pb, t), far, (pa.a, pa.b, pa.depth), (pb.a, pb.b, pb.depth), s, t);
++    }
+     (!own).then(|| wanting.then(route))
+ }
+ 
+diff --git a/crates/geom-brep/src/props/quad/rotational.rs b/crates/geom-brep/src/props/quad/rotational.rs
+index cf896cd63b0..ec65a436cc9 100644
+--- a/crates/geom-brep/src/props/quad/rotational.rs
++++ b/crates/geom-brep/src/props/quad/rotational.rs
+@@ -2506,6 +2506,7 @@ fn side_of<T: Decide>(
+             },
+             removable,
+         );
++        if std::env::var_os("SIDE_TRACE").is_some() { eprintln!("SIDE round {round} stop {stop:?} whole {:?} total {:?} removable {removable:e} cost {} edges {:?}", whole, total, cost(round), entries.iter().map(|e| e.len()).collect::<Vec<_>>()); }
+         let side = match mean_width_side(FaceRead::AreaSide, (whole, total), band) {
+             Ok(Sign::Zero) => Err(PropsError::DegenerateFace),
+             Ok(side) => Ok(MaterialSign::Encoded(if both { side.flip() } else { side })),
+diff --git a/crates/topo/src/props.rs b/crates/topo/src/props.rs
+index c20bf1dba76..7bc02236f76 100644
+--- a/crates/topo/src/props.rs
++++ b/crates/topo/src/props.rs
+@@ -983,10 +983,10 @@ fn round_hook<T: AtRestPolicy>(
+             FaceRead::Resume(window, held) => whole(window, Some(held)),
+             FaceRead::Zero => match cells(CellRounds::Every(0))? {
+                 Some(read) => Ok(Some(LaneReading::Cells(read))),
+-                None => whole(RoundWindow::at(0), None),
++                None => whole((if std::env::var_os("R0_BUDGET").is_some() { RoundWindow::at(0).within(1 << 22) } else { RoundWindow::at(0) }), None),
+             },
+             FaceRead::Entered(face) => lane
+-                .entered_face_rounds(face, sense, band, RoundWindow::at(0), about, resolution)
++                .entered_face_rounds(face, sense, band, (if std::env::var_os("R0_BUDGET").is_some() { RoundWindow::at(0).within(1 << 22) } else { RoundWindow::at(0) }), about, resolution)
+                 .map(|run| Some(LaneReading::Whole(run))),
+             FaceRead::Cells(rounds) => match cells(CellRounds::Each(rounds))? {
+                 Some(read) => Ok(Some(LaneReading::Cells(read))),
