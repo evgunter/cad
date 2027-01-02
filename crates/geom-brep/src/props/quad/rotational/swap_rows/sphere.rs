@@ -1229,6 +1229,100 @@ fn tiny_and_near_full_faces_hold_or_refuse() {
     );
 }
 
+/// **A face of one loop is first read at the round that decides its side**:
+/// round 0 leaves a small disc's area, or the area outside the loop round
+/// everything but it, straddling the band, and says so; the first reading
+/// ([`RoundWindow::first_enclosure`]) goes on until it is decided, no
+/// further, and holds the closed form.
+#[test]
+fn a_one_loop_face_is_first_read_where_its_side_is_decided() {
+    let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 0.7);
+    let about = Point3::new(0.1, 0.5, -0.2);
+    let band = Band::linear(Tol::witness()).unwrap();
+    // A disc whose mean width is within the band is a sliver at any round.
+    let clear = |t: &f64| t * ball.r > 1e3 * band.zero();
+    for theta in [1e-2, 1e-3, 1e-4].into_iter().filter(clear) {
+        for (whole, along) in [(false, true), (true, false)] {
+            let area = if whole {
+                ball.sphere_area() - ball.cap(theta)
+            } else {
+                ball.cap(theta)
+            };
+            let loops = [vec![tilted(ball, (1.0, 0.2), theta, along)]];
+            let face = sphere_face(ball, true, &loops, about, Name::Own).unwrap();
+            let read = |window| {
+                rotational_cut_face_rounds::<f64>(&face, band, window, &mut |_, _| Ok(false))
+            };
+            let label = format!("disc {theta}, its outside {whole}");
+            let at0 = read(RoundWindow::at(0));
+            assert!(
+                matches!(&at0, Err(PropsError::Escalated { cause, .. })
+                    if super::super::super::run::refinable(cause)),
+                "{label}: round 0 leaves the side undecided: {at0:?}"
+            );
+            let first = read(RoundWindow::first_enclosure()).unwrap();
+            assert!(first.rounds > 1, "{label}: {first:?}");
+            encloses(first.bounds.area, area, &label);
+            let before = read(RoundWindow::at(first.rounds - 2));
+            assert!(
+                matches!(&before, Err(PropsError::Escalated { cause, .. })
+                    if super::super::super::run::refinable(cause)),
+                "{label}: a round before, still undecided: {before:?}"
+            );
+        }
+    }
+}
+
+/// **A true hole is never called wound with its face**, at any round: a cap
+/// with one small hole at many places, whose hole's own whole number of spheres
+/// a wide first round leaves open. Each round alone holds the closed form or
+/// says that it is undecided, and the first reading holds it.
+///
+/// Red where the face's area is read at the count that the midpoint takes
+/// before that count is decided.
+#[test]
+fn a_true_hole_is_never_called_wound_with_its_face() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 1.0);
+    let mut undecided = 0;
+    for i in 0..60_u32 {
+        // Places spread by the golden turn.
+        let along = |k: f64| (f64::from(i) * k).fract();
+        let at = (TAU * along(0.618_034), -1.0 + 2.0 * along(0.754_878));
+        // No hole so small that its winding is in band at a coarse ε.
+        let small = [0.12_f64, 0.05, 0.02, 1e-2, 1e-3][i as usize % 5].max(1e4 * band.zero());
+        let aside = |k: f64| 0.4 * along(k) - 0.2;
+        let hole = (at.0 + aside(0.569_840), at.1 + aside(0.414_214));
+        let outward = i % 2 == 0;
+        let loops = [
+            vec![tilted(ball, at, 0.9, outward)],
+            vec![tilted(ball, hole, small, !outward)],
+        ];
+        let face = sphere_face(ball, outward, &loops, ball.c, Name::Own).unwrap();
+        let area = ball.cap(0.9) - ball.cap(small);
+        let read =
+            |window| rotational_cut_face_rounds::<f64>(&face, band, window, &mut |_, _| Ok(false));
+        let label = format!("{i}: a hole of {small} at {hole:?} in the cap at {at:?}");
+        for round in 0..4 {
+            match read(RoundWindow::at(round)) {
+                Ok(run) => encloses(run.bounds.area, area, &label),
+                Err(PropsError::Escalated { cause, .. })
+                    if super::super::super::run::refinable(&cause) =>
+                {
+                    undecided += 1;
+                }
+                Err(other) => panic!("{label}, round {round}: {other:?}"),
+            }
+        }
+        encloses(
+            read(RoundWindow::first_enclosure()).unwrap().bounds.area,
+            area,
+            &label,
+        );
+    }
+    assert!(undecided > 0, "fixture: a round leaves some hole undecided");
+}
+
 /// **A circle grazing a pole ever closer, and through it**: holds or
 /// refuses typed, never guesses.
 #[test]

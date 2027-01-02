@@ -2,9 +2,11 @@
 id: a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk
 kind: issue
 title: A ring, or a one-loop sphere face's side, undecided at a window's last round refuses the sign walk while rounds remain
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/ring-on-main
 opened: 2026-10-22
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -187,3 +189,23 @@ width in `[−0.244, 0.073]`. At 0.3 it builds.
 It is not the sphere cut-in's. A small ball in place of the half-space whose
 own seam crosses the unit sphere takes no cut-in, and refuses alike on
 `2c82a2e54`.
+
+## Closed (2026-12-26, `quad/ring-on-main`)
+
+Two causes, and ordinary Booleans met both. On main a drilled ball less a small
+cap elsewhere refused at five of five places for a half angle of 0.06 and at
+three of five for 0.10 (SPLITDOOR).
+
+- **A first reading had no budget past round 0.** It now goes on until the
+  face's rings are decided (`RoundWindow::first_enclosure`,
+  `crates/geom-brep/src/props/quad/run.rs`, which says why that is the reading's
+  cost and not the walk's). Those rounds are no part of the unit that a budget
+  in readings counts.
+- **A sphere loop's whole number of spheres was taken at a midpoint and then
+  relied on.** Where a round admits another number, the face could read a
+  negative area, and a true hole refused as wound with its face
+  (`sphere_outside` and `require_sphere_sides`,
+  `crates/geom-brep/src/props/quad/rotational.rs`). The number is decided first,
+  and until it is, the face's area holds every number admitted.
+
+What still refuses is beside `Run::ringed`.
