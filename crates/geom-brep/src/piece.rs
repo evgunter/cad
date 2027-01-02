@@ -3,7 +3,7 @@
 //! read ([`Taylor`]), and of the bisection that closes on one sign change
 //! inside a piece ([`sign_change`]).
 
-use geom_core::{Decide, Indeterminate, Real, Rounded, Sign};
+use geom_core::{Decide, Indeterminate, Margin, Real, Rounded, Sign, SizedPass};
 
 geom_core::decisions! {
     /// What a bisection reads of its own bracket.
@@ -40,6 +40,13 @@ pub(crate) enum Ends {
 /// the end then stands off the stretch by at most a sixty-third of the stretch's
 /// part on the end's side.
 const NEAR: f64 = 1.0 / 64.0;
+
+/// Why an end not shown near enough is brought nearer. The bracket holds the change either
+/// way. What is read from it at a place of its own is drawn for, a box against its
+/// members, in `profile`'s `boxed_joint_fuzz`.
+const STOPPED: &str = "an end is a parameter proved on its own side wherever it stops, so the \
+                       bracket holds every member's change; a member whose every sign is \
+                       decided comes to no such stretch";
 
 /// **What a bisection reads at a parameter** ([`sign_change`]): the side
 /// of the change it is proved on, a proved zero, or no side proved.
@@ -113,14 +120,13 @@ pub(crate) fn sign_change<T: Decide>(
     // `end` proved on its side and `open` not, on the way from `end` to `gap`.
     let near = |end: T, open: T| {
         ends == Ends::Near
-            && matches!(
-                geom_core::k_stats::param_order(
-                    PieceRead::SignChangeNear,
-                    (gap - end).abs() * T::from_f64(NEAR),
-                    (open - end).abs(),
-                ),
-                Ok(Sign::Positive | Sign::Zero)
+            && geom_core::k_stats::prove_one_sided(
+                PieceRead::SignChangeNear,
+                Margin::of((gap - end).abs() * T::from_f64(NEAR) - (open - end).abs()),
+                STOPPED,
             )
+            .prunes(SizedPass::NonNegative)
+            .is_some()
     };
     let (mut a, mut b) = (lo, gap);
     for _ in 0..HALVINGS {
