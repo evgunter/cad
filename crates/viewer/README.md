@@ -1022,9 +1022,9 @@ button: "12 of 20 features done, working out Fillet 3 and 2 more".
   is a wait of its own, so a drag of quick runs says nothing.
 - *The node named is the one that has run the longest*, which is the one
   that the person waits for.
-- *A feature is a node*, as the recipe graph draws it, a pattern too. One that
-  was refused is done, and so is one that an edit left as it was. No time is
-  promised.
+- *A feature is a node*, as the recipe graph draws it, a pattern too, and a
+  space is not counted, since nothing works it out. One that was refused is
+  done, and so is one that an edit left as it was. No time is promised.
 - *In a browser's page* a run ends within the poll that began it, so there is
   nothing to say.
 
