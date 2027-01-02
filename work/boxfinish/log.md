@@ -8821,3 +8821,8 @@ Nothing new is begun. What the lanes hold lands, and then the track closes.
 - **The experiment on second reviewers is closed** (Ev, PR 12461). A dual unit gets two Opus reviewers, both at once where it is hard. PR 11970 drops its row, PR 11988 its two lines. The switch's deletion is dual at M: one first, a second if that raises a MAJOR.
 - **Ledger numbers**: main has F104, F105, F107 and F108 from others, so 11971 takes F109, 11970 F110, 11992 F111. SECTARMS' note of 12-30 about F105 is SHELL's row, and main cures it since.
 - HONEONE's question on `chart_island_region` is with 11972's lane.
+- 2027-01-02, later — **The names of a cut by a tool of parts: closed.** PRs 11316 and 11337 went in with BORDERS' own; 1,600 drawn documents near and
+  far give no name that turns on where the target stands (352 cuts before). **Main took ground from four of our open PRs** while we stood still (BORDERS'
+  `cut_apart.rs` and `one_cycle.rs`, HONEONE's PR 12311): 11960 shrinks to one case (a lump cut out of a plate), on a fresh branch; 11904 is counted again, and
+  `held` probably goes; 11971's trigger was the name of a refusal, and the name has moved, so it gets a new trigger and a new review; 11970 loses none.
+  11896's folds were timed over 743 documents: no certificate lost, 9 % less time. POINTLINK has an orchestrator, who stacks on 11970.
