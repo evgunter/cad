@@ -2,10 +2,11 @@
 id: a-thread-is-seldom-cut-at-a-loose-tolerance
 kind: issue
 title: A fine thread's flanks, or any thread's at a loose tolerance, are not cut by a cylinder
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: finethread/bend-at-a-point
 ---
 
 A cylinder between root and crest cuts a thread's flanks where the pitch
