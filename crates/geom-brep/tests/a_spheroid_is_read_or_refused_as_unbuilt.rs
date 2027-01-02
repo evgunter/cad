@@ -148,7 +148,7 @@ fn an_edges_certificate_reads_its_distance_from_a_spheroid() {
                 ),
             };
             let read = |c: &Curve3<f64>| {
-                geom_brep::analytic_edge_limbs(c, (0.0, 1.0), &s, &level(c), band())
+                geom_brep::analytic_edge_limbs(c, (0.0, 1.0), &s, &level(c), band()).map(|_| ())
             };
             assert_eq!(read(&own), Ok(()), "{v}");
             if v != 0.0 {

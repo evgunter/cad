@@ -16,7 +16,6 @@ first:
 
 | item | cost | what it needs |
 |---|---|---|
-| `a-meeting-over-a-box-decides-no-run-where-a-member-shares-one` | M | `pose` refuses over such a box, as `census::edges_overlap` does by `pose::run_left_open`; measure how many more leaves the drives split |
 | `a-crossing-read-beside-its-root-lies-past-the-band-from-it` | M | its row |
 | `a-slanted-pairs-meeting-at-no-proved-angle-is-not-held` | M | its row |
 | `a-point-held-on-a-carrier-is-placed-without-reading-its-offset` | M | its row |

@@ -457,7 +457,7 @@ fn block(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 }
 
 /// **A cap of `block`'s product, read at `instance`**: the extrude's
-/// cap, which the part's copy and the instance's carry as it is.
+/// cap, which the part's copy carries as it is and the instance marks.
 fn in_part(
     instance: RecipeNodeId,
     (body, _): (RecipeNodeId, RecipeNodeId),

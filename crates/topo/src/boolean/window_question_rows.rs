@@ -168,7 +168,7 @@ fn a_window_off_the_face_leaves_nothing_at_any_member() {
         let window = (0.3 - wide, 0.3 + wide);
         // Of a length, and not only of the tolerance: over a box a tenth of the
         // wall's radius wide the walk halves the whole window to its floor
-        // (`work/boxfinish/a-window-over-a-wide-box-is-halved-to-its-floor-and-every-piece-read-against-the-face.md`).
+        // (`work/boxwidth/a-window-over-a-wide-box-is-halved-to-its-floor-and-every-piece-read-against-the-face.md`).
         let half = draw.half(tol).min(1e-3);
         trial(
             &mut tally,

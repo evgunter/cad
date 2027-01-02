@@ -2273,7 +2273,9 @@ impl Evaluation {
     /// is an identifier, not a value).
     ///
     /// Empty when `node` has no value, no name table, or nothing
-    /// matches; a node the run stopped before raises ([`Self::at`]).
+    /// matches; a node the run stopped before raises ([`Self::at`]), and
+    /// so does a pattern that matches nothing for want of the mark of the
+    /// instance whose copy `node` reads.
     fn select(
         &self,
         py: Python<'_>,
@@ -2292,7 +2294,9 @@ impl Evaluation {
             super::doc::SelectAt::Plain(at) => {
                 let at = at.at();
                 self.one_body(py, at)?;
-                pncad::select::select(run, at, &selector.0)
+                pncad::select::select(run, at, &selector.0).map_err(|refusal| {
+                    super::select::select_refusal(py, &refusal, &self.doc, run)
+                })?
             }
         };
         names(py, found)
@@ -3936,7 +3940,7 @@ impl Coincidence {
     /// `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`,
     /// `split_on`, `battery_turn`, `battery_joint`, `battery_support_axis`,
     /// `profile_junction`, `vertex_fusion`, `minted_edges_meet`, `carrier_join`,
-    /// `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_curved_face`.
+    /// `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_face`.
     #[getter]
     fn site(&self) -> &'static str {
         self.site

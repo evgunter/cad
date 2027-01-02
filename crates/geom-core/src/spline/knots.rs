@@ -118,15 +118,6 @@ pub enum SplineError {
         /// Index of the offending run.
         index: usize,
     },
-    /// A curve or surface was built over weights one of which is an
-    /// enclosure wider than a point. Held weights take one (C6,
-    /// [`super::Weights`]), but a carrier's knot algebra and its
-    /// certificates still read its weights as `f64` points, so the
-    /// carrier's door refuses it.
-    CarrierWeightNotAPoint {
-        /// Index of the offending weight.
-        index: usize,
-    },
     /// Whether a weight is strictly positive is not decided for every
     /// value it stands for: its enclosure reaches zero or below for some
     /// members and lies above zero for others (C6). The margin is the
@@ -202,12 +193,6 @@ impl Fact for SplineError {
                  (a re-expressed or averaged breakpoint at an enclosure scalar), so narrower \
                  inputs need not lift it"
             ),
-            SplineError::CarrierWeightNotAPoint { index } => write!(
-                f,
-                "weight {index} is an enclosure wider than a point, and a curve or surface \
-                 reads its weights as single numbers. The width may be rounding alone (an \
-                 arc's cosine at an enclosure scalar), so narrower inputs need not lift it"
-            ),
             SplineError::WeightSignUndecided { index, margin } => write!(
                 f,
                 "whether weight {index} is strictly positive is undecided over the values it \
@@ -269,17 +254,10 @@ impl core::fmt::Display for SplineError {
                  an enclosure breakpoint is not built yet. {}",
                 crate::NOT_YET_ENDING
             ),
-            SplineError::CarrierWeightNotAPoint { .. } => write!(
-                f,
-                "{fact}. Nothing is wrong with the weight: a curve or surface holding an \
-                 enclosure weight is not built yet. {}",
-                crate::NOT_YET_ENDING
-            ),
             SplineError::WeightSignUndecided { .. } => write!(
                 f,
                 "{fact}. Recourse: supply that weight from inputs narrow enough that it \
-                 clears zero, and, for a curve or surface, narrow enough that it is a single \
-                 number, which is all a carrier admits for now"
+                 clears zero"
             ),
         }
     }
@@ -2361,7 +2339,6 @@ mod tests {
                 margin: crate::MarginDiag::enclosure(-0.25, 0.5),
             },
             SplineError::CarrierKnotNotAPoint { index: 1 },
-            SplineError::CarrierWeightNotAPoint { index: 1 },
             SplineError::WeightSignUndecided {
                 index: 1,
                 margin: crate::MarginDiag::enclosure(-0.25, 0.5),
@@ -2381,7 +2358,6 @@ mod tests {
                 | SplineError::KnotRunsNotIncreasing { .. }
                 | SplineError::KnotRunsUndecided { .. }
                 | SplineError::CarrierKnotNotAPoint { .. }
-                | SplineError::CarrierWeightNotAPoint { .. }
                 | SplineError::WeightSignUndecided { .. } => {}
             }
             // Its fact is its text up to its recourse, and carries none.
@@ -2391,7 +2367,7 @@ mod tests {
                 "{payload} | {text}"
             );
         }
-        assert_eq!(arms.len(), 12, "an arm was added without a row here");
+        assert_eq!(arms.len(), 11, "an arm was added without a row here");
         // The repair is labelled, once: a wrapper that forwards this
         // carrier whole and adds a `Recourse:` of its own is then two
         // to the checker, not one it cannot see.
@@ -2421,8 +2397,7 @@ mod tests {
                 }
                 // Valid and unbuilt: no repair to name, and the one
                 // ending that says so.
-                SplineError::CarrierKnotNotAPoint { .. }
-                | SplineError::CarrierWeightNotAPoint { .. } => {
+                SplineError::CarrierKnotNotAPoint { .. } => {
                     let msg = arm.to_string();
                     assert_eq!(
                         test_utils::refusal::recourse_markers(&msg),

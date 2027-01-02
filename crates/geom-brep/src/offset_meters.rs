@@ -137,7 +137,7 @@
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{
-    add_up, certified_hi, certified_lo, cross, div_down, max_bound, min_bound,
+    add_up, certified_hi, certified_lo, cross, div_down, div_up, max_bound, min_bound,
 };
 use geom_core::{Band, Bounds, Ends, Indeterminate, Margin, Readable, SupSpeed};
 
@@ -1584,6 +1584,154 @@ pub(crate) fn window_normal_turn(
         .try_fold(0.0, |sum, turn| Some(add_up(sum, turn?)))
 }
 
+/// **Which sides of a chart's line are read** ([`BesideLine`]). A line at an
+/// end of the chart's domain has the chart at one side only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineSides {
+    /// Both.
+    Both,
+    /// Where the coordinate that the line holds is greater.
+    Above,
+    /// Where it is less.
+    Below,
+}
+
+/// **A strip of a chart beside one of its lines**: the stretch `run` of
+/// `line`, low end first, and what the surface holds within the length
+/// `within` of it, at `sides`.
+#[derive(Clone, Copy, Debug)]
+pub struct BesideLine<T> {
+    /// The line.
+    pub line: crate::ChartLine<T>,
+    /// The stretch of it, in the coordinate that moves along it.
+    pub run: (T, T),
+    /// The sides read.
+    pub sides: LineSides,
+    /// How far to each of them, a length on the surface.
+    pub within: f64,
+}
+
+/// **A lower bound on the radius the chart bends at beside a line**: the
+/// reciprocal of a certified upper bound on the principal curvatures'
+/// magnitude everywhere in the strip ([`BesideLine`]), `f64::MAX` where the
+/// chart is flat there.
+///
+/// The strip is a length on the surface, and the cells say how wide that is in
+/// the chart. A path at unit speed crosses the line's coordinate at
+/// `‖S_y‖·|sin|/‖S_x × S_y‖` at most, for `x` the coordinate the line holds and
+/// `y` the other, so it covers at most `sup‖S_y‖/inf‖S_x × S_y‖` per metre over
+/// the cells it stays in. (`1/‖S_x‖` is that rate only where the two directions are
+/// square to each other: on a skew chart its lines stand nearer than that.) The
+/// strip is widened by that until it meets no
+/// further cell: a path from the line no longer than `within` then never
+/// leaves the cells read across the line. Along it the cells read are the
+/// run's own, and what lies past the run's ends is not bounded.
+///
+/// The run is cut to the knot domain, as [`window_normal_turn`] cuts a window.
+///
+/// `None` where there is no bound: a strip that runs past an end of the domain
+/// at a side it is asked for (all of it, at the outer side of a line at the
+/// domain's end), one that a crease value of the chart's knots lies
+/// in or that meets the run, one that meets a cell whose curvature the bound
+/// refuses or whose area it does not show past zero, or one not finite; and
+/// where the patch bound refuses the chart.
+pub(crate) fn bend_radius_beside(
+    net: &geom::surfaces::NurbsSurface<Interval>,
+    strip: &BesideLine<Ends>,
+    resolution: CellResolution,
+) -> Option<f64> {
+    let chart = SpanCells::of(net).ok()?;
+    let span_cells = chart.cells();
+    let creases = [
+        crease_points(net.knot_values_u()),
+        crease_points(net.knot_values_v()),
+    ];
+    let across = match strip.line.axis {
+        crate::ssi::ChartAxis::U => 0,
+        crate::ssi::ChartAxis::V => 1,
+    };
+    let along = 1 - across;
+    let domain = span_cells.iter().fold(
+        [(f64::INFINITY, f64::NEG_INFINITY); 2],
+        |[u, v], &(_, a, b)| [(u.0.min(a.0), u.1.max(a.1)), (v.0.min(b.0), v.1.max(b.1))],
+    );
+    let creased =
+        |axis: usize, (lo, hi): (f64, f64)| creases[axis].iter().any(|&k| lo <= k && k <= hi);
+    let run = (
+        strip.run.0.lo().max(domain[along].0),
+        strip.run.1.hi().min(domain[along].1),
+    );
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    let empty = !(run.0 <= run.1);
+    if empty || creased(along, run) {
+        return None;
+    }
+    let (at, ends) = (strip.line.value, domain[across]);
+    // The strip `width` of the chart to each side asked for. A side that is not
+    // stops at the line, and at the domain's end where that is the line.
+    let strip_at = |width: f64| {
+        let below = || -add_up(-at.lo(), width);
+        let above = || add_up(at.hi(), width);
+        let (lo, hi) = match strip.sides {
+            LineSides::Both => (below(), above()),
+            LineSides::Above => (at.lo().max(ends.0), above()),
+            LineSides::Below => (below(), at.hi().min(ends.1)),
+        };
+        (ends.0 <= lo && lo <= hi && hi <= ends.1).then_some((lo, hi))
+    };
+    let mut width = 0.0;
+    // A turn that is not the last meets a cell that the one before did not.
+    loop {
+        let held = strip_at(width)?;
+        if creased(across, held) {
+            return None;
+        }
+        let meets = |u: (f64, f64), v: (f64, f64)| {
+            let cell = [u, v];
+            // A cell that ends at the line is at a side of it.
+            let at_a_side = match strip.sides {
+                LineSides::Both => true,
+                LineSides::Above => cell[across].1 > held.0,
+                LineSides::Below => cell[across].0 < held.1,
+            };
+            at_a_side
+                && [(across, held), (along, run)]
+                    .into_iter()
+                    .all(|(axis, (lo, hi))| cell[axis].0 <= hi && cell[axis].1 >= lo)
+        };
+        let met = span_cells.iter().filter(|&&(_, u, v)| meets(u, v));
+        let (mut bend, mut crossed) = (0.0, 0.0);
+        let mut read = false;
+        for cell in cells_at(&chart, resolution, met)
+            .iter()
+            .flat_map(|c| c.iter())
+            .filter(|c| meets(c.u, c.v))
+        {
+            read = true;
+            let (lo, hi) = cell_curvature(cell)?;
+            bend = max_bound(bend, max_bound(-lo, hi));
+            let other = [cell.s_u_sup, cell.s_v_sup][along];
+            crossed = max_bound(crossed, div_up(other, cell.m_inf));
+        }
+        let wide = certified_hi(
+            Interval::from_bounds(strip.within, strip.within)
+                * Interval::from_bounds(crossed, crossed),
+        );
+        // A line at the domain's end has no cell at its outer side.
+        if !(read && wide.is_finite() && bend.is_finite()) {
+            return None;
+        }
+        if wide <= width {
+            return Some(if bend > 0.0 {
+                div_down(1.0, bend).min(f64::MAX)
+            } else {
+                f64::MAX
+            });
+        }
+        width = wide;
+    }
+}
+
 /// Meter 2, whole patch: the certified curvature range and the
 /// folding-side headroom for this `d` (module docs).
 ///
@@ -2133,6 +2281,135 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// A quadratic section of knots `knots` through `control`, swept along
+    /// `sweep`.
+    fn swept_section(knots: &[f64], control: &[[f64; 2]], sweep: [f64; 3]) -> NurbsSurface<f64> {
+        use geom_core::spline::KnotVector;
+        let ends = |x: f64| core::iter::repeat_n(x, 3);
+        let u = ends(0.0)
+            .chain(knots.iter().copied())
+            .chain(ends(1.0))
+            .collect();
+        let at = |[x, y]: [f64; 2], far: f64| {
+            geom_core::Point3::new(x + far * sweep[0], y + far * sweep[1], far * sweep[2])
+        };
+        NurbsSurface::new(
+            KnotVector::clamped(u, 2).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control
+                .iter()
+                .flat_map(|&p| [at(p, 0.0), at(p, 1.0)])
+                .collect(),
+            vec![1.0; 2 * control.len()],
+        )
+        .unwrap()
+    }
+
+    /// [`bend_radius_beside`] the column of `net` at `u`, all of it: the
+    /// largest that a cut of the ladder shows.
+    fn radius_beside(
+        net: &NurbsSurface<f64>,
+        u: f64,
+        sides: LineSides,
+        within: f64,
+    ) -> Option<f64> {
+        let ends = |x: f64| Bounds::ends(x).unwrap();
+        let strip = BesideLine {
+            line: crate::ChartLine {
+                axis: crate::ssi::ChartAxis::U,
+                value: ends(u),
+            },
+            run: (ends(0.0), ends(1.0)),
+            sides,
+            within,
+        };
+        let read = |cut| bend_radius_beside(&net.included(), &strip, cut);
+        CellResolution::LADDER
+            .into_iter()
+            .filter_map(read)
+            .reduce(f64::max)
+    }
+
+    /// **A radius bounds the bend at each side that it is asked for, as far
+    /// as it is asked, and no further**: a section with a tight bend before
+    /// its knot and a gentle one after it.
+    #[test]
+    fn a_radius_beside_a_line_is_read_at_the_sides_and_as_far_as_asked() {
+        use LineSides::{Above, Below, Both};
+        let net = swept_section(
+            &[0.5],
+            &[[0.0, 1.0], [0.0, 0.0], [1.0, 0.0], [3.0, 0.5]],
+            [0.0, 0.0, 1.0],
+        );
+        // The least radius over the section's points within `within` of the
+        // one at `u`, at the sides asked for.
+        let least = |u: f64, sides: LineSides, within: f64| {
+            let at = net.eval(u, 0.0);
+            (0..=20_000)
+                .map(|i| f64::from(i) / 20_000.0)
+                .filter(|&w| (net.eval(w, 0.0) - at).norm() <= within)
+                .filter(|&w| match sides {
+                    Both => true,
+                    Above => w > u || u == 0.0,
+                    Below => w < u || u == 1.0,
+                })
+                .map(|w| {
+                    let jet = net.ders(w, 0.0);
+                    jet.du.norm().powi(3) / jet.du.cross(jet.duu).norm()
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        let mut read = Vec::new();
+        for (u, sides, within) in [
+            (0.5, Below, 1e-2),
+            (0.5, Above, 1e-2),
+            (0.5, Both, 1e-2),
+            (0.55, Both, 1e-2),
+            (0.55, Both, 0.2),
+            (0.0, Above, 1e-2),
+            (1.0, Below, 1e-2),
+        ] {
+            let name = format!("at {u}, {sides:?}, within {within}");
+            let got = radius_beside(&net, u, sides, within).expect(&name);
+            let true_least = least(u, sides, within);
+            assert!(
+                got <= true_least && 4.0 * got >= true_least,
+                "{name}: read {got}, the section's {true_least}"
+            );
+            read.push(got);
+        }
+        assert!(1.5 * read[0] < read[1], "the two sides differ: {read:?}");
+        assert!(
+            1.5 * read[4] < read[3],
+            "the wider strip meets the tight bend: {read:?}"
+        );
+        for (u, sides, within) in [
+            (0.0, Both, 1e-2),
+            (1.0, Both, 1e-2),
+            (0.0, Below, 1e-2),
+            (0.5, Above, 1e2),
+            (0.5, Both, f64::NAN),
+        ] {
+            let got = radius_beside(&net, u, sides, within);
+            assert_eq!(got, None, "at {u}, {sides:?}, within {within}");
+        }
+    }
+
+    /// **The strip is a length on the surface, on a skew chart too**: the two
+    /// lines of the chart five thousandths of its coordinate apart stand half a
+    /// thousandth apart in space, so a strip of one reaches past the other to
+    /// where the wall bends, though a step along the coordinate alone is longer.
+    #[test]
+    fn a_strip_on_a_skew_chart_reaches_as_far_as_its_length() {
+        let section = [[0.0, 0.0], [0.25, 0.0], [0.75, 0.0], [1.0, 0.25]];
+        let at = 0.5 - 5e-3;
+        for (sweep, flat) in [([0.0, 0.0, 1.0], true), ([10.0, 0.0, 1.0], false)] {
+            let net = swept_section(&[0.5], &section, sweep);
+            let got = radius_beside(&net, at, LineSides::Both, 1e-3).unwrap();
+            assert_eq!(got > 1e3, flat, "swept along {sweep:?}: {got}");
         }
     }
 

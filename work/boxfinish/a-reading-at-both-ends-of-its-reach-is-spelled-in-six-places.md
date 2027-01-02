@@ -87,7 +87,7 @@ which grows on a smaller box; its own lane cures that as it rewrites it.)
 In the first two each member has its own ends in `T`, and in the third no
 enclosure lies in the band, so none ends a leaf wrongly. What the first two
 leave on the record is [their own
-row](a-reading-of-two-ends-in-t-leaves-a-box-other-verdicts-than-its-member.md).
+row](../leafrecord/a-reading-of-two-ends-in-t-leaves-a-box-other-verdicts-than-its-member.md).
 
 The two margin doors have [their own
 row](two-margin-doors-for-a-bound-are-told-apart-by-prose-alone.md).

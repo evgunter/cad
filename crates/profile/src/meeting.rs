@@ -282,18 +282,12 @@ fn read_whole<T: StoresFoot>(
     let (met, fault) = match pair.meet(band) {
         // What it leaves undecided is beside a run, which answers.
         Ok(met) => (met, None),
-        Err(refusal) => (
-            geom_brep::curve_pair::Meetings {
-                shared: refusal.shared,
-                points: refusal.found,
-                beside: refusal.beside,
-                undecided: None,
-                // A refusal does not say, and it stands where no meeting
-                // answers.
-                took_in: Box::default(),
-            },
-            Some(refusal.fault),
-        ),
+        // It does not say what a stretch took in, and stands where no meeting
+        // answers.
+        Err(refusal) => {
+            let fault = refusal.fault;
+            (refusal.so_far(), Some(fault))
+        }
     };
     if met.shares_a_run() {
         return Ok(Meeting::Overlap);
@@ -314,8 +308,7 @@ fn read_whole<T: StoresFoot>(
         MeetingKind::AtEnd | MeetingKind::Along => Some(Meeting::Touch),
         MeetingKind::Undecided => None,
     };
-    let points = met.points.iter().chain(&met.beside);
-    let found: Vec<_> = points
+    let found: Vec<_> = (met.every())
         .filter(|m| !at_shared_vertex(m))
         .map(kind)
         .chain(met.took_in.iter().filter_map(|(at, m)| {

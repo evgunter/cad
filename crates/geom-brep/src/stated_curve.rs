@@ -28,9 +28,6 @@
 //!
 //! - a copy, a restatement, a split, a change of surface keys, a graft and
 //!   a chart's mirror clone the carrier: kept;
-//! - an edge restated on the carrier that its readers read
-//!   ([`crate::EdgeCurve::carrier_as_read`]): kept, but on a periodic cubic,
-//!   whose readers read a view of one span, which is stated by itself;
 //! - a map of a whole body (an isometry, a copy-out at the base scalar)
 //!   states a new curve, one for each statement of its source
 //!   ([`Restated::image`]): two pieces of one curve map to two pieces of its
@@ -43,7 +40,7 @@
 //!   beside an edge move apart: each edge then goes to the section of its
 //!   own pair, and two pieces of one curve to two curves. Where the pair
 //!   moves alike the two pieces' images are one curve stated twice
-//!   (`work/boxfinish/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
+//!   (`work/leafrecord/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
 //!
 //! A body over a box is made by the constructions that made its witness,
 //! and is lifted from no other body, so the two pass the same doors.
