@@ -21944,7 +21944,7 @@ mod tests {
         /// circle is OUTSIDE corner A over the part where both run, and
         /// the face is a valid pinch to any band above 1e-12. The osculating
         /// circles' parting `Δκ·l²/2` at the edges' reach would call it
-        /// crossed. At a band as fine as 1e-12 the corner is unread.
+        /// crossed.
         #[test]
         fn an_osculating_circle_along_an_ellipse_is_a_valid_pinch() {
             let tol = Tol::witness();
@@ -21983,19 +21983,6 @@ mod tests {
                 worst < 1e-12,
                 "the circle never stands a band inside the corner"
             );
-            let nearest = Band::linear(tol).unwrap().zero();
-            if nearest < 1e-10 {
-                // The two part past so fine a band farther out than the walk
-                // reaches
-                // (`work/lever/two-edges-of-two-splines-spend-their-budget-past-a-tenth-of-a-metre.md`).
-                let unread =
-                    |w: &String| w.starts_with("PinchCornerUnread") && w.contains("Budget");
-                assert!(
-                    words.len() == 2 && words.iter().all(unread),
-                    "one corner on each side of the sheet: {words:?}"
-                );
-                return;
-            }
             assert_eq!(words, Vec::<String>::new(), "a valid pinch");
             assert_eq!(
                 pinch_words(&control, tol),
