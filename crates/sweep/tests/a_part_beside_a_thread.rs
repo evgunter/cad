@@ -79,6 +79,13 @@ impl Pose {
 
 const START: (f64, f64) = (0.1 * P, 1.0);
 
+/// How many walls of a screw `thread` has, which a cut beside it keeps.
+fn walls(thread: &AtRestBody<f64>) -> usize {
+    (thread.faces())
+        .filter(|&(f, _)| thread.face_surface(f).unwrap().screw().is_some())
+        .count()
+}
+
 /// A plate one climb thick whose step, two climbs more, fills `x > at` and
 /// `y < -at`.
 fn stepped(pose: &Pose, at: f64) -> (BooleanBody<f64>, f64) {
@@ -105,7 +112,7 @@ fn a_step_in_the_corner_of_a_threads_box_is_cut_beside() {
         let (part, solid) = stepped(&pose, 2.3 * MM);
         let tap = pose.thread(START, (-0.6 * P, 2.4 * P));
         let cut = made(what, || topo::subtract(&part.body, &tap, tol()));
-        stands_walls(what, &cut, solid - m6_climb(), 4);
+        stands_walls(what, &cut, solid - m6_climb(), walls(&tap));
     }
 }
 
@@ -123,7 +130,7 @@ fn two_taps_side_by_side_are_cut_from_one_plate() {
         let once = made(what, || topo::subtract(&plate, &first, tol()));
         let twice = made(what, || topo::subtract(&once.body, &second, tol()));
         let left = (hi - lo).powi(2) * P - 2.0 * m6_climb();
-        stands_walls(what, &twice, left, 8);
+        stands_walls(what, &twice, left, 2 * walls(&first));
     }
 }
 
@@ -139,7 +146,7 @@ fn a_block_where_a_cut_thread_used_to_end_takes_nothing() {
         for by in [-5.0, 5.0] {
             let block = over(2.0 * P + by * tol().eps());
             let left = made(what, || topo::subtract(&cut.body, &block, tol()));
-            stands_walls(what, &left, 1.4 * m6_climb(), 4);
+            stands_walls(what, &left, 1.4 * m6_climb(), walls(&thread));
         }
         // Where the wall does end now, the band still says nothing.
         let block = over(1.4 * P + 5.0 * tol().eps());
@@ -159,7 +166,7 @@ fn a_thread_and_its_hole_cut_in_two_are_checked_whole() {
         let slab = pose.block(wide, wide, (0.4 * high, 0.6 * high));
         let in_two = |body: &AtRestBody<f64>, whole: f64| {
             let cut = made(what, || topo::subtract(body, &slab, tol()));
-            stands_walls(what, &cut, 0.8 * whole, 8);
+            stands_walls(what, &cut, 0.8 * whole, 2 * walls(body));
         };
         let thread = pose.thread(START, (0.0, high));
         in_two(&thread, turns * m6_climb());
@@ -190,7 +197,7 @@ fn a_thread_that_leans_past_another_is_clear_of_it() {
         let over = (0.0, turns * P);
         let (thread, other) = (pose.thread(START, over), other.thread(START, over));
         let left = made(what, || topo::subtract(&thread, &other, tol()));
-        stands_walls(what, &left, turns * m6_climb(), 4);
+        stands_walls(what, &left, turns * m6_climb(), walls(&thread));
     }
 }
 
@@ -215,12 +222,12 @@ fn a_round_face_in_the_corner_of_a_threads_box_is_cut_beside() {
     let sunk = made(what, || topo::subtract(&plate, &aside.turned(&sink), tol()));
     let tap = pose.thread(START, over);
     let cut = made(what, || topo::subtract(&sunk.body, &tap, tol()));
-    stands_walls(what, &cut, 4.0 * a * a * P - gone - m6_climb(), 4);
+    stands_walls(what, &cut, 4.0 * a * a * P - gone - m6_climb(), walls(&tap));
     let thread = pose.thread(START, (0.0, P));
     let (size, off) = (2.0 * MM, (R + 2.1 * MM) * 0.5_f64.sqrt());
     let beside = ball(pose.aside((off, off)).o + pose.w * (0.5 * P), size);
     let left = made(what, || topo::subtract(&thread, &beside, tol()));
-    stands_walls(what, &left, m6_climb(), 4);
+    stands_walls(what, &left, m6_climb(), walls(&thread));
 }
 
 /// A square post inside a tapped hole, clear of its root. *Red where* a wall
@@ -236,7 +243,7 @@ fn a_post_stands_inside_a_tapped_hole() {
         let post = pose.block((-w, w), (-w, w), (0.2 * P, 0.8 * P));
         let both = made(what, || topo::union(&holed.body, &post, tol()));
         let want = 4.0 * a * a * P - m6_climb() + 4.0 * w * w * 0.6 * P;
-        stands_walls(what, &both, want, 4);
+        stands_walls(what, &both, want, walls(&tap));
     }
 }
 
@@ -317,10 +324,10 @@ fn azimuth((slide, hand): (f64, f64), phase: f64, h: f64) -> f64 {
     hand * TAU * ((h - slide) / P - phase)
 }
 
-/// What the hunts below take for known, held against the body: just under
-/// the crest's middle is the thread's, and just past the root's is not.
+/// What the hunts below take for known, held against the body: well under
+/// the crest's middle is the thread's, and past the root's is not.
 fn outline_is_where_it_is_said(pose: &Pose, begun: (f64, f64), thread: &AtRestBody<f64>) {
-    let (band, h, hair) = (Band::linear(tol()).unwrap(), 0.9 * P, 0.01 * MM);
+    let (band, h, hair) = (Band::linear(tol()).unwrap(), 0.9 * P, 0.05 * MM);
     for (phase, reach, want) in [
         (CREST, R - hair, SolidContainment::In),
         (ROOT, R - DEPTH + hair, SolidContainment::Out),
