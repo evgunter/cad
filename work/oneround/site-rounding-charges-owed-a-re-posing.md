@@ -22,10 +22,10 @@ reported before it lands.
 `scripts/gates/bare-rounding-allowlist.sh` finds the sites by their
 `bare-rounding:` marks. Read on 2026-12-27 at `dbec2bbc876`: 140 marks, 3 of
 them documentation, so **137 sites**, each read with its callers (found by
-grep). PR 11880 has since taken out `topo::solid_contain`'s 4,
-and PR 11767 `topo::census`'s 2. The gate cannot see a bound that is carried
-through `Rounded` arithmetic, or a count of float spacings, so a unit reads its family's code
-and not only its marks.
+grep). PR 11880 has since taken out `topo::solid_contain`'s 4, PR 11767
+`topo::census`'s 2, and U7's parallel is re-posed. The gate cannot see a bound
+that is carried through `Rounded` arithmetic, or a count of float spacings, so a
+unit reads its family's code and not only its marks.
 
 ## The units
 
@@ -39,7 +39,7 @@ A unit gets its own row when it is dispatched, or when its band is P0 or P1.
 | U4 a line against a cone | 4 | H | P1 | `a-line-against-a-cone-forms-its-quadratic-from-the-apex`; see below |
 | U5 the conic form's supremum on a projected row | 3 | M | P2 | U2 |
 | U6 extents and the cone's cover read off `ConicPoly` | 7 | M | P2 | U2 |
-| U7 pcurve incidence | 13 | H | P2 | nothing |
+| U7 pcurve incidence | 12 | H | P2 | U3's conics held near their arcs; see "With the charge off" |
 | U8 a pair of curves | 10 | H | P2 | nothing, but for `one_curve_gap` |
 | U9 a cylinder's ruling sweep | 3 | M | P2 | nothing |
 | U10 a carrier stored far from its arc | 5 | M | P3 | nothing |
@@ -91,7 +91,7 @@ U2's rows. For the rest nothing was seen, and only U3 and U9 were asked.
   `an-extent-roundeds-wide-window-misjudge-charge-has-no-row`,
   `conicpolys-general-phase-arms-are-dead-once-the-position-is-written-at-the-anchor`.
 - **U7.** `pcurve_cache`'s `incidence::anchored` (10), `charged_distance`,
-  the parallel's radius, and `lifted`'s `beside_rounding`, on
+  and `lifted`'s `beside_rounding`, on
   `a-lifted-rows-shift-rounding-is-charged-by-no-reader`.
 - **U8.** `curve_pair::pose` (8: the line and conic routers, `apart_charge`,
   `one_curve_gap`, `coplanar_ellipses`, `up`, `level_on`'s two) and its
@@ -131,12 +131,37 @@ U2's rows. For the rest nothing was seen, and only U3 and U9 were asked.
   touch drawn exact is stored as a lens of its rounding). The last was argued
   in full; the other four are read as the same and were not put to designers.
 
-## Where the floor may already cover a site
+## With the charge off
 
-Unknown for three: `pcurve_cache`'s parallel's radius (U7), `cover`'s
-`holds_points` (U12) and `curve_pair::pose`'s `apart_charge` (U8). Each looks
-like a short chain of lengths inside the box. What tells is its family's test
-at `Interval`, on inputs a diagonal apart, with the charge taken out.
+Six charges were each switched off on main (2027-01-02, at PR 11880's merge),
+and the fast rows of `geom-brep`, `topo` and `sweep` run at the least ε and at
+1e-9: 13,982 rows, all passing with the charges on. The slow set was not run.
+
+| charge | rows that moved | what it says |
+|---|---|---|
+| U7 `charged_distance` | three rows of near-parabolic cone sections; `a_turned_sliver_validates_and_measures_its_own_volume` (least ε) and `a_tilted_parallel_strut_refuses_its_certificate` in `sweep` | it waits: see below |
+| U7 a ball's parallel | `a_zone_axis_near_a_box_row_keeps_its_radial_share` passed, which main refused | the charge refused a valid body. Its family fails the floor near a pole, so it was a re-posing (the latitude read at the circle's point) and not a deletion |
+| U12 `cover`'s `holds_points` | none; only its own synthetic row read another side of the band | its family at `Interval` is owed |
+| U9 `RuledCylinders`, 3 | none | the foot is still good only to a roundoff of how far off it stands |
+| U12 `extent`'s `turn_lever` | the row that states the charge | a plane square to the axis needs an arm of its own |
+| U8 `apart_charge` | the row that states the charge | its family at `Interval` is owed |
+
+**U7 goes after the conics, and the order is not to be found twice.**
+`charged_distance` takes a few roundings of a carrier's reach off its distance
+from the chart before the distance is decided. Without it:
+
+- *A valid sliver is refused*, at the least ε: a turned sliver whose edge reads
+  2.0e-12 m off its cylinder.
+- *Three rows of near-parabolic sections fail.* Their ellipses have semi-axes
+  near 1e9 m, so a distance read in `f64` is good to about 1e-7 m there. Of the
+  170 sections that `a_near_parabolas_focal_image_reads_its_own_miss` judges at
+  the least ε, 169 read past ε, by up to 1.0e-6 m, and 98 of those certify. It
+  is rounding and no miss: the rigorous floor under the true miss is at most
+  1.5e-11 m beside the twelve largest readings, and the row asserts that none
+  past Kε certifies.
+
+So the distance has to be read from a conic held near its arc before the charge
+can go, which is U3's ground.
 
 ## Owed, and no marked site
 

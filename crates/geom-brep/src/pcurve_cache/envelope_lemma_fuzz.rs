@@ -1591,10 +1591,9 @@ fn a_zero_winding_axis_circles_centre_off_the_axis_is_load_bearing() {
 }
 
 /// **A zero-winding parallel near a sphere's pole**: a circle in band
-/// about the axis whose parallel's radius `ρ = √(R² − h²)` is read where
-/// `h ≈ R`, so the polar angle the image reads, `asin(h/R)`, is
-/// conditioned by `R/ρ`. Returns the envelope's total at `f64`, its upper
-/// end at `Interval`, the sampled sup and the noise floor.
+/// about the axis at a height where the sphere's own parallel has a radius
+/// of `ρ`, far past the circle's. Returns the envelope's total at `f64`,
+/// its upper end at `Interval`, the sampled sup and the noise floor.
 fn zero_winding_near_the_pole(
     chart: &Surface<f64>,
     carrier: &Curve3<f64>,
@@ -1661,16 +1660,13 @@ fn zero_winding_near_the_pole(
 /// **The zero-winding parallel's envelope holds near the pole**, at
 /// `f64` and at `Interval`: the pinned coverage sweep's trial 2273, a
 /// circle about the axis of a sphere of radius `0.64` where the parallel's
-/// radius is `1.05e-8`, and the same circle on the unit sphere where the
-/// parallel's radius is `1e-6`. The circle's own radius levers its turn,
-/// so it is a tenth of the band's zero, and it winds zero at every ε.
-/// Near the pole `asin(h/R)` is conditioned by `R/ρ`,
-/// so the image's parallel lies off `√(R² − h²)` by up to `ε·R²/ρ`; the
-/// sphere parallel's `Radius` reads the radius the image turns at
-/// (`polar_read_radius`).
+/// radius is `1.05e-8`. The circle's own radius levers its turn, so it is
+/// a tenth of the band's zero, and it winds zero at every ε.
+/// A still circle images at the pole, off it by the centre's gap from the
+/// pole and its own radius.
 #[test]
 fn a_zero_winding_parallel_near_the_pole_is_bounded() {
-    let rows = [(0.6400109500871758, 1.0536712127723509e-8), (1.0, 1e-6)].map(|(r, rho)| {
+    let rows = [(0.6400109500871758, 1.0536712127723509e-8)].map(|(r, rho)| {
         (
             format!("a parallel of radius {rho:e} on a sphere of radius {r}"),
             Surface::Sphere {

@@ -4282,6 +4282,13 @@ failure-output = "immediate-final"
 #    0.4 s   profile admission_family_rows::the_segment_pair_family_holds_its_reading_within_the_floor_at_the_diagonal
 #    0.35 s  profile admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal
 #    1.6 s   geom-brep curve_pair::pose::window::rows::a_touching_piece_is_carried_within_the_floor_at_the_diagonal
+# and a parallel's miss on balls and spheroids down to a ten-millionth of
+# the radius, 24 families on the same draws (this container, 15 to 16 s
+# of the unoptimized build, alone):
+#   16 s     geom-brep pcurve_cache::sphere_parallel_rows::a_parallels_miss_holds_the_floor_at_every_latitude
+# and eighteen balls and spheroids cut flat beside a pole, each asked its
+# validity at rest (read alike):
+#    0.40 s  topo pcurves::rim_near_a_pole_rows::a_ball_cut_flat_beside_a_pole_is_valid_with_its_rim_within_the_band
 # and topo's reading of a sketch's plane past a carrier, on the same draws
 # (this container, dev at opt-level 1, alone, the fastest of three):
 #    0.258 s  topo boolean::trace::past_meeting_rows::the_past_meeting_family_holds_its_reading_within_the_floor_at_the_diagonal
@@ -7335,6 +7342,8 @@ not (
   (binary_id(sweep::all) & (test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_first_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_second_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_third_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_last_quarter) | test(=screw_walls_cut_square::a_tap_a_die_a_bar_and_a_join_keep_their_screw) | test(=screw_walls_cut_square::a_plane_cuts_a_wall_at_any_height) | test(=screw_walls_cut_square::either_operand_comes_first) | test(=screw_walls_cut_square::a_step_beside_the_thread_is_not_met) | test(=screw_walls_cut_square::a_wall_is_cut_at_a_round_part_of_a_turn) | test(=screw_walls_cut_square::a_coil_of_round_wire_is_cut) | test(=screw_walls_cut_square::a_stand_holds_of_the_walls_own_points) | test(=screw_walls_cut_square::a_thread_cut_at_a_whole_or_half_turn_is_meshed) | test(=screw_walls_cut_square::a_block_just_past_the_end_takes_nothing))) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_refused_certificate_leaves_the_test_open_ahead_of_it)) |
   (binary_id(geom-brep) & test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::sphere_parallel_rows::a_parallels_miss_holds_the_floor_at_every_latitude)) |
+  (binary_id(topo) & test(=pcurves::rim_near_a_pole_rows::a_ball_cut_flat_beside_a_pole_is_valid_with_its_rim_within_the_band)) |
   (binary_id(topo) & test(=admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
   (binary_id(profile) & (test(=admission_family_rows::the_segment_pair_family_holds_its_reading_within_the_floor_at_the_diagonal) | test(=admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal))) |
   (binary_id(geom-brep) & test(=curve_pair::pose::window::rows::a_touching_piece_is_carried_within_the_floor_at_the_diagonal)) |
