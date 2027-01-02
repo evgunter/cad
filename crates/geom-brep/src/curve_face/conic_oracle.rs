@@ -1,6 +1,7 @@
 //! The test oracles the conic doors' rows share — the doors'
 //! rows, the subdivision's guard rows and `topo`'s clearance rows: a
-//! random unit vector, the ellipse and torus fixtures, the TRUE signed
+//! random unit vector, the ellipse and torus fixtures, one cone held at
+//! another circle ([`held_up`]), the TRUE signed
 //! distance from a sphere, a wall or a torus, a function's crossings and
 //! extremes along a parameter (each refined, so a pair of crossings
 //! inside one sample cell is not missed), and a door's certified roots
@@ -43,6 +44,20 @@ pub fn torus(
         frame,
         ring: geom::RingTorus::fixture(big, small, tol),
     }
+}
+
+/// `s`'s cone held at its circle `up` above its apex: the same cone, to
+/// the rounding of that circle's centre and radius.
+pub fn held_up(s: &geom::Surface<f64>, up: f64, tol: geom_core::Tol) -> geom::Surface<f64> {
+    let geom::Surface::Cone(cone) = *s else {
+        unreachable!("a cone is held higher up its axis")
+    };
+    let (frame, slope) = (cone.apex_frame(), cone.slope());
+    geom::Surface::Cone(geom::Cone::at_circle(
+        frame.with_origin(frame.origin() + frame.axis() * up),
+        geom::Radius::fixture(up * slope.get(), tol),
+        slope,
+    ))
 }
 
 /// The true signed distance from a sphere, a cylinder wall or a torus
