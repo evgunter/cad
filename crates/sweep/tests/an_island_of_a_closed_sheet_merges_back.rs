@@ -24,8 +24,8 @@ use topo::{Body, Cell, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary};
 
 /// A surface turned about its frame's axis, its points named by a turn `u`
 /// and a place `v` on its profile.
-struct Turned {
-    frame: geom::Frame<f64>,
+pub(crate) struct Turned {
+    pub(crate) frame: geom::Frame<f64>,
     /// The profile at `v`: how far it stands off the axis and along it.
     profile: Box<dyn Fn(f64) -> (f64, f64)>,
     /// The profile's circle, its centre off the axis and its radius; none
@@ -34,7 +34,7 @@ struct Turned {
 }
 
 impl Turned {
-    fn of(surface: &Surface<f64>) -> Self {
+    pub(crate) fn of(surface: &Surface<f64>) -> Self {
         let round = |frame, off: f64, r: f64| Self {
             frame,
             profile: Box::new(move |v: f64| (off + r * v.cos(), r * v.sin())),
@@ -57,13 +57,13 @@ impl Turned {
         }
     }
 
-    fn at(&self, u: f64, v: f64) -> Point3<f64> {
+    pub(crate) fn at(&self, u: f64, v: f64) -> Point3<f64> {
         let (off, along) = (self.profile)(v);
         self.frame.origin() + self.frame.radial(u) * off + self.frame.axis() * along
     }
 
     /// The arc round the axis at `v`, `u` growing.
-    fn parallel(&self, v: f64, u: [f64; 2]) -> EdgeCurveSpec<f64> {
+    pub(crate) fn parallel(&self, v: f64, u: [f64; 2]) -> EdgeCurveSpec<f64> {
         let (off, along) = (self.profile)(v);
         let centre = self.frame.origin() + self.frame.axis() * along;
         let radius = geom_core::Size::fixture(off);
@@ -72,7 +72,7 @@ impl Turned {
     }
 
     /// The profile's stretch at `u`, `v` growing.
-    fn meridian(&self, u: f64, v: [f64; 2]) -> EdgeCurveSpec<f64> {
+    pub(crate) fn meridian(&self, u: f64, v: [f64; 2]) -> EdgeCurveSpec<f64> {
         let Some((off, r)) = self.round else {
             return EdgeCurveSpec::line_between(self.at(u, v[0]), self.at(u, v[1]));
         };
@@ -87,7 +87,7 @@ impl Turned {
     }
 }
 
-fn counts(body: &Body<f64>) -> [usize; 3] {
+pub(crate) fn counts(body: &Body<f64>) -> [usize; 3] {
     [
         body.faces().count(),
         body.edges().count(),
@@ -96,7 +96,7 @@ fn counts(body: &Body<f64>) -> [usize; 3] {
 }
 
 /// The half-edge of `face`'s outline that starts at `at`.
-fn leaving(body: &Body<f64>, face: FaceKey, at: Point3<f64>) -> HalfEdgeKey {
+pub(crate) fn leaving(body: &Body<f64>, face: FaceKey, at: Point3<f64>) -> HalfEdgeKey {
     let outer = body.get_face(face).unwrap().outer;
     let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
         panic!("an outline is a cycle")
@@ -128,7 +128,7 @@ fn rim(body: &Body<f64>, [holed, island]: [FaceKey; 2]) -> BTreeSet<EdgeKey> {
 
 /// How a row cuts its island out.
 #[derive(Clone, Copy, Debug)]
-enum Rim {
+pub(crate) enum Rim {
     /// A quadrangle of two parallels and two meridians.
     Four,
     /// One closed circle with one vertex, on a sphere.
@@ -137,7 +137,7 @@ enum Rim {
 
 /// `body` with an island cut in its face `holed` from the foot of a strut
 /// that leaves the outline at `(u, from)` along the profile, and the island.
-fn islanded(
+pub(crate) fn islanded(
     mut body: Body<f64>,
     holed: FaceKey,
     (u, from): (f64, f64),
@@ -223,7 +223,7 @@ fn islanded(
 }
 
 /// The one face of `body` on a `kind` surface.
-fn wall(body: &Body<f64>, kind: geom::SurfaceKind) -> FaceKey {
+pub(crate) fn wall(body: &Body<f64>, kind: geom::SurfaceKind) -> FaceKey {
     let mut on = body
         .faces()
         .filter(|(k, _)| body.face_surface(*k).unwrap().kind() == kind);
@@ -234,7 +234,12 @@ fn wall(body: &Body<f64>, kind: geom::SurfaceKind) -> FaceKey {
 
 /// `body` with the edge of `wall`'s outline round its foot split in the
 /// middle, and the new vertex as `wall`'s chart places it.
-fn split_foot(mut body: Body<f64>, wall: FaceKey, foot: f64, tol: Tol) -> (Body<f64>, (f64, f64)) {
+pub(crate) fn split_foot(
+    mut body: Body<f64>,
+    wall: FaceKey,
+    foot: f64,
+    tol: Tol,
+) -> (Body<f64>, (f64, f64)) {
     let low = |p: Point3<f64>| (p.y - foot).abs() < 1e-9;
     let (edge, mid) = body
         .edges()
@@ -260,12 +265,12 @@ fn split_foot(mut body: Body<f64>, wall: FaceKey, foot: f64, tol: Tol) -> (Body<
 }
 
 /// Profiles revolved about `y`: `(x, y, bulge)` corners.
-fn revolved(corners: &[(f64, f64, f64)], turn: Revolution<f64>, tol: Tol) -> Body<f64> {
+pub(crate) fn revolved(corners: &[(f64, f64, f64)], turn: Revolution<f64>, tol: Tol) -> Body<f64> {
     let corners = corners.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
     revolved_about_y(corners.collect(), turn, tol)
 }
 
-fn volume(body: &Body<f64>, tol: Tol) -> (f64, f64) {
+pub(crate) fn volume(body: &Body<f64>, tol: Tol) -> (f64, f64) {
     let read = topo::mass_properties(
         &sweep::test_support::finished("a body of the rows", body.clone(), tol),
         tol,

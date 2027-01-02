@@ -235,6 +235,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             "boundary",
         )
         .point;
+        if !matches!(self.proven_face(face).surface(), Ok(geom::Surface::Plane { .. })) {
+            eprintln!("INSTRUMENT lone ring of a curved face goes");
+        }
         // ---- Mutation (infallible from here on). ----
         let Some(record) = self.get_face_mut(face) else {
             unreachable!("delete_lone_ring: the face resolved above")
@@ -379,6 +382,74 @@ mod tests {
                 assert_eq!(body.get_loop(outline).unwrap().boundary, kept);
                 assert_eq!(crate::validate(&body), Ok(()));
             }
+        }
+    }
+
+    /// **The one step leaves what `mekr` and `kev` of the bridge leave**, in
+    /// every row of the body: a cube's cap with a hole and two lone rings,
+    /// each deleted either way. Only the keys that the bridge used up tell
+    /// the two apart.
+    ///
+    /// *Breaks if* the step leaves a record that the pair takes out, or
+    /// writes to the face's other loops.
+    #[test]
+    fn the_one_step_is_the_bridge_made_and_deleted() {
+        use crate::construction::MekrSite;
+        use crate::fixtures::{deep_rows, ops_holed_box};
+        let tol = Tol::witness();
+        let base = ops_holed_box(tol);
+        let mut body = base.body;
+        let face = base.seed.face;
+        let outer = body.get_face(face).unwrap().outer;
+        let first = |body: &Body<f64>| match body.get_loop(outer).unwrap().boundary {
+            LoopBoundary::Cycle { first } => first,
+            LoopBoundary::Empty { .. } => panic!("the cap has an outline"),
+        };
+        let anchor = first(&body);
+        let z = {
+            let v = body.get_half_edge(anchor).unwrap().start;
+            body.get_point(body.get_vertex(v).unwrap().point).unwrap().z
+        };
+        let rings = [(0.1, 0.1), (0.9, 0.85)].map(|(x, y)| {
+            body.ring_vertex(anchor, Point3::new(x, y, z), tol)
+                .unwrap()
+                .1
+        });
+        assert_eq!(body.get_face(face).unwrap().rings.len(), 3);
+        for ring in rings {
+            let mut one = body.clone();
+            one.delete_lone_ring(ring);
+            let mut pair = body.clone();
+            let target = first(&pair);
+            let bridge = pair
+                .mekr_chord(MekrSite::EmptyRing { target, ring }, tol)
+                .unwrap();
+            pair.kev(bridge.he_plus).unwrap();
+            assert_eq!(deep_rows(&one), deep_rows(&pair));
+            assert_eq!(crate::validate(&one), Ok(()));
+        }
+    }
+
+    /// **What is no lone ring panics before a write**: a face's outline that
+    /// is a lone vertex, and a ring that holds an edge.
+    #[test]
+    fn what_is_no_lone_ring_panics_with_the_body_untouched() {
+        use crate::fixtures::{deep_snapshot, mvfs_state, ops_holed_box};
+        let tol = Tol::witness();
+        let outline = mvfs_state();
+        let holed = ops_holed_box(tol);
+        let ring = holed.body.get_face(holed.seed.face).unwrap().rings[0];
+        for (what, body, ring) in [
+            ("an outline", outline.body, outline.lone_loop),
+            ("a cycle", holed.body, ring),
+        ] {
+            let mut body = body;
+            let was = deep_snapshot(&body);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                body.delete_lone_ring(ring)
+            }));
+            assert!(outcome.is_err(), "{what}");
+            assert_eq!(deep_snapshot(&body), was, "{what}");
         }
     }
 }

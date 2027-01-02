@@ -578,6 +578,8 @@ mod finishing_a_finished_body_again;
 mod four_crossings_on_one_section_circle;
 #[path = "general_circle_octant_dual.rs"]
 mod general_circle_octant_dual;
+#[path = "island_merge_review.rs"]
+mod island_merge_review;
 #[path = "join_door_is_whole.rs"]
 mod join_door_is_whole;
 #[path = "lane1_r2_probes.rs"]

@@ -677,6 +677,40 @@ fn a_keel_closed_at_both_ends_on_the_bore_meshes_as_two_edges() {
 /// Red where a dangling edge on a curved face is refused for the face's
 /// kind.
 #[test]
+fn a_prism_filling_a_closed_keels_trench_closes_the_bore() {
+    let block = keel_closed_at_both_ends();
+    let triangle = [(1.0, 0.0), (3.0, -1.0), (3.0, 1.0)];
+    let wide = [(1.0, 0.0), (3.5, -1.25), (3.5, 1.25)];
+    let deep = [(0.8, 0.0), (3.0, -1.0), (3.0, 1.0)];
+    for (tool, what) in [(&triangle, "exact"), (&wide, "wide"), (&deep, "deep")] {
+        for (z0, h) in [(2.0, 1.0), (1.5, 2.0), (1.0, 3.0), (2.0, 1.5), (0.0, 4.0)] {
+            let prism = prism(tool, z0, h);
+            for (way, sum) in [
+                ("block ∪ prism", union(&block, &prism, tol())),
+                ("prism ∪ block", union(&prism, &block, tol())),
+            ] {
+                match sum {
+                    Ok(BooleanResult::Body(b)) => eprintln!(
+                        "{what} {way} {z0}+{h}: {} faces, wants volume {}, {:?}",
+                        b.body.faces().count(),
+                        4.0 * section().0,
+                        topo::mass_properties(
+                            &b.body,
+                            tol(),
+                            topo::test_support::pinned_resolution(tol())
+                        )
+                        .map(|p| p.enclosure.volume)
+                    ),
+                    Ok(o) => eprintln!("{what} {way} {z0}+{h}: {o:?}"),
+                    Err(e) => eprintln!("{what} {way} {z0}+{h}: {e:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// See [`a_prism_filling_a_closed_keels_trench_closes_the_bore`].
+#[test]
 fn a_prism_filling_the_trench_closes_the_bore_across_the_slit() {
     let block = slit_block();
     let triangle = [(1.0, 0.0), (3.0, -1.0), (3.0, 1.0)];

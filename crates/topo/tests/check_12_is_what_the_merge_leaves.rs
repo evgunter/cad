@@ -232,7 +232,14 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
     let tilt = 0.2f64;
     // The circle's axis, and the vertex the arm to the pole turned by `by`
     // round it.
-    for (by, stays) in [(0.0, true), (1.0, false)] {
+    let eps = tol.get().eps / tilt.sin();
+    for (by, stays) in [
+        (0.0, true),
+        (5.0 * eps, true),
+        (11.0 * eps, false),
+        (1e3 * eps, false),
+        (1.0, false),
+    ] {
         let (mut body, [he0, _]) = dome(Vec3::unit_z(), Vec3::unit_x());
         let (x, z) = (Vec3::<f64>::unit_x(), Vec3::unit_z());
         let axis = x * tilt.sin() + z * tilt.cos();
@@ -275,7 +282,9 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
         .unwrap();
         let was = |b: &Body<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
         assert_eq!(was(&body), (3, 3, 3), "the cap, the island and the disc");
+        eprintln!("PROBE by {by:e}: before {:?}", topo::validate_geometric(&body, tol).map(|_| ()));
         let outcome = body.merge_coplanar_faces(tol).expect("a curved run skips");
+        eprintln!("PROBE by {by:e}: after {:?}", topo::validate_geometric(&body, tol).map(|_| ()));
         if stays {
             assert!(
                 outcome.groups.is_empty()

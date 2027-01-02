@@ -26,7 +26,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn turned_about_y(poly: &[(f64, f64)], rev: Revolution<f64>) -> AtRestBody<f64> {
+pub(crate) fn turned_about_y(poly: &[(f64, f64)], rev: Revolution<f64>) -> AtRestBody<f64> {
     let verts = poly
         .iter()
         .map(|&(x, y)| (Point2::new(x, y), 0.0))
@@ -34,7 +34,7 @@ fn turned_about_y(poly: &[(f64, f64)], rev: Revolution<f64>) -> AtRestBody<f64> 
     at_rest(&ts::revolved_about_y(verts, rev, tol()))
 }
 
-fn rotated(body: &AtRestBody<f64>, about: Vec3<f64>, by: f64) -> AtRestBody<f64> {
+pub(crate) fn rotated(body: &AtRestBody<f64>, about: Vec3<f64>, by: f64) -> AtRestBody<f64> {
     let turn = Affine3::rotation_about_axis(Point3::origin(), about, by);
     at_rest(&topo::transform_rigid(body, &geom_core::test_support::rigid(&turn, tol())).unwrap())
 }
@@ -43,7 +43,7 @@ fn rotated(body: &AtRestBody<f64>, about: Vec3<f64>, by: f64) -> AtRestBody<f64>
 /// it, 0.6 rad wide about the azimuth of the point `middle(AT)`. Its
 /// planes and its coaxial walls cut a wall about `y` in circles and
 /// rulings (a torus wall in circles).
-fn sector((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> AtRestBody<f64> {
+pub(crate) fn sector((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> AtRestBody<f64> {
     let wedge = turned_about_y(
         &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
         Revolution::Partial(0.6),
@@ -59,7 +59,7 @@ fn middle() -> Vec3<f64> {
     Vec3::new(AT.cos(), 0.0, -AT.sin())
 }
 
-fn cut(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Body<f64> {
+pub(crate) fn cut(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Body<f64> {
     match topo::subtract(a, b, tol()).unwrap() {
         BooleanResult::Body(r) => (*r.body).clone(),
         other => panic!("a pocket leaves a body: {other:?}"),
@@ -73,7 +73,7 @@ fn joined(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Body<f64> {
     }
 }
 
-fn volume(b: &Body<f64>) -> f64 {
+pub(crate) fn volume(b: &Body<f64>) -> f64 {
     measured(b).0
 }
 
@@ -83,11 +83,11 @@ fn measured(b: &Body<f64>) -> (f64, f64) {
     (read.volume, read.volume_pad)
 }
 
-fn exported(b: &Body<f64>) -> String {
+pub(crate) fn exported(b: &Body<f64>) -> String {
     step_export::step_string(&at_rest(b), &step_export::StepOptions::default(), tol()).unwrap()
 }
 
-fn read(text: &str) -> Result<Body<f64>, String> {
+pub(crate) fn read(text: &str) -> Result<Body<f64>, String> {
     match import_step(text, &ImportOptions::default(), tol()) {
         Ok(StepImport::Solid { body, .. }) => Ok(body.into_body()),
         Ok(other) => panic!("one solid: {other:?}"),
@@ -113,14 +113,14 @@ fn reads_back_counted(what: &str, native: &Body<f64>, text: &str) -> Body<f64> {
 }
 
 /// A Part 21 data section by entity id, edited and written back.
-struct File {
-    head: String,
-    data: BTreeMap<u64, String>,
-    tail: String,
+pub(crate) struct File {
+    pub(crate) head: String,
+    pub(crate) data: BTreeMap<u64, String>,
+    pub(crate) tail: String,
 }
 
 impl File {
-    fn of(text: &str) -> Self {
+    pub(crate) fn of(text: &str) -> Self {
         let from = text.find("\n#").unwrap() + 1;
         let to = from + text[from..].find("ENDSEC;").unwrap();
         let data = text[from..to]
@@ -138,7 +138,7 @@ impl File {
         }
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         let body: String = self
             .data
             .iter()
@@ -147,14 +147,14 @@ impl File {
         format!("{}{body}{}", self.head, self.tail)
     }
 
-    fn add(&mut self, entity: String) -> u64 {
+    pub(crate) fn add(&mut self, entity: String) -> u64 {
         let id = self.data.keys().last().unwrap() + 1;
         self.data.insert(id, entity);
         id
     }
 
     /// The entities `id` names, in order.
-    fn refs(&self, id: u64) -> Vec<u64> {
+    pub(crate) fn refs(&self, id: u64) -> Vec<u64> {
         self.data[&id]
             .split('#')
             .skip(1)
@@ -165,13 +165,13 @@ impl File {
             .collect()
     }
 
-    fn is(&self, id: u64, keyword: &str) -> bool {
+    pub(crate) fn is(&self, id: u64, keyword: &str) -> bool {
         self.data[&id].starts_with(keyword)
     }
 
     /// The one curved face with more than one bound: its id, its bounds
     /// and its surface.
-    fn ringed(&self) -> (u64, Vec<u64>, u64) {
+    pub(crate) fn ringed(&self) -> (u64, Vec<u64>, u64) {
         let mut found = self.data.keys().filter_map(|&id| {
             let refs = self.is(id, "ADVANCED_FACE").then(|| self.refs(id))?;
             let (surface, bounds) = refs.split_last()?;
@@ -183,7 +183,7 @@ impl File {
         one
     }
 
-    fn set_bounds(&mut self, face: u64, bounds: &[u64]) {
+    pub(crate) fn set_bounds(&mut self, face: u64, bounds: &[u64]) {
         let list: Vec<String> = bounds.iter().map(|b| format!("#{b}")).collect();
         let old = self.data[&face].clone();
         let (from, to) = (old.find("(#").unwrap(), old.find("),").unwrap());
@@ -193,7 +193,7 @@ impl File {
         );
     }
 
-    fn rewrite(&mut self, id: u64, from: &str, to: &str) {
+    pub(crate) fn rewrite(&mut self, id: u64, from: &str, to: &str) {
         let old = &self.data[&id];
         assert!(old.contains(from), "#{id} = {old} says {from}");
         let new = old.replacen(from, to, 1);
