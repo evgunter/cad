@@ -376,8 +376,20 @@ impl ViewerBehavior<'_> {
         for row in threads {
             ui.scope_builder(row_scope(row.var), |ui| self.threads_row_ui(ui, &row));
         }
-        self.add_variable_ui(ui);
-        self.add_size_ui(ui);
+        if self.drafts.new_variable_open || self.drafts.new_size_open {
+            self.add_variable_ui(ui);
+            self.add_size_ui(ui);
+            return;
+        }
+        // The two doors on one line, so the pane keeps its height.
+        crate::widgets::row(ui, |ui| {
+            if form_door(ui, NEW_VARIABLE, &mut self.drafts.new_variable_open) {
+                crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_VARIABLE_FIELD));
+            }
+            if form_door(ui, NEW_SIZE, &mut self.drafts.new_size_open) {
+                crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_SIZE_FIELD));
+            }
+        });
     }
 
     /// **The row of a table of threads or of a size**: its name, which
