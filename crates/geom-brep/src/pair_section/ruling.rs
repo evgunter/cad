@@ -1208,9 +1208,11 @@ pub(crate) fn residual<T: Real>(form: &Form<T>, p: Point3<T>) -> T {
 /// `Δ` is in metres and shares `E`'s sign: against a cylinder the
 /// ruling's clearance itself, `r − δ`, `δ` the ruling's distance from
 /// the axis; against a sphere likewise `R − δ`, `δ` its distance from
-/// the centre; against a cone the floor `E/16|u|` on it, `|u|` the distance
+/// the centre; against a cone a floor on it, the greater of
+/// `E/16|u|`, `|u|` the distance
 /// between the two apexes, at least the ruling's distance from the partner's
-/// (`topo`'s `section_cert::ruling` docs derive `E/16d`); against an elliptic
+/// (`topo`'s `section_cert::ruling` docs derive `E/16d`), and one that the
+/// region's own lengths give ([`RuledCone::clearance_length`]); against an elliptic
 /// wall the floor `m − δ` on it, `δ` the distance from the axis of the ruling
 /// carried by the form's shrink ([`Form`]), which brings no two points farther
 /// apart.
@@ -1299,6 +1301,30 @@ impl<T: Real> RuledCone<T> {
     /// The distance between the apex and the partner's centre.
     fn apart(&self) -> T {
         (self.apex - self.partner.centre()).norm()
+    }
+
+    /// **The length that turns `E` into a floor on a ruling's clearance from a
+    /// partner cone**, the lesser of two that each do: `16|u|`, `|u|` the
+    /// distance between the apexes ([`RuledCone`]), and `20L`, `L` the
+    /// farthest any point of the circle stands from `P` and the partner's
+    /// radius there. So two slender cones, their apexes far apart, are read at
+    /// the region's own size.
+    ///
+    /// Moved by `s` along a unit `w`, a ruling whose form is extreme at `X*`
+    /// with the gradient `g` there has
+    /// `E(s) = 4s²(w·Hv)² − 4p₂(q(X*) + s g·w + s² w·Hw)`, `H` the form's
+    /// matrix, of norm at most one. So `|E(s) − E| ≤ 8s² + 4|p₂g|s`, and a
+    /// ruling turned tangent, `E(s) = 0`, was moved by at least
+    /// `|E|/(2|p₂g| + √(4|p₂g|² + 8|E|))`. Nothing divides by `p₂`:
+    /// `p₂g = p₂∇q(B) − p₁Hv`. With `|∇q(B)| ≤ 2L` and `|q(B)| ≤ L²` that is
+    /// `|p₂g| ≤ 4L` and `|E| ≤ 8L²`, and the divisor is under `20L`.
+    fn clearance_length(&self) -> T {
+        let rho = match self.partner.kind {
+            FormKind::Cone { rho, .. } => rho.abs(),
+            FormKind::Cylinder(r) | FormKind::Sphere(r) => r,
+            FormKind::Elliptic(oval) => oval.least,
+        };
+        (T::from_f64(16.0) * self.apart()).min(T::from_f64(20.0) * (self.reach() + rho))
     }
 
     /// `B − P` over the cell.
@@ -1557,7 +1583,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
             }
             FormKind::Cone { .. } => {
                 let q = self.quadratic(cell);
-                q.e.scale(T::one() / (T::from_f64(16.0) * self.apart()))
+                q.e.scale(T::one() / self.clearance_length())
             }
         }
     }
@@ -1574,7 +1600,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
             }
             FormKind::Cone { .. } => {
                 let q = self.quadratic(cell);
-                q.de.scale(T::one() / (T::from_f64(16.0) * self.apart()))
+                q.de.scale(T::one() / self.clearance_length())
             }
         }
     }
