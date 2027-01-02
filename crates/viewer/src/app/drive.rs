@@ -844,6 +844,21 @@ impl Driver {
         self.ctx.set_os(egui::os::OperatingSystem::Mac);
     }
 
+    /// **The placement editor open holding `tool`**, as a door opened on
+    /// a placement opens it, its picks already seated as the viewport
+    /// would seat them; then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn open_placement(
+        &mut self,
+        tool: crate::placement::PlacementEditor,
+    ) -> Result<(), DriveError> {
+        self.app.tools.open_placement(tool);
+        self.settle()
+    }
+
     /// **The app on a machine that can show no file dialog, from the
     /// next frame on.**
     pub fn without_dialogs(&mut self) {

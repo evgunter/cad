@@ -2411,6 +2411,18 @@ impl ViewerBehavior<'_> {
                 Tone::Advisory,
             )),
         };
+        // The way out of two mates refused together, where one mate says
+        // both: it arrives with the refusal, above it, so the press is read
+        // before the words.
+        super::hold::block(ui, "place one mate", |ui| {
+            if let Some(one) = &way_out.one
+                && ui.button(one.label()).on_hover_text(one.hover()).clicked()
+            {
+                one.put(&mut edited);
+                // The draft it leaves is offered by the next frame.
+                ui.ctx().request_repaint();
+            }
+        });
         // A hold block of its own: it arrives and leaves as the draft is
         // held, over the controls under it.
         let followed = super::hold::block(ui, "tool_pending", |ui| {
@@ -2424,17 +2436,6 @@ impl ViewerBehavior<'_> {
             })
         });
         self.ops.extend(followed.map(SessionOp::Follow));
-        // The way out of two mates refused together, where one mate says
-        // both: it arrives with the refusal, under it.
-        super::hold::block(ui, "place one mate", |ui| {
-            if let Some(one) = &way_out.one
-                && ui.button(one.label()).on_hover_text(one.hover()).clicked()
-            {
-                one.put(&mut edited);
-                // The draft it leaves is offered by the next frame.
-                ui.ctx().request_repaint();
-            }
-        });
         // Close first on its line, so the discard arriving beside it
         // moves no control.
         let goes = self.leaving_loses(Way::Close);

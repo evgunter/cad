@@ -2052,3 +2052,43 @@ fn a_mate_in_place_of_a_landed_one_turns_no_copy_over() {
     assert_eq!(scene.holds().0, [VarKind::Plane]);
     assert!(scene.up() > 0.0, "the copy is not turned over");
 }
+
+/// **The press that answers a refusal is read before its words**: two
+/// blocks whose ends rest on each other, a direction mate on those ends and
+/// an axis mate on upright edges, refused together, are offered the axis
+/// alone, and the panel draws that button above the refusal's text.
+///
+/// Red where the button is drawn under the words, or not at all.
+#[cfg(feature = "app")]
+#[test]
+fn the_press_that_joins_two_mates_stands_above_the_refusal() {
+    use viewer::app::drive::Driver;
+    let mut scene = Scene::blocks(EVEN);
+    let direction = scene.ends();
+    let axis = scene.axes(EVEN);
+    let tool = scene.refused([
+        (VarKind::Direction, true, direction),
+        (VarKind::Axis, false, axis),
+    ]);
+    let label = scene.session.way_out(&tool).one.expect("offered").label();
+    let home = crate::common::tempdir("one-mate-button-first");
+    let doc = scene.session.committed_doc().clone();
+    let mut driver = Driver::start_on(home.join("prefs.toml"), Tol::witness(), Some(doc))
+        .expect("the app starts");
+    driver.resize(eframe::egui::vec2(2400.0, 1600.0));
+    driver.open_placement(tool).expect("settles");
+    let button = driver
+        .find(&label, 0)
+        .unwrap_or_else(|e| panic!("{e}\n{}", driver.dump()));
+    let words = driver
+        .screen()
+        .iter()
+        .find(|landed| landed.text.starts_with("pending, not in the document:"))
+        .and_then(|landed| landed.visible())
+        .unwrap_or_else(|| panic!("the refusal is said\n{}", driver.dump()));
+    assert!(
+        button.y < words.top(),
+        "{label:?} at {button:?}, the refusal from {words:?}\n{}",
+        driver.dump()
+    );
+}

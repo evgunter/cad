@@ -2,10 +2,12 @@
 id: the-button-that-joins-two-mates-is-lost-under-the-refusals-text
 kind: issue
 title: The button that replaces two refused mates with one is easy to miss under the refusal's text
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: E
+closed: 2027-01-02
+branch: ux/join-mates-button-first
 ---
 
 ## Finding
@@ -42,3 +44,23 @@ diamond ends and finds the button above the refusal's text, or the row says whic
 picks are offered nothing and why.
 
 **Band.** P1: a GUI defect that Ev met.
+
+## Closed (2027-01-02)
+
+The button now stands above the refusal's words, in the same hold block it
+had (`place_tool_ui`, `crates/viewer/src/pane/create.rs`), and the README
+says so (*Two mates that no one mate says are refused where they are
+written*). Its label today is the one press's own (`OneMate::label`:
+`keep only mate 2`, `make mate 2 flush`, `make mates 1 and 2 one mate`), no
+longer the `replace … with one frame mate` quoted above. The words stay whole
+under it: folding them was not needed for the press to be seen first.
+
+Driven in `one_mate::the_press_that_joins_two_mates_stands_above_the_refusal`
+(feature `app`), through a driver seam that opens the editor with its picks
+seated (`Driver::open_placement`), on square blocks, whose ends are a
+diamond's turned: a direction mate on the ends and an axis mate on upright
+edges, offered the axis alone. Ev's own picks were not replayed, since the
+document is not at hand: which pairs are offered nothing, and why, is the
+README's list under the same heading, and most overlapping pairs never
+reach the refusal, being made one mate as they are picked (*A second pair of
+picks makes the mate finer*).
