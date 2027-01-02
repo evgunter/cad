@@ -3735,17 +3735,17 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 ///
 /// **At an edge's end it waits where the two lines come closest**, a place
 /// good to a rounding over their sine, and that is enough. Only a line edge
-/// between two planar faces waits so ([`edge_meets`]), and it is a mark only
-/// where the ray is in band of its line there. Both faces hold that line, and
-/// the ray makes no wider an angle with either than with the line. So the place
-/// as it is read is in band of each of them too, its rounding off them that of
-/// a distance:
-/// - **neither face's crossing is shown before the end**, since the order asks
-///   that the end stand past the band off the face that is crossed
-///   ([`OnSurfaces`]). A count that holds one comes to the end with it;
-/// - **a third face's** may be shown before the end where it comes after, its
-///   order resting on the place. It is still ordered against the edge's two
-///   faces as they are crossed. So where one of them is crossed first, the
+/// between two planar faces waits so ([`edge_meets`]). Both hold its line, and
+/// the ray makes no wider an angle with either than with the line, so across
+/// each of them the place is good to a distance's rounding:
+/// - **a crossing of one of the two** is ordered by how far the place stands off
+///   that face ([`OnSurfaces`]), so one shown before the end is before it. Where
+///   the end is a mark the ray is in band of the line there, and so of the face.
+///   So none is shown, but by what the line may stand off its face, within the
+///   band's zero, and a count that holds one comes to the end with it;
+/// - **a third face's** may be shown before the end where it comes after, since
+///   the place may be far off across it. It is still ordered against the edge's
+///   two faces as they are crossed. So where one of them is crossed first, the
 ///   count comes to the end as above; and where neither is, the third is the
 ///   first thing that the ray crosses.
 ///
