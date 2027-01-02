@@ -4786,3 +4786,10 @@ pub fn in_the_part(instance: RecipeNodeId, name: &StableName) -> Option<&StableN
 
 /// Faces opened flat, as [`Node::shell`] takes them.
 pub use topo::test_support::flat;
+
+/// Reviewer's: how many solids and their x spans, as text.
+pub fn bodies_x(ev: &Evaluation<f64>, id: RecipeNodeId) -> String {
+    let v = ev.value(id).unwrap();
+    let t = format!("{:?}", v.payload);
+    t.chars().take(200).collect()
+}
