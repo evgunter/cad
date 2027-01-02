@@ -11,14 +11,16 @@ test_utils::gated_to![
     "crates/topo/src/edge_wedge.rs",
 ];
 
-use super::super::join::{UncutLoops, out_of_boundary};
+use super::super::join::{Across, Line, UncutLoops, beside_line, out_of_boundary};
 use super::{Against, Beside, Settled, beside_edges, complex_side};
 use crate::body::Body;
 use crate::boolean::{Operand, RidingEdge};
 use crate::entity::{EdgeKey, FaceKey};
 use crate::face_boxes::Indexed;
 use crate::stands::Strict;
-use crate::test_support_fixtures::{FaceGeometry, brick, prism_ops};
+use crate::test_support_fixtures::{
+    FaceGeometry, brick, cone_cap, cone_cap_into, identity_map, prism_ops,
+};
 use geom_core::ladder::Rung;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
@@ -317,4 +319,118 @@ fn a_line_open_beside_one_that_answers_is_open_over_a_box_and_not_at_a_point() {
     );
     assert_eq!(over(0.0, zero), out, "within the zero");
     assert_eq!(over(2.0 * past, past), out, "past the band");
+}
+
+/// The block `[-0.1, 0] × [-0.1, 0.1] × [0.4, 0.5]`, put into `body`.
+fn small_block(body: &mut Body<f64>) {
+    let profile = [(-0.1, -0.1), (0.0, -0.1), (0.0, 0.1), (-0.1, 0.1)];
+    let certified = FaceGeometry::Certified;
+    prism_ops(body, &profile, (0.4, 0.5), identity_map, certified, tol());
+}
+
+/// **Only a face that holds the point says how far out a side is read.** The
+/// block's edge passes the axis of a cone whose wall stands a quarter away all
+/// round: the cone's box holds the point, and its radius there is nothing. Red
+/// where the faces near a point bound the arm as those at it do.
+#[test]
+fn a_cone_whose_axis_passes_the_point_bounds_no_side_there() {
+    let (mut alone, mut inside) = (Body::new(), Body::new());
+    small_block(&mut alone);
+    small_block(&mut inside);
+    let wall = cone_cap_into(&mut inside, 0.5, 1.0, tol());
+    let q = Point3::new(0.0, 0.0, 0.5);
+    let (alone, inside) = (
+        Indexed::fresh(&alone, band()),
+        Indexed::fresh(&inside, band()),
+    );
+    assert!(inside.near().holding(q).contains(&wall), "the premise");
+    let back = Vec3::new(-1.0, 0.0, 0.0);
+    let up = Vec3::new(0.0, 0.0, 1.0);
+    for (into, want) in [(back - up, Strict::In), (back + up, Strict::Out)] {
+        for body in [&alone, &inside] {
+            let read = out_of_boundary((body, Operand::B), q, (into, 0.2), band()).unwrap();
+            assert!(
+                matches!(read, Rung::Answers(Ok(side)) if side == want),
+                "{into:?}: {read:?}"
+            );
+        }
+    }
+}
+
+/// **Each of the two faces bounds how far out the one is read against the
+/// other**, though the other is flat: a cone's wall and a plane through one of
+/// its rulings, tilted off the wall by a turn that reads as part of `ε` over the
+/// wall's radius and as several `ε` over the ruling. Red where the wall bounds
+/// only what is read of it as the other solid's, or only as the shell's own, and
+/// where the longer of the two bends is taken.
+#[test]
+fn a_flat_face_and_a_curved_one_are_read_within_the_curved_ones_bend() {
+    let (alpha, foot) = (0.1_f64, 1.0);
+    let (cone, wall) = cone_cap(alpha, foot, tol());
+    let cone = &cone;
+    // The ruling at `y = 0`, its middle and the wall's tangent there.
+    let along = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+    let outward = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
+    let across = Vec3::new(0.0, 1.0, 0.0);
+    let q = Point3::origin() + along * (0.5 * foot / alpha.cos());
+    let radius = 0.5 * foot * alpha.tan();
+    let turn = 0.5 * band().zero() / radius;
+    assert!(turn * foot > 5.0 * band().zero(), "the premise");
+    // Of the cone, by a direction out of `q`.
+    let of_cone = Indexed::fresh(cone, band());
+    for (into, want) in [
+        (across + outward * turn, None),
+        (across + outward * (1e3 * turn), Some(Strict::Out)),
+        (across - outward * (1e3 * turn), Some(Strict::In)),
+    ] {
+        let read = out_of_boundary((&of_cone, Operand::B), q, (into, foot), band()).unwrap();
+        let read = match read {
+            Rung::Answers(side) => Some(side.unwrap()),
+            Rung::Passes => None,
+            other => panic!("{into:?}: {other:?}"),
+        };
+        assert_eq!(read, want, "{into:?}");
+    }
+    // Of a slab under the plane, by the wall itself about an edge of the slab
+    // that lies along the ruling.
+    for (tilt, want) in [
+        (turn, None),
+        (1e3 * turn, Some(Strict::Out)),
+        (-1e3 * turn, Some(Strict::In)),
+    ] {
+        let normal = outward + across * tilt;
+        let side = across - outward * tilt;
+        let map = |x: f64, y: f64, z: f64| q - along * x + side * y + normal * z;
+        let half = 0.5 * foot;
+        let profile = [(-half, 0.0), (half, 0.0), (half, 3.0), (-half, 3.0)];
+        let mut slab = Body::new();
+        let certified = FaceGeometry::Certified;
+        prism_ops(&mut slab, &profile, (-1.0, 0.0), map, certified, tol());
+        let mut edges = slab.edges().map(|(edge, _)| edge).filter(|&edge| {
+            let curve = slab.edge(edge).unwrap().certified().unwrap();
+            let (t0, t1) = curve.params();
+            let mid = curve.carrier().eval(geom::mid_param(t0, t1));
+            (mid - q).norm() < 1e-12
+        });
+        let edge = edges.next().unwrap();
+        let of_slab = Indexed::fresh(&slab, band());
+        let ways = [Across::Left, Across::Right].map(|way| {
+            let line = Line::Riding(&slab, edge);
+            let read = beside_line((&of_slab, Operand::B), line, (cone, wall), way, band());
+            match read {
+                Rung::Answers(side) => Some(side.unwrap().0),
+                Rung::Passes => None,
+                other => panic!("{tilt}, {way:?}: {other:?}"),
+            }
+        });
+        // The one way leads over the slab's top, and the other off its side.
+        let [left, right] = ways;
+        let over = if left == Some(Strict::Out) {
+            right
+        } else {
+            left
+        };
+        assert!(ways.contains(&Some(Strict::Out)), "{tilt}: {ways:?}");
+        assert_eq!(over, want, "{tilt}: {ways:?}");
+    }
 }

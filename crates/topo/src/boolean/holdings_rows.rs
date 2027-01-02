@@ -1323,3 +1323,162 @@ fn a_run_with_an_end_in_band_is_read_by_its_middle() {
     });
     assert!(open, "an end left undecided beside a run");
 }
+
+/// **A point in another face's hole shows no shared area, and neither does one
+/// in the band of its rim**: a square that fills the hole of a plate, one that
+/// stops short of it by a unit, and one by `ε`, which is left open. Each shares
+/// area with the plate where the plate has no hole. A square past the hole's rim by a unit
+/// shares area with the plate, though the middle of the one is in the hole.
+#[test]
+fn a_point_in_the_hole_of_another_face_shows_no_area() {
+    let (plate, plate_top) = at_one(&rect((0.0, 9.0), (0.0, 9.0)), true);
+    let hole = brick::<f64>((3.0, 6.0), (3.0, 6.0), (-1.0, 2.0), tol());
+    let solid = finished("the plate", Body::clone(&plate), tol());
+    let Ok(BooleanResult::Body(cut)) =
+        super::subtract(&solid, &finished("the hole", hole, tol()), tol())
+    else {
+        panic!("the hole cuts through");
+    };
+    let ring = Body::clone(&cut.body);
+    let ring_top = crate::test_support::face_facing(&ring, 1.0);
+    for (out, shares) in [
+        (-1.0, Some(false)),
+        (-tol().eps(), None),
+        (0.0, Some(false)),
+        (1.0, Some(true)),
+    ] {
+        let side = (3.0 - out, 6.0 + out);
+        let (square, top) = at_one(&rect(side, side), true);
+        for (a, b, want) in [
+            ((&square, top), (&ring, ring_top), shares),
+            ((&ring, ring_top), (&square, top), shares),
+            ((&square, top), (&plate, plate_top), Some(true)),
+            ((&plate, plate_top), (&square, top), Some(true)),
+        ] {
+            assert_eq!(overlap(a, b, band()).ok(), want, "{out}");
+        }
+    }
+}
+
+/// **That two faces share area is one answer on the record, whichever reading
+/// shows it**, over a box as at its members. Two squares of side 4, the one slid
+/// along the other: at a slide of 8/3 the first's middle leaves the second, and
+/// at 4/3 the second's leaves the first. Over a box about 8/3 no point shows the
+/// area, their outlines do, and a member on the one side of it has its point.
+#[test]
+fn a_shared_area_is_one_answer_over_a_box_as_at_its_members() {
+    use geom_core::{
+        Interval, ParamSymbol, Real as _, RigidMotion, Sym, SymBudget, SymRules, Vec3, k_stats,
+    };
+    fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        by: T,
+    ) -> (
+        Vec<(geom_core::decision::Predicate, geom_core::Sign)>,
+        usize,
+    ) {
+        let square = prism_z::<T>(&rect((0.0, 4.0), (0.0, 4.0)), 0.0, 1.0, tol());
+        let slide = RigidMotion::translation(Vec3::new(by, T::zero(), T::zero())).unwrap();
+        let moved = crate::transform_rigid(&square.body, &slide).unwrap();
+        let face = |body| CarrierRegion::face(body, square.top_face);
+        let (read, run) =
+            k_stats::detached(|| region_meeting(face(&square.body), face(&moved), band()));
+        assert!(read.unwrap().at_least(RegionMeets::Area).unwrap());
+        let recorded = run.recorded();
+        let verdicts = recorded.verdicts.iter();
+        let verdicts = verdicts.map(|v| (v.predicate, v.sign)).collect();
+        (verdicts, recorded.escalations.len())
+    }
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let half = 0.01;
+    for at in [8.0 / 3.0, 4.0 / 3.0, 1.0] {
+        let (over, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let t = Interval::from_bounds(-half, half);
+            let t = Sym::<Interval>::param_over(ParamSymbol::new(1), t, -half, half);
+            read(Sym::from_f64(at) + t)
+        });
+        assert_eq!(over.1, 0, "nothing is left open at {at}");
+        for share in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            assert_eq!(over, read::<f64>(at + share * half), "{at} at {share}");
+        }
+    }
+}
+
+/// A square of side 4, and one slid by `by` along it with a point drawn in it:
+/// what the door says of the pair in either order, and how many readings that
+/// leaves open. The outlines refuse the second.
+fn beside_a_dotted_square<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    by: T,
+) -> [(Result<bool, OverlapRefusal>, usize); 2] {
+    use geom_core::{Point3, RigidMotion, Vec3, k_stats};
+    let square = prism_z::<T>(&rect((0.0, 4.0), (0.0, 4.0)), 0.0, 1.0, tol());
+    let slide = RigidMotion::translation(Vec3::new(by, T::zero(), T::zero())).unwrap();
+    let mut dotted = crate::transform_rigid(&square.body, &slide).unwrap();
+    let dot = [0.5, 3.5, 1.0].map(geom_core::test_support::fixture::<T>);
+    let dot = Point3::from_array(dot) + Vec3::new(by, T::zero(), T::zero());
+    crate::live::point_loop_rows::ringed(&mut dotted, square.top_face, dot);
+    let face = |body| CarrierRegion::face(body, square.top_face);
+    let (plain, dotted) = (face(&square.body), face(&dotted));
+    [(plain, dotted), (dotted, plain)].map(|(a, b)| {
+        let (read, run) = k_stats::detached(|| {
+            region_meeting(a, b, band()).and_then(|met| met.at_least(RegionMeets::Area))
+        });
+        (read, run.recorded().escalations.len())
+    })
+}
+
+/// **A face with a point drawn in it is read alike in either order.** The first
+/// square's middle, 8/3 along it, shows shared area where it is well inside the
+/// second. Where it is outside, or inside by less than the band, nothing does,
+/// and the outlines refuse. Red where the sense is asked of the first alone, and
+/// where a point inside by `2ε` is taken for one well inside.
+#[test]
+fn a_face_with_a_point_drawn_in_it_is_read_alike_in_either_order() {
+    let middle = 8.0 / 3.0;
+    for (by, shares) in [
+        (1.0, true),
+        (middle - 0.01, true),
+        (middle - 2.0 * tol().eps(), false),
+        (middle + 0.01, false),
+    ] {
+        for (read, _) in beside_a_dotted_square::<f64>(by) {
+            let refused = matches!(
+                read,
+                Err(OverlapRefusal::Unread(super::OverlapUnread::LoneVertex))
+            );
+            assert!(
+                if shares {
+                    matches!(read, Ok(true))
+                } else {
+                    refused
+                },
+                "{by}: {read:?}"
+            );
+        }
+    }
+}
+
+/// **A point left open stands where the outlines refuse**: over a box about the
+/// slide at which the first square's middle leaves the second, a member has its
+/// point and answers, so the box is split and not refused outright. Red where the
+/// search for a point leaves nothing whatever the outlines say.
+#[test]
+fn a_point_left_open_over_a_box_stands_where_the_outlines_refuse() {
+    use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, SymRules};
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let half = 0.01;
+    let (over, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+        let t = Interval::from_bounds(-half, half);
+        let t = Sym::<Interval>::param_over(ParamSymbol::new(1), t, -half, half);
+        beside_a_dotted_square(Sym::from_f64(8.0 / 3.0) + t).map(|(read, open)| (read.ok(), open))
+    });
+    for (read, open) in over {
+        assert_eq!(read, None, "the box is not answered");
+        assert!(open > 0, "and says what a split may decide");
+    }
+}

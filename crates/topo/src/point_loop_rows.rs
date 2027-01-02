@@ -322,7 +322,11 @@ fn an_undescribed_outer_self_loop_is_refused_by_every_area_reader() {
 }
 
 /// `face` of `body` with a lone-vertex ring at `at`, a point of it.
-pub(crate) fn ringed(body: &mut Body<f64>, face: FaceKey, at: Point3<f64>) -> LoopKey {
+pub(crate) fn ringed<T: geom_core::Decide>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    at: Point3<T>,
+) -> LoopKey {
     let he = body.proven_face(face).half_edges()[0];
     let strut = body
         .mev_null(MevSite::Fan { he1: he, he2: he }, NewVertexSide::Above)

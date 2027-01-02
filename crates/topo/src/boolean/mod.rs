@@ -479,6 +479,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a corner of one face meets an edge of the other",
     ),
     (
+        overlap::OverlapRead::SharesArea.erased(),
+        "whether two faces on one carrier share area",
+    ),
+    (
         overlap::OverlapRead::PartsMeet.erased(),
         "whether two lost parts of a face touch",
     ),
@@ -1043,7 +1047,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Senses => "whether two faces on one carrier face one way",
             R::WayBetween => "how far apart two points of a lost region's part are",
             // `QUESTIONS`, above.
-            R::CornerMeets | R::PartsMeet => return None,
+            R::CornerMeets | R::PartsMeet | R::SharesArea => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
