@@ -2,32 +2,47 @@
 id: a-general-curve-on-an-elliptic-cylinder-has-no-lane
 kind: issue
 title: A curve on an elliptic cylinder that is no ruling and no plane cut has no image, and its face no measures
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
+pr: 10976
 priority: P1
 cost: M
 ---
 
-A ruling and a plane's cut have a closed-form image on an elliptic cylinder
-(`crates/geom-brep/src/pcurve_cache.rs`). Any other curve on it, such as a
-spline that another wall cuts it in, refuses there: the general lane has no
-arm for the kind. What follows from it:
+**Built.** A spline on an elliptic cylinder, and a conic or a line there whose
+class is not shown, has its image on the round cylinder that the section
+stretches to (`RoundWall`, `crates/geom-brep/src/elliptic_wall.rs`), and with
+it the certificate, the face's flux, area and side, a ray's crossing of the
+face, and the mesh.
 
-- `props`' closed-form and quadrature arms
-  (`crates/geom-brep/src/props/{curved,elliptic}.rs`) refuse a face with
-  such an edge, and `iso_rectangle_sides` answers `Unimplemented`;
-- a ray's crossing of such a face refuses (`WallOutlineUnsupported`,
-  `crates/topo/src/ruled_region.rs`);
-- STEP import refuses the body whose edge it is.
+What it rests on:
 
-The pull-back through the stretch (`RoundWall`,
-`crates/geom-brep/src/elliptic_wall.rs`) carries a spline to a spline on a
-round cylinder and keeps incidence, so the cylinder's general lane serves
-the image. Its bounds are lengths on the stretched wall, which are at least
-the wall's own.
+- **The image is the foot along the ray from the axis, and that is near
+  enough.** On the round image the point's foot is radial, so on the wall it is
+  on the ray from the axis: up to `(a/b + b/a)/2` times as far as the nearest
+  point. A spline within ε of the wall whose ray foot is not would refuse.
+  Measured (2026-12-25, probes, not committed), at ε 1e-9, 1e-6 and 1.37e-12:
+  the carriers that are marched today on a round cylinder against a cylinder,
+  a ball or a torus (852, at sizes 0.01 to 100) stray by 0.03 ε at the median
+  and 0.91 ε at the most. Set on an elliptic wall at any turn, none has its
+  ray foot past ε at 2 to 1, 1 at 3 to 1, 8 at 5 to 1, 25 at 10 to 1. Sections
+  of an elliptic wall itself with a round one, stepped by the march's own rule,
+  lie along the flat side: between 0.2 and 1.5 % at 10 to 1 are within ε by the
+  nearest foot and not by the ray's. A nearer foot would be the gradient's,
+  `p − ∇Q·Q/|∇Q|²`: no affine map of the net, so its own sectors, windows,
+  rates and quadrature.
+- **A miss on the image comes back part by part** (`RoundWall::own_share`):
+  read whole, at the longer semi-axis, a miss across the flat side counts
+  `a/b` times.
 
-**A sliver at the least tolerance meets it too.** At ε 1.37e-12 a plane along
-a leaned post's wall and `30 ε` inside it cuts off a half that refuses at rest:
-one edge's image reads its class in band (`ChartClass::RadialMoving`, a margin
-of 2.8e-12). The upright post's half beside the sheared plane builds. No pose
-tried at 1e-6 or 1e-9 did this.
+What is not here:
+
+- a span of a spline or a spiric against the wall's face, for a Boolean:
+  `a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots`;
+- the certificate of an edge that a spline carrier marks between an elliptic
+  wall and another curved one, whose tube reads the wall's implicit form:
+  `an-elliptic-cylinder-has-no-section-with-a-curved-surface`;
+- STEP import of a curve inside one surface, of any kind:
+  `importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses`;
+- the mesh of a line that is no ruling, on a round cylinder as on this one.

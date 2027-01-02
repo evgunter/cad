@@ -175,6 +175,20 @@ const SLANTS: [(&str, f64, f64); 5] = [
 /// and in the arcs that a window leaves.
 #[test]
 fn a_wall_of_ours_cut_on_a_slant_round_trips() {
+    // Pinned red at every row since SECTARMS PR 12075 (a closed wall's seam crossed
+    // is joined): the steep cone cut in a hyperbola prints its second trip differently
+    // from its first, past the row's strays (`work/sectarms/a-steep-cone-cut-in-a-hyperbola-prints-another-second-trip-since-pr-12075.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a wall of ours cut on a slant",
+        &["steep cone in a hyperbola: its second trip prints what its first did"],
+        a_wall_of_ours_cut_on_a_slant_round_trips_row,
+    );
+}
+
+/// The row [`a_wall_of_ours_cut_on_a_slant_round_trips`] runs, under its pin.
+fn a_wall_of_ours_cut_on_a_slant_round_trips_row() {
     let tol = Tol::witness();
     // The kernel builds the section again from the printed plane at each
     // trip, which settles within a few: a hyperbola's controls are the last

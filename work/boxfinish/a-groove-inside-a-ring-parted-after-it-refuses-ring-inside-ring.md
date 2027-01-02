@@ -2,8 +2,10 @@
 id: a-groove-inside-a-ring-parted-after-it-refuses-ring-inside-ring
 kind: issue
 title: A cut with a groove inside a V-ring refuses ResultInvalid RingInsideRing where the groove is parted after the ring, by a record that names the wrong half
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
+pr: 11874
 priority: P0
 cost: M
 ---
@@ -41,3 +43,9 @@ which main built one solid short. On PR 11874's head merged with this cure all 3
 as do its 93 `RingInsideRing` turns.
 
 **Done when** the least document builds two solids in every turn, with a row.
+
+## Closed (2026-12-27)
+
+The records are carried over each parting before the next edge is read (`slit::over_parting`),
+so the groove's names the half that it lies in. The least document builds two solids in every
+turn: `a_closed_rider_lying_in_a_face::a_closed_rim_parted_second_divides_its_face`.

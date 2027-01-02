@@ -26,7 +26,7 @@ So it is one evaluation and not the drive. Driven at ±1e-5 it certifies in one 
 drive at the same place, at 9 GB.
 
 **Where it goes.** Stack samples of both, each of them past the build: the subtract's finish, tier 3's `loop_self_meetings` →
-`census::meet_unlogged_past` → `curve_pair::apart_past_ends` → `past_ends` → `clear_of` → `Piece::across`, interning symbolic nodes.
+`census::meet_or_apart_unlogged` → `curve_pair::apart_past_ends` → `past_ends` → `clear_of` → `Piece::across`, interning symbolic nodes.
 The pair is an edge and its neighbour that share an end. On the one leaf that names its finding (wall, `s` in `[-1e-3, -1e-4]`, refused in 2 s) `meet` stops at
 `EdgePairPose::LevelArc`, unsettled: over the box, the stretch on which the arc is within the band of the line is not shown shorter than half a
 turn. Then the search is asked whether the two are clear past the end they share.
