@@ -9954,3 +9954,7 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         "a run out of the caller's budget answers no clearance"
     );
 }
+#[path = "rv_text.rs"]
+mod rv_text;
+#[path = "rv_old.rs"]
+mod rv_old;
