@@ -5160,16 +5160,18 @@ impl<T: Decide> CarriedComponent<T> {
         let (Some(turn), Some(breaks)) = (self.carrier.period(), self.carrier.knot_breaks()) else {
             return t;
         };
-        let start = turn.near(breaks[0], t);
-        let off = (p - self.carrier.eval(start)).norm();
-        match geom_core::k_stats::steer(
-            SectionSiteRead::SiteFootAtStart,
-            Margin::of(-off).less_reach_in(Room::at_every_box(band.zero()), None),
-            "F66",
-        ) {
-            geom_core::k_stats::Pick::Positive => start,
-            geom_core::k_stats::Pick::Negative | geom_core::k_stats::Pick::Tie => t,
+        for &k in &breaks {
+            let at = turn.near(k, t);
+            let off = (p - self.carrier.eval(at)).norm();
+            if let geom_core::k_stats::Pick::Positive = geom_core::k_stats::steer(
+                SectionSiteRead::SiteFootAtStart,
+                Margin::of(-off).less_reach_in(Room::at_every_box(band.zero()), None),
+                "F66",
+            ) {
+                return at;
+            }
         }
+        t
     }
 
     /// **Whether `p` lies on this component, and where the carrier
