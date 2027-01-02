@@ -252,6 +252,10 @@ macro_rules! each_cited {
                 $c!(Operand::A, Face, pair.a);
                 $c!(Operand::B, Face, pair.b);
             }
+            BooleanError::TouchEndsBesideEdge { faces: [a, b] } => {
+                $c!(Operand::A, Face, *a);
+                $c!(Operand::B, Face, *b);
+            }
             BooleanError::RimOverlapArmUnbuilt {
                 faces: [(a, _), (b, _)],
             } => {
@@ -400,6 +404,7 @@ macro_rules! each_cited {
                     | RefusedRow::RingTie(_)
                     | RefusedRow::Found
                     | RefusedRow::PartingReread
+                    | RefusedRow::CycleReread
                     | RefusedRow::PartingMerge,
                     _,
                 ) => {}
@@ -529,7 +534,8 @@ macro_rules! each_cited {
             | BooleanError::CurvedFaceClosesAcrossSlit { .. }
             | BooleanError::CutOutlineUndecided { .. }
             | BooleanError::SlitFaceClosesMidSlit { .. }
-            | BooleanError::LineWedges { .. } => {}
+            | BooleanError::FaceCutApart { .. }
+            | BooleanError::CoincidentWedges { .. } => {}
         }
     };
 }

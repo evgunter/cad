@@ -63,9 +63,10 @@ fn interval_offset_planes_together_box() {
 /// The oblique corner at `T = Interval`: the hexagonal prism the class
 /// was measured on, through the same door. A corner solved from
 /// interval plane data carries its own conditioning honestly — the
-/// meter, the concurrence residual and the edge-agreement gap all
-/// classify interval margins, and any straddle escalates rather than
-/// guesses.
+/// meter and the residual off each plane classify interval margins, and
+/// a straddle escalates rather than guesses. Whether an edge's old line
+/// still serves is a pick between two lines of its planes, and there a
+/// straddle takes the one between its corners.
 #[test]
 fn interval_offset_planes_together_hexagon() {
     let tol = Tol::witness();

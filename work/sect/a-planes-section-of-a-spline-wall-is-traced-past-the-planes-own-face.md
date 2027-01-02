@@ -2,12 +2,11 @@
 id: a-planes-section-of-a-spline-wall-is-traced-past-the-planes-own-face
 kind: issue
 title: A plane's section of a spline wall is traced and proved over the whole wall, however little of it the plane's face reaches
-status: parked
+status: open
 opened: 2026-12-25
 priority: P2
 cost: H
 design: true
-blocked_on: [a-fitted-section-holds-a-span-for-every-step-of-its-march]
 ---
 
 Found by LATHE (2026-12-25) with

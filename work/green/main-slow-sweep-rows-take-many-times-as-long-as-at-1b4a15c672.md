@@ -21,7 +21,7 @@ to a factor of two or so:
 | Row of `sweep::all` | then | main `0c655141f8` |
 |---|---|---|
 | `a_saddle_cut_by_its_tangent_plane::a_saddle_cut_by_its_tangent_plane_refuses_at_its_node_under_every_op` | 23 s | stopped at 1500 s |
-| `a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order` | 79 s | stopped at 1500 s |
+| `a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band` | 79 s | stopped at 1500 s |
 | `germ_interior_oval::the_corner_bar_builds_its_lenses` | 132 s | stopped at 1500 s |
 | `germ_tilted_rod::the_lens_beside_the_rods_seam_refuses_every_op` | 204 s | stopped at 1500 s |
 | `ellipse_torus::a_torus_crossing_the_rim_builds_every_op` | 229 s | stopped at 1500 s |

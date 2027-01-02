@@ -104,11 +104,26 @@ them bit-exact.
 
 **The canonical form keeps what the author wrote wherever validity
 allows.** Validation orients each loop (outer counterclockwise, holes
-clockwise) and keeps its start vertex and the order of the holes. So
+clockwise) and keeps its start vertex and the order the loops are
+written in: regions by their outer loops, and each region's holes. So
 canonical segment `k` is the author's `k`, or `n − 1 − k` for a loop
 authored the other way. That is a position, which every verb iterates,
 and not a name. A name is a step's minted id and a role
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces").
+
+**A profile's loops bound regions, by the even-odd rule.** A loop that
+an even number of the others contain is a region's outer boundary, and
+one that an odd number contain is a hole in the region just outside it.
+So a word is one profile of several regions, and an island standing in a
+hole is a region of its own. A validated profile holds its regions
+(`ValidatedProfile::regions`), each one outer loop and its holes, so no
+reader takes a loop's part from its position.
+
+- Containment is decided for each pair of loops, by a point of one
+  against the other at a margin, after every pair is decided apart. Loops
+  that cross or touch refuse, whichever regions they would bound.
+- A sweep builds a solid per region, in one body. A loft and a skin take
+  one region per section (`crates/sweep/README.md`).
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
 `CircleSplit`, `Ellipse`, `Rectangle`).
@@ -117,7 +132,7 @@ loops: it stores the string, the font, the height of a capital, and where
 it stands (a point, a direction, and which point of the line of text is
 put there), so words sit among a sketch's other loops in its own
 coordinates. *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`). No table of vertices exists at rest, since
+(`work/lettering/a-word-cannot-be-engraved-or-embossed.md`). No table of vertices exists at rest, since
 a second vocabulary could be added later and never removed. The reader
 denies an unknown key (`deny_unknown_fields`), so a file with one
 refuses. A profile is 2-D: it reads no plane, and a construction over it
@@ -192,6 +207,12 @@ own closed forms, until
   closed forms' contacts carry no name, and there
   a touch is excused by its distance from the vertex
   (`Gate::ContactAtSharedVertex`).
+- **What a segment's own checks showed of its ends goes to that reader with it**
+  (`seg::Landed`): how far the arc that is read can start and stop from its two
+  vertices, at every member of a box. A box as wide as a sketch's is much wider than
+  that, so read from the numbers no corner of a boxed arc is a corner alone. The figures
+  are made where the checks pass, and nowhere else, because a figure that is too small
+  clears a crossing.
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
 so such a profile has one loop. A revolve about one of the ellipse's own
@@ -269,7 +290,7 @@ on which way the loop is walked
   does so for every member, of two lines or circular arcs
   (`validate::judge_pair`). An undecided reading
   that an arc's pair answers past stays beside the answer. **With an ellipse
-  arc among the two, a pair is a search's candidate** (`meeting::Regions`):
+  arc among the two, a pair is a search's candidate** (`meeting::Lowered`):
   two whose boxes stand apart by more than the escalation are clear unasked,
   and the record names only the pairs not found clear.
 - **A loop's orientation is the sign of its area**, held against no

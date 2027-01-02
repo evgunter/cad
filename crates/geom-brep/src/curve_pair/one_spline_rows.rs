@@ -28,7 +28,11 @@ fn band() -> Band {
 }
 
 /// The clamped spline of degree `d` over uniform knots.
-fn spline<T: StoresFoot>(d: usize, control: Vec<Point3<T>>, weights: &[f64]) -> Curve3<T> {
+pub(super) fn spline<T: StoresFoot>(
+    d: usize,
+    control: Vec<Point3<T>>,
+    weights: &[f64],
+) -> Curve3<T> {
     let inner = control.len() - d;
     let mut knots = vec![0.0; d + 1];
     #[allow(clippy::cast_precision_loss)]
@@ -227,8 +231,14 @@ fn a_part_beside_a_run_is_read_over_an_enclosed_cut() {
 /// beside it.
 #[test]
 fn a_parts_return_to_its_cut_is_recorded_once() {
-    use super::walk::return_records;
     use geom_core::Sign;
+    fn return_records<T: StoresFoot>(
+        c: &Curve3<T>,
+        cut: (T, T),
+    ) -> Vec<(bool, Vec<(geom_core::Predicate, Sign)>)> {
+        let read = super::walk::return_records(c, cut).into_iter();
+        read.map(|(met, log)| (met.is_ok(), log)).collect()
+    }
     let l = 0.5 + 0.1875_f64.sqrt();
     let want = [
         (PairWalkRead::Return.erased(), Sign::Zero),
@@ -246,6 +256,33 @@ fn a_parts_return_to_its_cut_is_recorded_once() {
         ),
     ] {
         assert_eq!(records, vec![(true, want.to_vec())], "{what}");
+    }
+}
+
+/// **Where a part comes back to a cut that is boxed holds where it comes back to
+/// each member's**: the self-crossing cubic again, cut within `10⁻³ ε` of
+/// its crossing's first parameter. The foot of the cut's point is one number over the
+/// box. Red where its search's reach is dropped.
+#[test]
+fn a_parts_return_over_a_box_holds_each_members() {
+    fn back<T: StoresFoot>(cut: T) -> T {
+        let c = loop_of(0.0);
+        let stop = T::from_f64(0.99);
+        let [(Ok(m), _)] = &super::walk::return_records(&c, (cut, stop))[..] else {
+            panic!("it comes back once")
+        };
+        super::every_members_place(&Span::new(&c, (cut, stop)), m.on_a)
+    }
+    let e = 0.5 - 0.1875_f64.sqrt();
+    // Inside the band: past it the walk has no piece to clear, and spends its budget.
+    let wide = 1e-3 * geom_core::Tol::witness().eps();
+    let held = back(Interval::from_bounds(e - wide, e + wide));
+    for by in [-1.0, -0.5, 0.5, 1.0] {
+        let own = back(e + by * wide);
+        assert!(
+            held.lo() <= own && own <= held.hi(),
+            "{by}: {own:e}, {held:?}"
+        );
     }
 }
 
@@ -822,7 +859,11 @@ fn is_the_copys_turned(
     label: &str,
 ) -> (usize, usize) {
     let turned = |hit: Hit<f64>| match hit {
-        Hit::On { t, margin } => Hit::On { t: -t, margin },
+        Hit::On { t, margin, members } => Hit::On {
+            t: -t,
+            margin,
+            members,
+        },
         Hit::End(SpanEnd::Start) => Hit::End(SpanEnd::Stop),
         Hit::End(SpanEnd::Stop) => Hit::End(SpanEnd::Start),
     };
@@ -1218,14 +1259,14 @@ fn a_touch_on_a_flat_stretch_is_not_cut_for_a_turn_elsewhere() {
     let _ = whole_pair(&curve, &line, "a flat touch");
 }
 
-/// **A pair that runs together on two nets is refused before the
-/// bisection**, naming no more than its ends and points between: a straight
-/// spline on a line, on one longer than it, and on itself at another
-/// degree.
-/// Red where [`super::walk`]'s run reading is dropped (the walk
+/// **A pair that runs together on two nets is one run**: a straight spline on
+/// a line, on one longer than it, and on itself at another degree. One that
+/// runs unevenly along the line is refused before the bisection, naming no
+/// more than its ends and points between.
+/// Red where [`super::walk`]'s run readings are dropped (the walk
 /// ends at its budget, with a meeting for each piece about the run).
 #[test]
-fn a_run_on_two_nets_is_refused_before_the_bisection() {
+fn a_run_on_two_nets_is_read_or_refused_before_the_bisection() {
     let line = Curve3::line(
         at([0.0; 3]),
         geom_core::UnitVec3::along(at([1.0, 0.0, 0.0]) - at([0.0; 3])),
@@ -1233,6 +1274,15 @@ fn a_run_on_two_nets_is_refused_before_the_bisection() {
     let straight = spline::<f64>(1, vec![at([0.0; 3]), at([1.0, 0.0, 0.0])], &[1.0; 2]);
     let poles = [0.0, 0.5, 1.0].map(|x| at([x, 0.0, 0.0]));
     let raised = spline::<f64>(2, poles.to_vec(), &[1.0; 3]);
+    let uneven = [0.0, 0.3, 1.0].map(|x| at([x, 0.0, 0.0]));
+    let uneven = spline::<f64>(2, uneven.to_vec(), &[1.0; 3]);
+    let spans = [whole(&uneven), Span::new(&line, (0.0, 1.0))];
+    for (x, y) in [(0, 1), (1, 0)] {
+        let refused = meet(&spans[x], &spans[y], band()).unwrap_err();
+        let exhausted = MeetFault::Unsettled(crate::roots::Unsettled::Exhausted);
+        assert_eq!(refused.fault, exhausted, "unevenly along a line");
+        assert!(refused.found.len() < 12, "{:?}", refused.found);
+    }
     for (label, a, (b, stop)) in [
         ("on a line", straight.clone(), (line.clone(), 1.0)),
         ("on a longer line", straight.clone(), (line.clone(), 3.0)),
@@ -1240,10 +1290,9 @@ fn a_run_on_two_nets_is_refused_before_the_bisection() {
     ] {
         let spans = [whole(&a), Span::new(&b, (0.0, stop))];
         for (x, y) in [(0, 1), (1, 0)] {
-            let refused = meet(&spans[x], &spans[y], band()).unwrap_err();
-            let exhausted = MeetFault::Unsettled(crate::roots::Unsettled::Exhausted);
-            assert_eq!(refused.fault, exhausted, "{label}");
-            assert!(refused.found.len() < 12, "{label}: {:?}", refused.found);
+            let met = meet(&spans[x], &spans[y], band());
+            let met = met.unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+            assert!(met.shared.is_some() && met.shares_a_run(), "{label}");
         }
     }
 }
@@ -1433,7 +1482,8 @@ fn two_sides_of_a_corner_stand_apart_past_it() {
     };
     let apart = |a: &Curve3<f64>, b: &Curve3<f64>| {
         let ends = [(SpanEnd::Start, SpanEnd::Start)];
-        super::apart_past_ends(&whole(a), &whole(b), &ends, Some(Vec3::unit_z()), band())
+        let [a, b] = [a, b].map(|c| whole(c).joined_where_drawn(SpanEnd::Start));
+        super::apart_past_ends(&a, &b, &ends, Some(Vec3::unit_z()), band())
     };
     let along = from_origin([[1.0, 0.0], [2.0, 0.5]]);
     for (label, poles, want) in [
@@ -1472,7 +1522,9 @@ fn a_side_that_comes_back_over_a_corners_other_side_is_not_apart() {
     );
     let apart = |poles: &[[f64; 2]], d: usize, ends: &[(SpanEnd, SpanEnd)]| {
         let side = drawn(d, poles);
-        let (a, b) = (whole(&floor), whole(&side));
+        let named =
+            |c| (ends.iter()).fold(whole(c), |span, &(end, _)| span.joined_where_drawn(end));
+        let (a, b) = (named(&floor), named(&side));
         [(&a, &b), (&b, &a)]
             .map(|(a, b)| super::apart_past_ends(a, b, ends, Some(Vec3::unit_z()), band()))
     };

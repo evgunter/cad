@@ -1222,13 +1222,7 @@ fn a_break_is_followed_through_a_fillet_a_chamfer_and_a_shell() {
                 selection: edges.clone(),
             },
         ),
-        (
-            "shell",
-            Node::Shell {
-                thickness: len(0.1),
-                open: Operand::select(c, top),
-            },
-        ),
+        ("shell", Node::shell(c, len(0.1), crate::fixture::flat(top))),
     ] {
         let mut x = W {
             doc: w.doc.clone(),

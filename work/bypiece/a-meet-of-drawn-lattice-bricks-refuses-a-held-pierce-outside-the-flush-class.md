@@ -2,8 +2,9 @@
 id: a-meet-of-drawn-lattice-bricks-refuses-a-held-pierce-outside-the-flush-class
 kind: issue
 title: A meet of drawn lattice bricks refuses HeldPierceUnbuilt, which the drawn-bricks row does not count among its flush refusals
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
 priority: P2
 cost: E
 ---
@@ -41,3 +42,9 @@ Closes `work/green/main-red-a-boolean-of-drawn-overlapping-bricks-refuses-a-held
 Either the meet builds this draw, or the row counts the refusal among the flush
 class's with the sentence that says why bricks with shared faces meet it, and
 the pinned draw's wrapper comes off.
+
+## Closed (2026-12-29, `bypiece/boolean-per-solid-2`)
+
+The row counts the refusal among the flush class's, with the sentence that says
+why bricks that share a face meet it and the draw itself. The found seed is a
+row of its own still, without the wrapper.
