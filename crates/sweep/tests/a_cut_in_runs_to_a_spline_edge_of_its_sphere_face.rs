@@ -16,9 +16,10 @@
 //!   mouth to the pole;
 //! - **cored**: what a tool about `−x` leaves of the ball, whose sphere face
 //!   is a cap bounded by splines alone. The cut runs from spline to spline;
-//! - **drilled, with the section on `−x`**, its loop at the height of the
-//!   mouth's edge. The cut runs from pole to pole, and the mouth crosses the
-//!   meridian's plane on its other half, where nothing is a hit.
+//! - **drilled to the centre, with the section on `−x`**, its loop at the
+//!   height of the mouth's edge, a circle. The cut runs from pole to pole,
+//!   and the mouth crosses the meridian's plane on its other half, where
+//!   nothing is a hit.
 //!
 //! The partners each meet the face in one loop: a brick up to the section's
 //! plane, a ball whose own face is cut in too, and the side of a rod,
@@ -384,19 +385,27 @@ fn a_cap_bounded_by_splines_alone_is_cut_in_from_rim_to_rim() {
     }
 }
 
-/// A rod's side against the face on `−x`, its loop at the height where the
+/// A rod's side against the face on `−x`, its loop at the height where a
 /// mouth's edge crosses the cut's plane on the far half. A loop is placed
 /// against the boundary by height, so that crossing read as a hit would
-/// stand inside the section and refuse the cut.
+/// stand inside the section and refuse the cut. The bore runs to the ball's
+/// centre, so its mouth is a circle: a spline wholly on the far half is
+/// passed over by its region, before its crossings are read.
 #[test]
 fn a_mouth_crossing_on_the_far_half_at_the_loops_height_is_no_hit() {
-    let (x, volume) = drilled(from_the_seam(Tool::Rod(0.3, (0.2, 2.0))));
+    let (height, r): (f64, f64) = (-0.113, 0.3);
+    let (x, volume) = drilled(Placed {
+        tool: Tool::Rod(r, (0.2, 2.0)),
+        dir: toward(height - r.asin(), 0.0),
+        seam: v(0.0, 0.0, 1.0),
+        at: Vec3::zero(),
+    });
     every_op_sound(
         "a bore opposite the section",
         &x,
         volume,
         Spot {
-            d: toward(-0.113, PI - 0.1),
+            d: toward(height, PI - 0.1),
             ..on_the_far_side()
         },
         &[Partner::RodSide],
