@@ -1974,7 +1974,7 @@ pub(crate) enum JoinFault {
     Euler(EulerOpError),
     /// The pair rule's reading over the joined span is undecided.
     Seam(geom_brep::MustCarryEscalation),
-    /// The joined span is smooth at one station and a corner at another.
+    /// The joined span's stations, or the whole of it, read two ways.
     Mixed {
         /// The kept edge.
         edge: EdgeKey,

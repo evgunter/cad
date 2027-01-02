@@ -5,15 +5,18 @@
 //!
 //! One measure is read throughout, the margin that check 4 asks about: the
 //! dihedral's sine, its numerator over the faces' norms, at the reach. A
-//! wall that widens lowers it with its numerator level.
+//! wall that widens lowers it with its numerator level. It is the angle alone:
+//! how little of a wall there is where it narrows to a point makes a crossing
+//! short ([`super::WallRun`]), and leaves the faces as far apart in angle.
 
 use geom::Curve3;
-use geom_core::{Band, Decide, Indeterminate, NonzeroSign};
+use geom_core::k_stats::Magnitude;
+use geom_core::{Band, Decide, Indeterminate, Margin, NonzeroSign};
 
 use super::{
-    AlongFaces, Asked, Bern, ContactArms, ContactRead, DEPTH, EdgeFaces, End, Node, Piece,
-    PieceRead, READS, aside, classify, identity_pieces, is_zero, norm_bounds, record_undecided,
-    stands, touch, toward, with_zeros,
+    AlongFaces, Asked, Bern, ContactArms, ContactRead, DEPTH, END_DEPTH, EdgeFaces, End, Node,
+    Piece, PieceRead, READS, WallRun, aside, classify, identity_pieces, is_zero, norm_bounds,
+    record_undecided, stands, touch, toward, with_zeros,
 };
 
 /// **Whether what a cover covers has ends** (C7): an edge's are its
@@ -62,7 +65,10 @@ pub(crate) fn folds_open_over<T: Decide>(
 /// Each is taken once, on the first cut: the difference of two halves'
 /// coefficients would hold a box's width twice.
 struct Paced<T> {
+    /// The piece, its walls' runs taken off it: a crossing is then read by its
+    /// angle.
     piece: Piece<T>,
+    runs: Vec<WallRun<T>>,
     sine: Bern<T>,
     up: Vec<Bern<T>>,
     down: Vec<Bern<T>>,
@@ -72,12 +78,14 @@ struct Paced<T> {
 type Way = End;
 
 impl<T: Decide> Paced<T> {
-    fn of(piece: Piece<T>, sign: NonzeroSign) -> Self {
+    fn of(mut piece: Piece<T>, sign: NonzeroSign) -> Self {
+        let runs = core::mem::take(&mut piece.runs);
         let rates = |forms: &[Bern<T>]| forms.iter().map(Bern::derivative).collect();
         Self {
             sine: toward(&piece.sine, sign).derivative(),
             up: rates(&piece.up),
             down: rates(&piece.down),
+            runs,
             piece,
         }
     }
@@ -87,9 +95,11 @@ impl<T: Decide> Paced<T> {
             |f: &[Bern<T>]| -> (Vec<Bern<T>>, Vec<Bern<T>>) { f.iter().map(Bern::halves).unzip() };
         let (s0, s1) = self.sine.halves();
         let ((u0, u1), (d0, d1)) = (split(&self.up), split(&self.down));
+        let (r0, r1) = self.runs.iter().map(WallRun::halves).unzip();
         let [p, q] = self.piece.halves(false);
-        [(p, s0, u0, d0), (q, s1, u1, d1)].map(|(piece, sine, up, down)| Self {
+        [(p, r0, s0, u0, d0), (q, r1, s1, u1, d1)].map(|(piece, runs, sine, up, down)| Self {
             piece,
+            runs,
             sine,
             up,
             down,
@@ -138,6 +148,15 @@ impl<T: Decide> Paced<T> {
         Some(norms.magnitude(sum / run))
     }
 
+    /// Whether one of its walls is decided to lie within ε of the edge.
+    fn at_the_edge(&self, band: Band) -> bool {
+        self.runs.iter().any(|run| {
+            let most = Margin::of(run.most()).hull_bound();
+            let read = aside(|| crate::dihedral::decide_magnitude(ContactRead::Opens, most, band));
+            matches!(read, Ok(Magnitude::Zero))
+        })
+    }
+
     /// The margin's sine at `end` of the piece toward `sign`, from below and
     /// from above.
     fn at(&self, sign: NonzeroSign, end: End) -> Option<(T, T)> {
@@ -175,6 +194,13 @@ fn joint<T: Decide>([before, after]: [&Paced<T>; 2], sign: NonzeroSign, way: Way
 /// the faces open steadily: the most they close by over it, from any point to
 /// a later one, is decided within ε.
 ///
+/// **Where a wall narrows to a point at a vertex the run starts where it is
+/// wider than ε.** Every point of the wall over the stretch skipped is a mean
+/// of its net's rows there, each decided within ε of the edge, and the edge
+/// lies on the other face: so the two pass each other by no more than ε
+/// there, at any angle, which contradicts nothing ([tolerance.epsilon]). A
+/// fall past that stretch is counted whole, from where it starts.
+///
 /// **How long they take to open is read by nothing**, as how long a crease
 /// stays short is not (C7): faces that lie on each other from the end, for
 /// half the edge, are no farther from ones that open at a high order than
@@ -184,7 +210,9 @@ fn joint<T: Decide>([before, after]: [&Paced<T>; 2], sign: NonzeroSign, way: Way
 /// band**, which a member of a box may reach before its box does. A piece is
 /// halved where it is short in no run, and where it lies in the way of one
 /// that is and closes by more than its share of ε. So no run stops at a sum
-/// of small falls that nothing halves.
+/// of small falls that nothing halves. One run is enough for a short piece,
+/// so what is halved is in the way from the end that has the less in it: a
+/// side that no halving clears comes to have the more.
 ///
 /// Nothing is recorded where it answers `Ok`, which holds of every member of
 /// a box.
@@ -227,11 +255,16 @@ pub(super) fn opens_from_ends<T: Decide>(
             if way == End::Finish {
                 order.reverse();
             }
+            let tip = match ends {
+                Ends::Vertices => order.iter().take_while(|p| p.at_the_edge(band)).count(),
+                Ends::None => 0,
+            };
             let mut closed = T::zero();
             let holds = |k: usize| -> bool {
-                let across = match k {
-                    0 => Some(T::zero()),
-                    _ => joint([order[k - 1], order[k]], sign, way),
+                let across = if k == tip {
+                    Some(T::zero())
+                } else {
+                    joint([order[k - 1], order[k]], sign, way)
                 };
                 let fall = order[k].fall(sign, way).zip(across);
                 fall.is_some_and(|(fall, across)| {
@@ -240,7 +273,7 @@ pub(super) fn opens_from_ends<T: Decide>(
                 })
             };
             match ends {
-                Ends::Vertices => (0..n).map(holds).take_while(|&held| held).count(),
+                Ends::Vertices => tip + (tip..n).map(holds).take_while(|&held| held).count(),
                 Ends::None => 0,
             }
         };
@@ -248,18 +281,41 @@ pub(super) fn opens_from_ends<T: Decide>(
         let short: Vec<usize> = (start..n.saturating_sub(finish))
             .filter(|&k| !stands(&read, k, |p| p.piece.open, clear))
             .collect();
-        let (Some(&first), Some(&last)) = (short.first(), short.last()) else {
+        let Some(&first) = short.first() else {
             return Ok(());
         };
         let closes = |k: usize, way: Way| {
             let fall = read[k].fall(sign, way);
             fall.is_none_or(|fall| !within(fall * T::integer(n)))
         };
+        // What lies in the way of each short piece's run, from the end with
+        // the less of it, and from both where they have as much.
+        let [from_start_closes, from_finish_closes] =
+            [End::Start, End::Finish].map(|way| (0..n).map(|k| closes(k, way)).collect::<Vec<_>>());
+        let count = |over: &[bool]| over.iter().filter(|&&closes| closes).count();
+        let (mut before, mut after) = (0, n);
+        for &k in &short {
+            let (from_start, from_finish) = (
+                count(&from_start_closes[..k]),
+                count(&from_finish_closes[k + 1..]),
+            );
+            if from_start <= from_finish {
+                before = before.max(k);
+            }
+            if from_finish <= from_start {
+                after = after.min(k + 1);
+            }
+        }
         let halved: Vec<bool> = (0..n)
             .map(|k| {
                 let in_the_way =
-                    (k < last && closes(k, End::Start)) || (k > first && closes(k, End::Finish));
-                read[k].piece.depth < DEPTH
+                    (k < before && from_start_closes[k]) || (k >= after && from_finish_closes[k]);
+                // An end is halved on, as far as its wall may still be wide.
+                let deepest = match ends {
+                    Ends::Vertices if k == 0 || k + 1 == n => END_DEPTH,
+                    _ => DEPTH,
+                };
+                read[k].piece.depth < deepest
                     && norm_bounds(&read[k].piece).is_ok()
                     && (short.contains(&k) || in_the_way)
             })

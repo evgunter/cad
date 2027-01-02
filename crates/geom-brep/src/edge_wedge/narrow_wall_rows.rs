@@ -60,15 +60,6 @@ impl Across {
     }
 }
 
-/// The knots `inner` with their ends clamped at `degree`.
-fn clamped(inner: &[f64], degree: usize) -> Vec<f64> {
-    let end = |at: f64| core::iter::repeat_n(at, degree + 1);
-    end(0.0)
-        .chain(inner.iter().copied())
-        .chain(end(1.0))
-        .collect()
-}
-
 impl Wall {
     /// One span, `out` and `up` each a polynomial by its powers' factors.
     fn of_powers(degree: usize, out: &[(usize, f64)], up: &[(usize, f64)]) -> Self {
@@ -92,30 +83,28 @@ impl Wall {
     }
 
     fn surface<T: Decide>(&self) -> Surface<T> {
-        let knots = |v: Vec<f64>, d| {
-            Knots::from(KnotVector::clamped(v, d).unwrap()).fixture_at(T::from_f64)
+        let knots = |inner: &[f64], degree: usize| {
+            let end = |at: f64| core::iter::repeat_n(at, degree + 1);
+            let all = end(0.0).chain(inner.iter().copied()).chain(end(1.0));
+            KnotVector::clamped(all.collect(), degree).unwrap()
         };
         let n = self.degree;
-        let along = clamped(&self.inner, n);
-        let greville = |i: usize| along[i + 1..=i + n].iter().sum::<f64>() / n as f64;
+        let along = knots(&self.inner, n);
+        let places: Vec<f64> = along.greville_abscissae().collect();
         let point =
             |x: f64, y: f64, z: f64| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
         let control: Vec<_> = (0..self.out.len())
             .flat_map(|i| {
-                let x = greville(i);
+                let x = places[i];
                 let rows = self.across.at.iter();
                 rows.map(move |&s| point(x, s * self.out[i], s * self.up[i]))
                     .collect::<Vec<_>>()
             })
             .collect();
         let weights = vec![T::one(); control.len()];
-        let (along, across) = (
-            knots(along, n),
-            knots(
-                clamped(&self.across.inner, self.across.degree),
-                self.across.degree,
-            ),
-        );
+        let across = knots(&self.across.inner, self.across.degree);
+        let [along, across] =
+            [along, across].map(|knots| Knots::from(knots).fixture_at(T::from_f64));
         let chart = geom::NurbsSurface::new(along, across, control, weights).unwrap();
         Surface::Nurbs(std::sync::Arc::new(chart))
     }
@@ -287,5 +276,43 @@ fn a_blade_that_touches_its_floor_beside_its_tip_folds() {
         let read = |folded| both(&wall, floor_is_spline, folded, 1.0);
         assert_eq!(read(true), "Convex, short, folds", "{floor_is_spline}");
         assert_eq!(read(false), "Concave, short", "{floor_is_spline}");
+    }
+}
+
+/// **A fold beside the point a wall narrows to is still one**
+/// ([`crate::contact::fold`]): the wall is as wide as it is far from its
+/// point at `x = 0`, and what of it lies within ε of the edge is skipped, as
+/// far as `x = ε`. Opening steadily from there, at a right-sized angle or at
+/// a fifth order, its faces open. Where its angle falls from 5 ε to nothing
+/// at `x = 0.02` and rises again, they close past the skipped stretch, and
+/// fold. Red, the last, where the whole way to the wall's widening is
+/// skipped, and, the first two, where nothing is.
+#[test]
+fn a_fold_beside_the_point_a_wall_narrows_to_is_told() {
+    let zero = band().zero();
+    let dips = |touch: f64| {
+        let angle = 5.0 * zero;
+        vec![
+            (1, angle),
+            (2, -2.0 * angle / touch),
+            (3, angle / (touch * touch)),
+            (7, 0.3),
+        ]
+    };
+    for (what, up, folds) in [
+        ("half a radian", vec![(1, 0.5)], false),
+        ("at the fifth order", vec![(6, 0.3)], false),
+        ("touching at 0.02", dips(0.02), true),
+    ] {
+        let wall = Wall::of_powers(7, &[(1, 1.0)], &up);
+        for floor_is_spline in [false, true] {
+            let got = both(&wall, floor_is_spline, true, 1.0);
+            let want = if folds {
+                "Convex, short, folds"
+            } else {
+                "Convex, short"
+            };
+            assert_eq!(got, want, "{what}, {floor_is_spline}");
+        }
     }
 }

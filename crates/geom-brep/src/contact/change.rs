@@ -345,6 +345,11 @@ fn settle_open<T: Decide>(read: &mut Vec<(Piece<T>, PieceRead)>, band: Band) {
 
 /// What [`changes_over`] and [`crossing_beside`] read, `None` as the first.
 ///
+/// A change is where the directions of the faces turn, so a crossing beside
+/// it is read by its angle alone: how little of a wall there is where it
+/// narrows ([`super::WallRun`]) says whether the piece past the change is a
+/// crease, which is its class's question and not where the change lies.
+///
 /// # Errors
 ///
 /// The cover's own escalation.
@@ -372,11 +377,14 @@ fn turns_along<T: Decide>(
 }
 
 fn turns_of<T: Decide>(
-    first: Vec<Piece<T>>,
+    mut first: Vec<Piece<T>>,
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
     band: Band,
 ) -> Turns<T> {
+    for piece in &mut first {
+        piece.runs.clear();
+    }
     let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
     let first_cuts = first.clone();
     let read = explore(first, arms, band).into_iter();
@@ -1240,12 +1248,11 @@ mod tests {
         places.collect()
     }
 
-    /// Walls that turn right round about the place `m` from the middle, over
-    /// some `apart` of the edge, each one long there: so the lean between them
-    /// is `e / apart`, and they part by as much.
+    /// Walls that turn right round about the place `m` from the middle, each
+    /// `apart` long there: so the lean between them is `e / apart`.
     fn about(m: f64, apart: f64, e: [f64; 4]) -> [[f64; 4]; 3] {
         let x = [apart + 4.0 * m * m, -8.0 * m, 4.0, 0.0];
-        [x, [-m, 1.0, 0.0, 0.0], e].map(|form| form.map(|c| c / apart))
+        [x, [-m, 1.0, 0.0, 0.0], e]
     }
 
     /// Two changes, `apart` from each other about `m`.
@@ -1283,19 +1290,6 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
-    }
-
-    /// **A turn that leans past the band and parts within it is not told**: the
-    /// walls lean over by a hundred-thousandth between two changes, and are so
-    /// short there that they part by less than ε. Red where a crossing is read
-    /// by its lean alone.
-    #[test]
-    fn a_turn_between_walls_too_short_to_part_is_not_told() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let apart = (2.0 * band.zero()).sqrt();
-        let short = two(0.1 / 7.0, apart).map(|form| form.map(|c| c * apart));
-        let read = along_a_unit_edge::<f64>(short, band);
-        assert!(read.is_err(), "{read:?}");
     }
 
     /// **So they are wherever along the edge they lie**, and however little

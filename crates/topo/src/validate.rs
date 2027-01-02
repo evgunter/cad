@@ -10451,7 +10451,7 @@ pub(crate) fn tier3_local_checks_marked<
         //
         // A spline face (`Nurbs`, or `Approx` through its fit) is read
         // off its chart's jet at the edge's image on it (C7): what its
-        // stations prove, a sign or class that changes between them, a
+        // stations prove, a sign that changes between them, a
         // lamina, an escalation, is found as an analytic face's is. A
         // class they agree on is the edge's only where it is proved over
         // the whole of it: by the contact reader

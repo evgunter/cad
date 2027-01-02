@@ -2239,7 +2239,15 @@ pub fn must_carry_over_edge<T: Decide>(
         }
     };
     let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
-    let contact = walk.contact_read(reach, band);
+    // Through the contact's one door, which counts what is read afresh.
+    let support = crate::contact_certificate::ContactSupport {
+        faces: [s1, s2],
+        carrier,
+        span: (t0, t1),
+        reach,
+        band,
+    };
+    let (contact, _) = ContactCertificate::read_or_derive(&[], support);
     let check = geom_core::k_stats::Role::Check;
     match walk.crease(contact, reach, band, check) {
         Some(Ok(_)) => return MustCarryVerdict::Transverse,

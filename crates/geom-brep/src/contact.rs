@@ -132,7 +132,8 @@ geom_core::decisions! {
         /// A touch's readings at the reach's two bounds disagree.
         TouchStraddle,
         /// Folded faces open steadily from an end of the edge over every
-        /// stretch where they come short of the band.
+        /// stretch where they come short of the band, past where one of
+        /// them lies within it of the edge.
         Opens,
         /// The faces' outward normals agree along a stretch: the two lie
         /// flat there, and run on to opposite sides of the edge.
@@ -830,6 +831,16 @@ impl<T: Real> WallRun<T> {
         let run = |(square, weight): &(Bern<T>, Bern<T>)| {
             let square = square.hull().0.max(T::zero());
             (square / (own * most(weight).powi(2))).sqrt()
+        };
+        self.rows.iter().map(run).fold(T::zero(), T::max)
+    }
+
+    /// How far it runs, from above over the piece.
+    fn most(&self) -> T {
+        let least = |form: &Bern<T>| form.hull().0.max(T::zero());
+        let own = least(&self.tangent) * least(&self.weight).powi(2);
+        let run = |(square, weight): &(Bern<T>, Bern<T>)| {
+            (square.hull().1 / (own * least(weight).powi(2))).sqrt()
         };
         self.rows.iter().map(run).fold(T::zero(), T::max)
     }
@@ -6060,6 +6071,106 @@ mod tests {
         case::<Interval>(|b| Interval::from_bounds(b, b));
         let w = 0.01 * band().zero();
         case::<Interval>(|b| Interval::from_bounds(b - w, b + w));
+    }
+
+    /// **Where a box's faces open from an end, each member's do**
+    /// ([`opens_from_ends`]): drawn covers of a few pieces about the band,
+    /// over walls of one width and of a varying one, each coefficient up to
+    /// 9% wide. Red where a run stops at what halving alone would tell, which
+    /// a member may halve less than its box does.
+    #[test]
+    fn each_member_opens_where_its_box_does() {
+        let mut rng = test_utils::fuzz::start("each_member_opens_where_its_box_does");
+        let mut opened = 0;
+        for _ in 0..test_utils::fuzz::scaled(60) {
+            let wide = [0.09, 0.03, 0.01][rng.below(3)];
+            let top = rng.log_uniform(0.5, 50.0) * band().zero();
+            let forms: Vec<(Vec<f64>, Vec<f64>)> = (0..=rng.below(4))
+                .map(|_| {
+                    let sine = (0..2 + rng.below(4)).map(|_| rng.range(-0.2, 1.0) * top);
+                    let sine = sine.collect();
+                    let square = (0..3).map(|_| rng.log_uniform(0.01, 1.0)).collect();
+                    let even = rng.below(2) == 0;
+                    (sine, if even { vec![1.0] } else { square })
+                })
+                .collect();
+            let boxed = |(sine, square): &(Vec<f64>, Vec<f64>)| {
+                let about = |&b: &f64| {
+                    let w = wide * b.abs();
+                    Interval::from_bounds(b - w, b + w)
+                };
+                let square = Bern::of(square.iter().map(|&b| c(b)));
+                (Bern::of(sine.iter().map(about)), square)
+            };
+            let whole: Vec<_> = forms.iter().map(boxed).collect();
+            if opens(&whole, -1.0, Ends::Vertices, unit_arms()).is_err() {
+                continue;
+            }
+            opened += 1;
+            for _ in 0..4 {
+                let mut member = forms.clone();
+                for b in member.iter_mut().flat_map(|(sine, _)| sine) {
+                    *b += wide * b.abs() * rng.range(-1.0, 1.0);
+                }
+                let at = |(sine, square): &(Vec<f64>, Vec<f64>)| {
+                    (Bern::of(sine.clone()), Bern::of(square.clone()))
+                };
+                let member: Vec<_> = member.iter().map(at).collect();
+                let got = opens(&member, -1.0, Ends::Vertices, unit_arms());
+                let replay = test_utils::fuzz::replay();
+                assert!(got.is_ok(), "{member:?} by {wide}: {got:?} ({replay})");
+            }
+        }
+        assert!(opened > 0, "no box opened");
+    }
+
+    /// **A stretch short at one end of the edge needs the run from that end
+    /// and no other**: a wall that narrows to a corner there is short beside
+    /// it at any angle, and a dihedral whose turn spends from the far end all
+    /// the reads there are is halved from the near one alone. One that closes
+    /// where the wall is wide is short there too, and refuses. Red where a
+    /// short piece has what is in its way halved from both ends.
+    #[test]
+    fn a_dihedral_that_turns_beside_a_corner_closes_nothing() {
+        fn case<T: Decide + Debug>(about: impl Fn(f64) -> T) {
+            // Each width is its square's coefficients, a wall a metre wide
+            // where it is widest.
+            let corner = [0.0, 0.0, 1.0];
+            for (what, sine, square, passes) in [
+                ("level", vec![0.5], corner, true),
+                ("turning from square", vec![1.0, 0.5], corner, true),
+                ("and back", vec![1.0, 0.0, 1.0], corner, true),
+                ("closing halfway", vec![1.0, -1.0, 1.0], corner, false),
+            ] {
+                for back in [false, true] {
+                    let (mut sine, mut square) = (sine.clone(), square);
+                    if back {
+                        sine.reverse();
+                        square.reverse();
+                    }
+                    let sine = Bern::of(sine.into_iter().map(&about));
+                    let mut cover = cover_of(std::slice::from_ref(&sine));
+                    cover[0].runs = vec![WallRun {
+                        rows: vec![(Bern::of(square.map(c)), Bern::constant(T::one()))],
+                        weight: Bern::constant(T::one()),
+                        tangent: Bern::constant(T::one()),
+                    }];
+                    cover[0].facing = Some(Facing {
+                        form: Bern::constant(c(-1.0)),
+                        squares: vec![Bern::constant(T::one()); 2],
+                    });
+                    let crease = Folded {
+                        sign: NonzeroSign::Positive,
+                        senses_agree: true,
+                        ends: Ends::Vertices,
+                    };
+                    let got = opens_from_ends(cover, crease, unit_arms(), None, band());
+                    assert_eq!(got.is_ok(), passes, "{}: {what}, {back}: {got:?}", T::NAME);
+                }
+            }
+        }
+        case::<f64>(|b| b);
+        case::<Interval>(|b| Interval::from_bounds(b - 1e-12, b + 1e-12));
     }
 
     /// **Which end of the edge is read first decides nothing, where the

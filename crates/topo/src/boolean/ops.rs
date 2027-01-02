@@ -13597,8 +13597,8 @@ mod tests {
         (torus, bitangent, circle)
     }
 
-    /// **A seam smooth at its witness and a corner at a station refuses
-    /// as a mixed seam, in both orders**, on [`villarceau`]'s arc a
+    /// **A seam that turns at its witness refuses as a mixed seam, in both
+    /// orders**, on [`villarceau`]'s arc a
     /// radian either side of the tangency. Each station's jet read off a
     /// smooth join measures a transverse direction tangent to the first
     /// surface alone, so the per-station sagitta reads definitely
@@ -13607,7 +13607,7 @@ mod tests {
     /// is convex on one side of the tangency and concave on the other, so the
     /// seam is certifiable as neither (D2).
     #[test]
-    fn a_seam_smooth_at_its_witness_and_a_corner_at_a_station_refuses_as_mixed() {
+    fn a_seam_that_turns_at_its_witness_refuses_as_mixed() {
         let (torus, bitangent, arc) = villarceau();
         let span = (-1.0, 1.0);
         assert!(
@@ -13646,7 +13646,7 @@ mod tests {
                         geom_brep::MixedStations::Turn { .. }
                     )))
                 ),
-                "order {order}: a seam that is a corner somewhere refuses as mixed, got {got:?}"
+                "order {order}: a seam that turns refuses as mixed, got {got:?}"
             );
         }
     }

@@ -335,10 +335,8 @@ fn the_fixture_is_pcurve_complete_and_the_pcurve_pass_accepts_it() {
 /// whose normal is set by hand without regard to its loop's traversal,
 /// so the structural battery refuses the body — every finding is about
 /// that planar face's geometry, and none of them is about a pcurve
-/// row. `SliverDihedral` is a rim arc the off-plane back meets at a
-/// corner along part of it: the arc runs off the crease, so where it
-/// crosses it the crease's sign reads zero and the edge's wedge escalates
-/// there, before the stations further on read the faces meeting smoothly.
+/// row. The off-plane back leaves no finding on the rim arcs it meets: the
+/// faces run on to opposite sides all along them, so each is an open edge.
 /// `LoopRoleInverted` is the hand-set normal: the rim arcs' axis
 /// lies IN the plane, so the loop's winding about the normal is its
 /// chord hexagon's, and that winds clockwise. `MergeUndecidedAtRest` is
@@ -369,7 +367,6 @@ fn the_fixture_is_not_a_structurally_valid_body() {
             "MergeUndecidedAtRest".to_string(),
             "PlanarBoundaryResidual".to_string(),
             "ScaffoldAtRest".to_string(),
-            "SliverDihedral".to_string(),
         ]
     );
     assert!(
