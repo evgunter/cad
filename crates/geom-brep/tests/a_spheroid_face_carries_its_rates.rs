@@ -55,10 +55,11 @@ struct Face<T> {
     /// The material is on the spheroid's inner side: its loop is run the
     /// other way, against each edge's own carrier.
     against: bool,
-    /// How far short of its vertex the first edge ends, in its parameter,
-    /// and how far along the axis it stands off.
+    /// How far short of its vertex the first edge ends, in its parameter.
     short: f64,
-    off: f64,
+    /// How far the first edge stands off its place, on the spheroid's own
+    /// axes.
+    off: [T; 3],
 }
 
 impl Face<f64> {
@@ -72,7 +73,7 @@ impl Face<f64> {
             place: PLACE,
             against: false,
             short: 0.0,
-            off: 0.0,
+            off: [0.0; 3],
         }
     }
 
@@ -81,7 +82,8 @@ impl Face<f64> {
         2 + 3 * self.planes.len() + PLACE.len()
     }
 
-    /// It at `T`, each number by `by`, which is told its place.
+    /// It at `T`, each number by `by`, which is told its place. The first
+    /// edge's offset is past the face's own [`Self::numbers`].
     fn lifted<T: Real>(&self, by: impl Fn(usize, f64) -> T) -> Face<T> {
         let plane = |(i, p): (usize, &Plane<f64>)| Plane {
             lean: by(2 + 3 * i, p.lean),
@@ -97,7 +99,7 @@ impl Face<f64> {
             place: core::array::from_fn(|i| by(2 + 3 * self.planes.len() + i, self.place[i])),
             against: self.against,
             short: self.short,
-            off: self.off,
+            off: core::array::from_fn(|i| by(self.numbers() + i, self.off[i])),
         }
     }
 }
@@ -172,8 +174,9 @@ impl<T: Decide> Face<T> {
                 let short = to.middle().unwrap() < from.middle().unwrap();
                 (from, if short { to + T::tau() } else { to })
             };
-            let first = |x: f64| T::from_f64(if i == 0 { x } else { 0.0 });
-            let raised = self.own_axes()[2] * first(self.off);
+            let first = |x: T| if i == 0 { x } else { T::zero() };
+            let ([x, y, z], [dx, dy, dz]) = (self.own_axes(), self.off.map(first));
+            let raised = x * dx + y * dy + z * dz;
             let centre = self.centre() + self.stretched(normal * p.d) + raised;
             let [u, v] = [level, up].map(|axis| self.stretched(axis * r));
             let [long, high] = [u, v].map(|v| Size::fixture(v.norm()));
@@ -191,7 +194,7 @@ impl<T: Decide> Face<T> {
             LoopEdge::hand_built(
                 carrier,
                 ends.0 - from,
-                ends.1 - from - first(self.short),
+                ends.1 - from - first(T::from_f64(self.short)),
                 true,
                 tag(i),
                 tag(i + 1),
@@ -385,7 +388,13 @@ fn rates(value: f64, against: bool) {
                 // (work/nearpoint/a-sphere-faces-rate-is-wide-at-an-interval-dual-where-its-anchor-moves.md).
                 if !face.planes.iter().any(|p| p.round) {
                     let wide = of(bounds.hi() - bounds.lo());
-                    assert!(wide <= 1e-7, "{name}, {k}: {bounds:?}");
+                    // An exact edge's offset is enclosed to its rounding,
+                    // which the ratio magnifies, and its strip's rate takes
+                    // that times the sharpest curvature beside it
+                    // (`Stretch::strip_rests`).
+                    let extreme = !(0.05..=20.0).contains(&value);
+                    let most = if extreme { 5e-7 } else { 1e-7 };
+                    assert!(wide <= most, "{name}, {k}: {bounds:?}");
                 }
             }
         }
@@ -410,7 +419,7 @@ fn a_dual_carries_a_rectangles_rate_as_it_moves() {
     // Every plane's lean and a meridian's distance.
     let still = [2, 5, 7, 8, 11, 13];
     let way = |i: usize| {
-        if still.contains(&i) {
+        if still.contains(&i) || i >= face.numbers() {
             0.0
         } else {
             (1.0 + 2.0 * i as f64).cos()
@@ -613,7 +622,10 @@ fn an_enclosure_holds_the_area_inside_the_feet() {
         let moved: f64 = (0..count).map(strip).sum();
         let on = face.lifted(|_, x| Dual64::constant(x)).read(false);
         let want = on.unwrap().area.value + moved;
-        let face = Face { off, ..face };
+        let face = Face {
+            off: [0.0, 0.0, off],
+            ..face
+        };
         let read = face.lifted(|_, x| DualInterval::constant(Interval::from_f64(x)));
         let area = read.read(false).unwrap().area.value;
         assert!(moved.abs() > 1e-12, "{ratio}: moved by {moved:e}");
@@ -621,6 +633,273 @@ fn an_enclosure_holds_the_area_inside_the_feet() {
             area.lo() <= want && want <= area.hi(),
             "{ratio}: {want} outside {area:?}, moved by {moved:e}"
         );
+    }
+}
+
+/// **What a cap's rim moves its area and its flux by where it stands off its
+/// section**, to the first order in `off`: the strip inside the feet, and the
+/// volume out to the rim about the world's origin.
+fn strip(face: &Face<Dual64>) -> [Dual64; 2] {
+    let [x, y, z] = face.own_axes();
+    let [n, level, up] = Face::axes(&face.planes[0]);
+    let (d, one) = (face.planes[0].d, Dual64::one());
+    let r = (one - d.powi(2)).sqrt();
+    let (a, squared) = (face.a, face.ratio.powi(2));
+    let [dx, dy, dz] = face.off;
+    let raised = Vec3::new(dx / a, dy / a, dz / (a * face.ratio));
+    let out = x * dx + y * dy + z * dz;
+    let count = 256_u32;
+    let step = core::f64::consts::TAU / f64::from(count);
+    (0..count).fold([Dual64::zero(); 2], |[area, flux], k| {
+        let (sin, cos) = Dual64::constant(f64::from(k) * step).sin_cos();
+        let at = n * d + (level * cos + up * sin) * r;
+        let along = (up * cos - level * sin) * r;
+        let m = Vec3::new(at.x, at.y, at.z / squared);
+        let moved = raised - m * (at.dot(raised) / at.dot(m));
+        let element = (squared * (one - at.z.powi(2)) + at.z.powi(2)).sqrt();
+        let point = (face.centre() - Point3::origin()) + face.stretched(at);
+        let by = Dual64::constant(step);
+        [
+            area + a.powi(2) * element * moved.dot(along.cross(at)) * by,
+            flux + point.dot(out.cross(face.stretched(along))) * by,
+        ]
+    })
+}
+
+/// **A rate's enclosure holds the rate where an edge stands off its
+/// spheroid, and where it leaves it**: of a cap's area and flux, in every
+/// number of the face and of its rim's offset, one at a time and all
+/// together. The rim is a parallel and two sections aslant, half the band off,
+/// a hundredth of it, and exactly on with an offset that moves. The truth is
+/// the face's own rate on its spheroid, which [`rates`] holds to the
+/// certified measure's, and the strip's ([`strip`]).
+///
+/// Where the rim is a section that moves as its spheroid does, the enclosure
+/// is narrow.
+///
+/// Mutants, each of `Stretch::strip_rests`: the offset's rate across the axis
+/// left out; the offset's slope times the strip, which is nothing on the
+/// spheroid. The other numbers' are red in the rows below that move an
+/// edge's own, and in the strip's own row, which moves each alone
+/// (`each_of_a_strips_numbers_has_its_own_rate`).
+#[test]
+fn an_enclosure_holds_the_rate_of_an_edge_that_stands_off() {
+    for ratio in [0.01, 0.1, 1.5, 10.0] {
+        let mixed = [3e-10, -2e-10, 1e-10];
+        for (lean, offs) in [
+            (0.0, [[0.0; 3], [0.0, 0.0, 5e-12], [0.0, 0.0, 5e-10]]),
+            (0.7, [[0.0; 3], [0.0, 0.0, 5e-10], mixed]),
+            (1.4, [[0.0; 3], [0.0, 0.0, 5e-10], mixed]),
+        ] {
+            for off in offs {
+                let face = Face {
+                    off,
+                    ..Face::of(1.0, ratio, vec![plane(lean, 0.3, 0.3)])
+                };
+                let numbers = face.numbers() + 3;
+                let hold = |way: &dyn Fn(usize) -> f64, narrow: bool, what: &str| {
+                    let moved = face.lifted(|i, x| Dual64::new(x, way(i)));
+                    let on = Face {
+                        off: [Dual64::zero(); 3],
+                        ..moved.clone()
+                    };
+                    let (on, by) = (on.read(false).unwrap(), strip(&moved));
+                    let point = Interval::from_f64;
+                    let boxed = face.lifted(|i, x| DualInterval::new(point(x), point(way(i))));
+                    let boxed = boxed.read(false).unwrap();
+                    let size = ratio.max(1.0);
+                    for (k, (on, by, got)) in [
+                        (on.area.deriv, by[0].deriv, boxed.area.deriv),
+                        (on.flux.deriv, by[1].deriv, boxed.flux.deriv),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let want = on + by;
+                        // The truth is an `f64`'s.
+                        let slack = 1e-12 * size * if k == 0 { 1.0 } else { 20.0 };
+                        assert!(
+                            got.lo() <= want + slack && want - slack <= got.hi(),
+                            "{ratio}, lean {lean}, off {off:?}, {what}, {k}: {want} outside {got:?}"
+                        );
+                        let wide = (got.hi() - got.lo()) / size;
+                        assert!(
+                            !narrow || wide < if ratio < 0.05 { 1e-6 } else { 1e-7 },
+                            "{ratio}, {what}, {k}: {got:?}"
+                        );
+                    }
+                };
+                for i in 0..numbers {
+                    // A parallel's circle that leans is no section.
+                    let on = off == [0.0; 3] && lean > 0.0 && i < face.numbers();
+                    let one = |j: usize| f64::from(u8::from(i == j));
+                    hold(&one, on, &format!("number {i}"));
+                }
+                hold(&|_| 1.0, false, "together");
+                let signs = |j: usize| if j % 3 == 1 { -1.0 } else { 1.0 };
+                hold(&signs, false, "together, both ways");
+            }
+        }
+    }
+}
+
+/// **A rate's enclosure over a box holds each member's rate**, at the box's
+/// ends and not at its middle alone: a cap whose rim's offset is known to a
+/// hundredth of the band, about the spheroid itself and about half the band off
+/// it, in the offset's own three numbers and in the plane's distance.
+///
+/// Mutant: the strip's rate left out. That a slope counts by its most over
+/// the box is geom-core's row (`a_remainder_is_known_only_to_its_bound`).
+#[test]
+fn an_enclosure_over_a_box_holds_each_members_rate() {
+    for (ratio, lean, off) in [(0.1, 0.0, 0.0), (1.5, 0.7, 0.0), (1.5, 1.4, 4e-10)] {
+        let face = Face {
+            off: [0.0, 0.0, off],
+            ..Face::of(1.0, ratio, vec![plane(lean, 0.3, 0.3)])
+        };
+        let first = face.numbers();
+        for moves in [4, first, first + 1, first + 2] {
+            let way = |i: usize| f64::from(u8::from(i == moves));
+            let boxed = face.lifted(|i, x| {
+                let wide = if i >= first { 1e-11 } else { 0.0 };
+                let x = Interval::from_bounds(x - wide, x + wide);
+                DualInterval::new(x, Interval::from_f64(way(i)))
+            });
+            let boxed = boxed.read(false).unwrap();
+            for corner in 0..8 {
+                let at = |i: usize, x: f64| {
+                    let side = i >= first && corner >> (i - first) & 1 == 1;
+                    let wide = if i < first { 0.0 } else { 1e-11 };
+                    Dual64::new(if side { x + wide } else { x - wide }, way(i))
+                };
+                let moved = face.lifted(at);
+                let on = Face {
+                    off: [Dual64::zero(); 3],
+                    ..moved.clone()
+                };
+                let (on, by) = (on.read(false).unwrap(), strip(&moved));
+                for (want, got) in [
+                    (on.area.deriv + by[0].deriv, boxed.area.deriv),
+                    (on.flux.deriv + by[1].deriv, boxed.flux.deriv),
+                ] {
+                    // The truth is an `f64`'s.
+                    let slack = 2e-11;
+                    assert!(
+                        got.lo() <= want + slack && want - slack <= got.hi(),
+                        "{ratio}, lean {lean}, off {off}, number {moves}, corner {corner}: \
+                         {want} outside {got:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A rate's enclosure holds the rate of a rim that leaves its spheroid along
+/// the axis beside a slender one's pole**, where the surface is steep to the
+/// axis and the offset's part along it is most of what moves.
+///
+/// Mutant: the offset's rate along the axis left out of
+/// `Stretch::strip_rests`.
+#[test]
+fn an_enclosure_holds_the_rate_of_a_rim_lifted_beside_a_pole() {
+    let face = Face::of(1.0, 10.0, vec![above(0.99)]);
+    let way = |i: usize| f64::from(u8::from(i == face.numbers() + 2));
+    let want = strip(&face.lifted(|i, x| Dual64::new(x, way(i))));
+    let point = Interval::from_f64;
+    let held = face.lifted(|i, x| DualInterval::new(point(x), point(way(i))));
+    let held = held.read(false).unwrap();
+    for (want, got) in [
+        (want[0].deriv, held.area.deriv),
+        (want[1].deriv, held.flux.deriv),
+    ] {
+        assert!(
+            got.lo() <= want && want <= got.hi(),
+            "{want} outside {got:?}"
+        );
+    }
+}
+
+/// **A rate's enclosure holds the rate of an edge that slides along itself**,
+/// its own far end moved alone, or its own circle turned in its plane: a
+/// triangle of great circles of a ball, whose first edge stands off it by half
+/// the band, across its plane or in it, and so ends that far from its corner's stored point. What moves is
+/// the corner that the loop is closed by, from the edge's end to that point:
+/// half the triangle of the end's own move and the gap.
+///
+/// Mutants, each of `Stretch::strip_rests`: the span's rate left out; the
+/// circle's, both parts.
+#[test]
+fn an_enclosure_holds_the_rate_of_an_edge_that_slides() {
+    let planes = [0.0, 2.1, 4.2].map(|about| plane(1.2, about, 0.0));
+    for (off, turned) in [([5e-10, 0.0, 0.0], false), ([0.0, 5e-10, 0.0], true)] {
+        let face = Face {
+            off,
+            ..Face::of(1.0, 1.0, planes.to_vec())
+        };
+        let edges = face.edges(false);
+        let Curve3::Circle(rim) = &edges[0].carrier else {
+            panic!("a ball's sections are circles");
+        };
+        let (frame, radius) = (rim.frame(), rim.radius());
+        let (sin, cos) = edges[0].t1.sin_cos();
+        let (u, v) = (frame.u_ref(), frame.v_ref());
+        let end = frame.origin() + (u * cos + v * sin) * radius;
+        let corner = edges[1].traversal_start();
+        let moves = (v * cos - u * sin) * radius;
+        let swept = moves.cross(corner - end) * 0.5;
+        let want = [
+            swept.dot((end - face.centre()).normalize()),
+            swept.dot(end - Point3::origin()),
+        ];
+        let still = |x: f64| DualInterval::constant(Interval::from_f64(x));
+        let held = face.lifted(|_, x| still(x));
+        let mut edges = held.edges(false);
+        let slides = DualInterval::variable(Interval::from_f64(0.0));
+        if turned {
+            let Curve3::Circle(rim) = &edges[0].carrier else {
+                panic!("a ball's sections are circles");
+            };
+            let frame = rim.frame();
+            let u = frame.u_ref() + frame.v_ref() * slides;
+            let size = Size::fixture(rim.radius());
+            edges[0].carrier = Curve3::circle(frame.origin(), frame.axis(), size, u);
+        } else {
+            edges[0].t1 = edges[0].t1 + slides;
+        }
+        let read = curved_face_loops(&held.surface(), &[&edges], held.sense(), band());
+        let read = read.unwrap();
+        for (want, got) in want.into_iter().zip([read.area.deriv, read.flux.deriv]) {
+            assert!(
+                got.lo() <= want + 1e-15 && want - 1e-15 <= got.hi(),
+                "{off:?}, turned {turned}: {want:e} outside {got:?}"
+            );
+        }
+    }
+}
+
+/// **The rate that a raised parallel's area has in the ratio**, against the
+/// area inside its feet by Newton's foot at 50 digits: the cap of a spheroid
+/// about the origin, its rim raised half the band.
+///
+/// Mutant: the strip's rate left out, which misses by `8.6e-6` of the first.
+#[test]
+fn a_raised_parallels_rate_is_its_feets() {
+    for (ratio, want) in [
+        (0.01, 0.047_049_596_925_479_7),
+        (0.1, 0.461_260_430_161_216_3),
+        (1.5, 2.635_305_881_624_139_4),
+    ] {
+        let face = Face {
+            place: [0.0; 5],
+            off: [0.0, 0.0, 5e-10],
+            ..Face::of(1.0, ratio, vec![above(0.3)])
+        };
+        let one = |i: usize| Interval::from_f64(f64::from(u8::from(i == 1)));
+        let read = face.lifted(|i, x| DualInterval::new(Interval::from_f64(x), one(i)));
+        let rate = read.read(false).unwrap().area.deriv;
+        assert!(rate.lo() <= want && want <= rate.hi(), "{ratio}: {rate:?}");
+        assert!(rate.hi() - rate.lo() < 1e-2 * want, "{ratio}: {rate:?}");
     }
 }
 
@@ -726,7 +1005,7 @@ fn a_symbol_of_a_dual_reads_a_face() {
 fn an_edge_aslant_off_its_spheroid_refuses_at_a_dual() {
     for off in [1e-7, 1e-3] {
         let face = Face {
-            off,
+            off: [0.0, 0.0, off],
             ..Face::of(1.0, 1.5, vec![plane(0.7, 0.3, 0.3)])
         };
         for read in both(&face) {
