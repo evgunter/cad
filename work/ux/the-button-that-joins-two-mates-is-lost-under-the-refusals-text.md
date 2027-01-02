@@ -7,6 +7,7 @@ opened: 2026-12-29
 priority: P1
 cost: E
 closed: 2027-01-02
+pr: 12554
 branch: ux/join-mates-button-first
 ---
 
