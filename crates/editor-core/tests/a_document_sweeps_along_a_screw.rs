@@ -1283,17 +1283,14 @@ fn a_threads_crest_reads_its_major_diameter() {
     assert!(said.contains("has no diameter"), "{said}");
 }
 
-/// **What a person meets where a box takes a crest for a fit**: a rod whose
-/// axis turns by a variable, evaluated with the variable at its value and then
-/// over a box of it. Over the box no side is known to run along the axis, so the
-/// crest has no diameter and its edge no piece, and each is refused and says so;
-/// at the value both are read, as at `f64`.
+/// **A crest is a cylinder over an interval as at a number**: a rod whose axis
+/// turns by a variable, at the variable's value. Its crest has a diameter and its
+/// edge a joint at `f64` and at `Interval`.
 ///
-/// *Red where* a number or a name that holds over one form of the crest answers
-/// over the other.
+/// *Red where* the axis's turn, known to an interval, makes the crest a fit.
 #[test]
-fn a_crest_that_a_box_makes_a_fit_refuses_its_diameter_and_its_pieces() {
-    use editor_core::{BoxAxis, Dimension, MeasurePrimitive, ParamBox, VarName};
+fn a_crest_about_a_turned_axis_reads_the_same_over_an_interval() {
+    use editor_core::{Dimension, MeasurePrimitive, VarName};
     let s = rod(1.7);
     let spin = VarName::from_static("spin");
     let declared = DocEdit::DeclareVar {
@@ -1306,7 +1303,6 @@ fn a_crest_that_a_box_makes_a_fit_refuses_its_diameter_and_its_pieces() {
         }),
     };
     let doc = step(s.doc.clone(), declared).0;
-    let var = doc.var_named("spin").expect("it is declared");
     let by = Formula::named(spin, Dimension::Angle);
     let doc = set(&doc, s.screw, SlotId::AxisLine(LineMove::Spin), by);
     let crest = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, 1).into()));
@@ -1329,39 +1325,18 @@ fn a_crest_that_a_box_makes_a_fit_refuses_its_diameter_and_its_pieces() {
     };
     let (doc, far) = insert(doc, Node::Measure { primitive });
 
-    let over = |half: f64| {
-        let axes = if half > 0.0 {
-            let axis = BoxAxis::Varying {
-                lo: -half,
-                hi: half,
-            };
-            BTreeMap::from([(var, axis)])
-        } else {
-            BTreeMap::new()
-        };
-        let opts = EvalOptions {
-            param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
-            ..EvalOptions::default()
-        };
-        evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts, Tol::witness())
-    };
-    let said = |ev: &Evaluation<Interval>, node| {
-        fixture::own_failure(ev, node).map(|e| e.spoken(&doc, ev).to_string())
-    };
     let at = eval(&doc);
+    let over = evaluate::<Interval>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
     for node in [diameter, far] {
         assert!(at.usable(node).is_ok(), "{:?}", at.node_error(node));
+        assert!(over.usable(node).is_ok(), "{:?}", over.node_error(node));
     }
-    let point = over(0.0);
-    for node in [diameter, far] {
-        assert!(point.usable(node).is_ok(), "{:?}", said(&point, node));
-    }
-    let wide = over(1.0e-12);
-    assert!(wide.usable(s.screw).is_ok(), "{:?}", said(&wide, s.screw));
-    let none = said(&wide, diameter).expect("a fit has no diameter");
-    assert!(none.contains("has no diameter"), "{none}");
-    let gone = said(&wide, far).expect("a whole edge has no joint");
-    assert!(gone.contains("no longer resolves"), "{gone}");
 }
 
 /// **An edge beside a rod's crest or root is named by its half turn**: the
