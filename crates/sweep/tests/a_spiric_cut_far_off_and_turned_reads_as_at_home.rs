@@ -1022,7 +1022,10 @@ fn a_torus_astride_a_roof() -> topo::Body<f64> {
         .unwrap(),
         tol,
     );
-    let tt = topo::union(&torus(2.0, 0.5), &astride, tol)
+    // The torus astride the ridge first: which region a shell reads as home
+    // goes by the order the union stores its faces in, which BOXFINISH's
+    // PR 11156 changed, and this order keeps both roof faces in the far one.
+    let tt = topo::union(&astride, &torus(2.0, 0.5), tol)
         .unwrap()
         .body()
         .unwrap()
@@ -1373,6 +1376,8 @@ fn regions_all_near_their_point_read_as_one_point() {
 /// Pinned red at 1e-9 and 1e-12 since PR 7884, for the reason the row
 /// above is: the walk reads the resolution over the whole surface, the
 /// one-point reading per face (`work/measuredoor/the-one-point-reading-runs-each-face-to-its-resolution-where-mass-properties-reads-the-whole-surface-since-pr-7884.md`).
+/// The two pads it stops on moved at BOXFINISH's PR 11156, whose joins
+/// store a union's faces in another order.
 #[test]
 fn a_region_near_its_shells_point_is_read_about_it_bit_for_bit() {
     test_utils::pinned_red::row(
@@ -1382,9 +1387,9 @@ fn a_region_near_its_shells_point_is_read_about_it_bit_for_bit() {
         &[
             "assertion `left == right` failed",
             if Tol::witness().eps() == test_utils::least_eps() {
-                "the walk's pad 1.57e-7, the one-point reading's 7.84e-8"
+                "the walk's pad 2.07e-8, the one-point reading's 1.11e-8"
             } else {
-                "the walk's pad 4.25e-6, the one-point reading's 4.21e-6"
+                "the walk's pad 1.78e-5, the one-point reading's 1.18e-5"
             },
         ],
         a_region_near_its_shells_point_reads_as_one_point,
