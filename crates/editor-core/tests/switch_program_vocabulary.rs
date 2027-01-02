@@ -419,6 +419,16 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
                 index: Formula::count(2),
                 body: LoopProgram::circle(7.0, 7.0, 0.25).unwrap(),
             },
+            // A text. Only its document holds its letters, so the corpus
+            // is resolved without it too.
+            LoopEntry::Text(editor_core::TextEntry {
+                text: editor_core::TextDecl::from("R2").into(),
+                font: editor_core::Font::straight().into(),
+                height: editor_core::test_support::len(0.5),
+                at: [8.0, 8.0].map(editor_core::test_support::len),
+                along: [1.0, 0.0].map(editor_core::test_support::scl),
+                anchor: editor_core::TextAnchor::default(),
+            }),
         ],
         ids: Vec::new(),
         on: None,
@@ -443,9 +453,9 @@ fn lowered(program: &ProfileProgram<Formula>) -> (ProfileProgram, VarEnv<f64>) {
 /// corpus is resolved and serialized directly, never inserted.
 fn corpus_lowered() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = corpus_whole();
-    program
-        .loops
-        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopEntry::Each { .. }));
+    program.loops.retain(|lp| {
+        !lp.reads_a_trace() && !matches!(lp, LoopEntry::Each { .. } | LoopEntry::Text(_))
+    });
     program.on = None;
     (program, env)
 }
@@ -1241,7 +1251,8 @@ fn literal_count(program: &ProfileProgram) -> usize {
                     // A split circle's piece count and a trace target's
                     // face and crossing count are structural fields, not
                     // slots.
-                    if !matches!(key.as_str(), "n" | "face" | "nth") {
+                    // A text's string and font are reads, and no slots.
+                    if !matches!(key.as_str(), "n" | "face" | "nth" | "text" | "font") {
                         walk(value, out);
                     }
                 }

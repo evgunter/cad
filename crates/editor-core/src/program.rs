@@ -3196,7 +3196,7 @@ impl core::fmt::Display for TextRefused<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "loop {} is a text that draws nothing: {}",
+            "loop {} is a text that cannot be drawn: {}",
             self.0, self.1
         )
     }
@@ -3207,15 +3207,16 @@ impl core::fmt::Display for TextFault {
         match self {
             Self::Letters(fault) => write!(f, "{fault}"),
             Self::Gone { var } => write!(f, "{}", EvalError::UnresolvedVar { var: *var }),
-            Self::Height => {
-                f.write_str("the height of its capitals is not above 0; give it one that is")
-            }
+            Self::Height => f.write_str(
+                "the height of its capitals is not above 0. Recourse: give it one that is",
+            ),
             Self::Along => f.write_str(
-                "the way that it runs is (0, 0), which is no direction; give it one, such as \
-                 (1, 0)",
+                "the way that it runs is (0, 0), which is no direction. Recourse: give it one, \
+                 such as (1, 0)",
             ),
             Self::NoDocument => f.write_str(
-                "its string and its font are in a document, and it is read here without one",
+                "its string and its font are in a document, and it is read here without one. \
+                 Recourse: read it in its document",
             ),
         }
     }

@@ -2745,11 +2745,9 @@ impl<P> Doc<P> {
                 .piece()
                 .is_some_and(|piece| self.profile_of_step(piece.step).is_none())
                 .then_some(var),
-            VarDef::Free(_)
-            | VarDef::Defined(_)
-            | VarDef::Index(_)
-            | VarDef::Text(_)
-            | VarDef::Font(_) => Some(var),
+            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
+            // Each is the value that its reader asks for.
+            VarDef::Text(_) | VarDef::Font(_) => None,
         }
     }
 
