@@ -9,7 +9,7 @@
 use crate::shared::fixture::wall_scale;
 use crate::shared::tol::{band, eps};
 use geom::{NurbsSurface, Surface};
-use geom_brep::ssi::{self, SsiError, SsiOperand, SsiScale};
+use geom_brep::ssi::{self, SsiError, SsiOperand};
 use geom_core::spline::KnotVector;
 use geom_core::spline::compose::ComposeError;
 use geom_core::{Point3, Vec3};
