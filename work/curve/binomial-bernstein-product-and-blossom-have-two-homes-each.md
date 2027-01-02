@@ -85,7 +85,7 @@ take all three: one restriction door with a halving fast path.
   term; `derivative::product` keeps exact integer numerators and
   divides after each coefficient's sum, at any `Real`. Both enclose
   the exact rational product
-  (`derivative::tests::both_bernstein_products_enclose_the_exact_rational_product`).
+  (`derivative::tests::every_bernstein_product_encloses_the_exact_rational_product`).
   The measurement (2026-10-20, main `b74e5b8c`) took three candidates:
   A, main; B, compose on exact numerators with one division per
   coefficient; C, `product` on per-term outward quotients.

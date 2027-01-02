@@ -413,7 +413,7 @@ fn every_err_path_leaves_the_body_bit_untouched() {
             geom_core::WorkAllowance::ONE,
         )
         .expect_err("the fitted boundary refuses");
-        common::approx::assert_seam_verdict("planar prism", false, d, &e);
+        common::approx::assert_seam_verdict("planar prism", d, &e);
         assert_eq!(
             dump(&body),
             before,
@@ -540,7 +540,7 @@ fn fitted_obstruction_holds(name: &str, mut body: Body<f64>, curved: bool) {
     )
     .expect_err("the fitted boundary refuses");
     match e {
-        ref e if !curved => common::approx::assert_seam_verdict(name, false, 5e-10, e),
+        ref e if !curved => common::approx::assert_seam_verdict(name, 5e-10, e),
         ReplaceFaceError::EdgeSection {
             kind: geom::SurfaceKind::Approx,
             other_kind: geom::SurfaceKind::Plane,
@@ -775,7 +775,7 @@ fn a_derived_rim_past_the_moved_apex_refuses_the_apex_window() {
         let ReplaceFaceError::ApexWindow {
             v_min,
             v_max,
-            shift,
+            slide,
             ..
         } = e
         else {
@@ -790,9 +790,9 @@ fn a_derived_rim_past_the_moved_apex_refuses_the_apex_window() {
             (v_max, -1.0)
         };
         assert!(
-            (near + shift) * sense <= 0.0,
+            (near + slide) * sense <= 0.0,
             "{what}: the derived window's near end reaches the moved apex \
-             (v [{v_min}, {v_max}], shift {shift})"
+             (v [{v_min}, {v_max}], slide {slide})"
         );
         assert_eq!(
             dump(&body),
@@ -959,7 +959,7 @@ fn a_fitted_walls_rims_answer_for_themselves_behind_its_seams() {
             let Ok(Some(e)) = seam else {
                 panic!("{name}: both seams refuse at their section; got {seam:?}");
             };
-            common::approx::assert_seam_verdict(name, curved, 5e-10, e);
+            common::approx::assert_seam_verdict(name, 5e-10, e);
         }
     }
 }

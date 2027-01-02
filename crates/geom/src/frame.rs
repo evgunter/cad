@@ -68,6 +68,31 @@ impl<T: Real> Frame<T> {
         Self { motion: *motion }
     }
 
+    /// **Whether `other` stores this frame's numbers, each read by
+    /// `same`**: the origin and all three axes. The content comparisons
+    /// ([`crate::Surface::shares_content_by`],
+    /// [`crate::Curve3::same_content_by`]) leave the second axis to the other
+    /// two, which state it to the frame's rounding; a reading of the stored
+    /// one can differ by that.
+    ///
+    /// The second axis is read without the sign of a zero in it, which says
+    /// which way a placement was written and not where it stands: a plane run
+    /// back stores `−0` where the same plane built there stores `0`.
+    #[must_use]
+    pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
+        // `−0 + 0` is `0`, and any other value is itself.
+        let unsigned = |v: Vec3<T>| Vec3::new(v.x + T::zero(), v.y + T::zero(), v.z + T::zero());
+        let (o, p) = (self.origin(), other.origin());
+        let [v, w] = [self, other].map(|frame| frame.motion.v().get());
+        same(o.x, p.x)
+            && same(o.y, p.y)
+            && same(o.z, p.z)
+            && vec(self.axis(), other.axis())
+            && vec(self.u_ref(), other.u_ref())
+            && vec(unsigned(v), unsigned(w))
+    }
+
     /// The motion this frame is.
     #[must_use]
     pub fn motion(&self) -> RigidMotion<T> {

@@ -269,8 +269,8 @@ fn a_save_whose_files_are_not_the_documents_refuses() {
     // Other bytes under its name.
     let wrong = load(&text.replace("b25lIGZvbnQ=", "b25lIGZvbnU="), tol()).unwrap_err();
     assert!(
-        matches!(&wrong, PersistError::Parse { message, .. }
-            if message.contains(&name.hex()) && message.contains("not the ones")),
+        matches!(&wrong, PersistError::Unreadable { detail, .. }
+            if detail.contains(&name.hex()) && detail.contains("not the ones")),
         "{wrong:?}"
     );
     // No bytes under its name, and a file that nothing names.

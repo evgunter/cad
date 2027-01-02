@@ -58,8 +58,8 @@ the cube refuses, naming the node (`SsiError::SeedInNode`), where it
 used to be skipped and the count's component left without its branch,
 and `march_seeds` reads a seed in a found branch's node cube as no seed
 of that branch, so it is marched to that refusal. `finish_r3` grades
-the carrier into the cube (`ends::node_grades`, reaching
-`NODE_CUBE_GRADE_SHARE` of the certificate's cube) and climbs as the
+the carrier into the cube (`ends::node_grades`, reaching the last
+sample settled there) and climbs as the
 chart lane's `ends::Ends::finish` does, a level finer while the tube
 refuses (`grades_on_r3`: `ends::grades_on`, or a probe whose every
 rung's enclosure was refused), up to `ends::NODE_GRADE_LEVELS`, past
@@ -67,14 +67,12 @@ which it refuses typed (`SsiError::NodeGradesExhausted`, the finest
 level's refusal inside). Narrow cones on oblique axes need the climb: at
 half-angle 0.2 about `(1, 1, 1)` every rung refuses at the coarsest
 grade at every band, and the pose carries two or three levels finer
-(`a_narrow_cones_node_is_carried_by_climbing_its_grades`). Its limit
-today: a narrow cone (half-angle 0.3 or less) on an oblique axis against
-a wall at ε 1e-6 exhausts the climb, the first box beside the cube as
-wide as its distance from the apex, whose enclosure stays refused at
-every level; pinned by
-`a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band`
-and filed at
-`a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band`.
+(`a_narrow_cones_node_is_carried_by_climbing_its_grades`). A narrow
+cone (half-angle 0.3 or less) on an oblique axis against a wall at ε
+1e-6 exhausted the climb until the carrier's spans were the fit's own;
+it carries now (PR 11224,
+`a_narrow_oblique_cone_against_a_wall_is_carried_at_every_band`,
+`a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band`).
 Limb 3's chain ends in the node's cube
 (`certify::apex_ends`): the same `node_cube_half` at the band's
 escalation about the carrier's end, the end at the node where a cone's

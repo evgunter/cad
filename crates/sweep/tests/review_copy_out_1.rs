@@ -54,11 +54,7 @@ fn three_dual_interval_bodies_copy_out_to_their_interval_builds() {
         );
         let carried: Vec<_> = stored_differences(&own, plain)
             .into_iter()
-            .filter(|d| {
-                ![": certificate", ": locus", ": support"]
-                    .iter()
-                    .any(|kind| d.ends_with(kind))
-            })
+            .filter(|d| !topo::copy_out::is_derived_again(d))
             .collect();
         assert!(carried.is_empty(), "{name}: past certificates {carried:?}");
         topo::finish(topo::Built::of(copy), tol)
@@ -96,8 +92,13 @@ fn an_approximated_caps_copy_earns_its_certificate() {
     };
     let (theirs, ours) = (slot(&body), slot(&copy));
     let (t, o) = (
-        theirs.certificate().expect("the build's cap holds one"),
-        ours.certificate().expect("the copy's cap earns one"),
+        theirs
+            .certificate()
+            .and_then(geom::FitCertificate::offset)
+            .expect("the build's cap holds one"),
+        ours.certificate()
+            .and_then(geom::FitCertificate::offset)
+            .expect("the copy's cap earns one"),
     );
     assert_eq!(
         (
@@ -142,11 +143,7 @@ fn a_symbolic_box_copies_out() {
     let copy = copied_out(&plain, tol).expect("the symbolic box copies out");
     let differ: Vec<_> = stored_differences(&copy, &plain)
         .into_iter()
-        .filter(|d| {
-            ![": certificate", ": locus", ": support"]
-                .iter()
-                .any(|kind| d.ends_with(kind))
-        })
+        .filter(|d| !topo::copy_out::is_derived_again(d))
         .collect();
     assert!(differ.is_empty(), "past certificates {differ:?}");
     topo::finish(topo::Built::of(copy), tol).expect("the copy finishes at Sym");

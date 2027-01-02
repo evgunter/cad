@@ -430,3 +430,112 @@ fn a_nearly_round_wall_measures_as_a_round_one() {
     close(got.flux, flux, "flux");
     close(got.area, area, "area");
 }
+
+/// **An edge too small for its class is measured the way it runs**: a patch
+/// whose lower boundary ends in half a circle five ε in radius, laid on the
+/// wall across the section's last ten ε, and whose upper one, run backwards,
+/// begins in one. A circle that small is not told from a ruling's point, so it
+/// has a projected image, whose turn is read off its ends along the carrier.
+/// The patch measures as the one whose sections are whole.
+///
+/// Mutant: a projected image's turn taken along the carrier whichever way the
+/// edge runs (`props::elliptic::boundary`), which leaves the loop open by twice
+/// each half circle.
+#[test]
+fn an_edge_too_small_for_its_class_is_measured_the_way_it_runs() {
+    let wall = Wall { a: 2.0, b: 0.7 };
+    let surface = wall.surface();
+    let r = 5.0 * band().zero();
+    let (u0, u1) = (0.3, 1.1);
+    let near = u1 - 2.0 * r / surface.deriv_u(u1, 0.0).norm();
+    let bump = |v: f64, forward: bool| {
+        let (from, to) = (surface.eval(near, v), surface.eval(u1, v));
+        let back = (from - to).normalize();
+        let circle = geom::Circle::new(
+            geom::Frame::new(from.mid(to), surface.normal(near, v), back),
+            geom_core::Size::fixture(r),
+        );
+        LoopEdge::hand_built(Curve3::Circle(circle), 0.0, PI, forward, 0, 1)
+    };
+    let (low, high) = (level(0.0), level(2.0));
+    for (edge, v) in [(bump(low.h, true), low.h), (bump(high.h, false), high.h)] {
+        let image = geom_brep::chart_pcurve_over(&edge.carrier, 0.0, PI, &surface, band());
+        assert!(
+            matches!(image, Ok(geom_brep::Pcurve::Projected(_))),
+            "at {v}: {image:?}"
+        );
+    }
+    let whole = wall.measure(&[wall.patch((low, high), (u0, u1))]).unwrap();
+    let got = wall
+        .measure(&[vec![
+            wall.along(low, (u0, near)),
+            bump(low.h, true),
+            wall.up(u1, (low.h, high.h)),
+            bump(high.h, false),
+            wall.along(high, (near, u0)),
+            wall.up(u0, (high.h, low.h)),
+        ]])
+        .unwrap();
+    for (what, got, want) in [
+        ("flux", got.flux, whole.flux),
+        ("area", got.area, whole.area),
+    ] {
+        // The half discs' own share, of the second order in their radius.
+        let bumps = 2.0 * r * r;
+        assert!(
+            (got - want).abs() < 1e-12 + bumps,
+            "{what}: {got} for {want}"
+        );
+    }
+}
+
+/// **A face with a spline's edge is not this reading's**: a lens between a
+/// level section and an oblique one, which measures as the two conics it is
+/// bounded by, refuses its side and its measure alike once the oblique one is
+/// written as the rational spline that traces it. The quadrature reads it.
+///
+/// Mutant: a spline taken for a ruling, the one other edge with no conic
+/// (`props::elliptic::boundary`), which leaves out what it bounds and reads the
+/// side of the level section alone.
+#[test]
+fn a_face_with_a_splines_edge_is_not_measured_in_closed_form() {
+    let wall = Wall { a: 2.0, b: 0.7 };
+    let surface = wall.surface();
+    let (rise, half) = (0.5, 0.8_f64);
+    let cut = Cut {
+        h: -rise * half.cos(),
+        p: rise,
+        q: 0.0,
+    };
+    let (low, high) = (
+        wall.along(level(0.0), (-half, half)),
+        wall.along(cut, (half, -half)),
+    );
+    let conics = [vec![low.clone(), high]];
+    let side = |lp: &[LoopEdge<f64>]| boundary_material_sign_loops(&surface, &[lp], band());
+    assert!(side(&conics[0]).is_ok() && wall.measure(&conics).is_ok());
+
+    let f = frame::<f64>();
+    let centre = f.origin() + f.axis() * cut.h;
+    let bulge = (f.u_ref() * wall.a + f.axis() * cut.p) / half.cos();
+    let knots =
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let controls = vec![
+        surface.eval(half, 0.0),
+        centre + bulge,
+        surface.eval(-half, 0.0),
+    ];
+    let spline = geom::NurbsCurve3::new(knots, controls, vec![1.0, half.cos(), 1.0]).unwrap();
+    let written = Curve3::Nurbs(std::sync::Arc::new(spline));
+    let image = geom_brep::chart_pcurve_over(&written, 0.0, 1.0, &surface, band());
+    assert!(
+        matches!(image, Ok(geom_brep::Pcurve::Projected(_))),
+        "{image:?}"
+    );
+    let lens = [vec![
+        low,
+        LoopEdge::hand_built(written, 0.0, 1.0, true, 1, 0),
+    ]];
+    assert_eq!(side(&lens[0]).unwrap_err(), PropsError::Unimplemented);
+    assert_eq!(wall.measure(&lens).unwrap_err(), PropsError::Unimplemented);
+}

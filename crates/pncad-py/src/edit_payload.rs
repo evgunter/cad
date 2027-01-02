@@ -286,6 +286,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         | EditError::LoftSectionsSpelled { node }
         | EditError::SetProgramOnNonProfile { node }
         | EditError::SetDrawnOnNonProfile { node }
+        | EditError::SetShellOpenOnNonShell { node }
         | EditError::WitnessOnNonSketch { node }
         | EditError::DuplicateWitnessEntry { node }
         | EditError::TakeOverRepeatsCopy { node }
