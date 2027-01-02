@@ -105,3 +105,11 @@ own name, the binder's first index), in the spelling the scenes have:
   [zero, zero], zero)` with three zeros written out. Python has
   `Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")),
   climb, turns))` (`document` in `demos/tour/src/springs.rs`).
+
+- 2027-01-02 (DEMOS, `stool`): **a closure that parses a formula holds the
+  recording's document**, so it cannot be used in the arguments of an
+  insert, `prism(&mut rec, .., formula("-leg_height")?)`. The scene clones
+  the whole document once its variables are declared, to parse from. What
+  was said above of a declared variable's dimension holds only of a formula
+  built from the id: `rec.doc().parse_formula("legs")?` reads it by name,
+  untold (`heatsink`, `stool`).

@@ -1,5 +1,6 @@
-//! **The stool** — a round seat screwed onto legs that splay, with its
-//! maker's mark cut into the top.
+//! **The stool** — a round oak seat screwed onto aluminium legs that
+//! splay, with the name of its wood cut into the top. Each leg is tapped
+//! for a machine screw, which the metal holds and wood would not.
 //!
 //! - **A leg leans, and its two ends are level**: it is a disc extruded
 //!   down and sideways (`Node::Extrude`'s slide), so its top lies flat
@@ -12,7 +13,7 @@
 //!   read `screw.diameter` or `screw.pitch`;
 //! - **the pockets are one sketch of several regions, and so is the
 //!   mark**, so each is one extrude and one cut: a disc for each leg,
-//!   and the three letters, two of them with a hole.
+//!   and the word's three letters, two of them with a hole.
 //!
 //! The stool is an assembly of finished parts: the seat and the legs
 //! touch, and nothing is fused. Two edits follow: `screw` from M8 to
@@ -95,7 +96,7 @@ pub const M10: Screw = Screw {
 const MARK_UNIT: f64 = 9.0;
 const MARK_MIDDLE: [f64; 2] = [7.0, 2.5];
 
-/// **The mark, "OAK"**: each letter's outline and the hole in it, in
+/// **The mark, "OAK"**, which is what the seat is made of: each letter's outline and the hole in it, in
 /// squares of the grid.
 ///
 /// GAP (work/newverbs/a-sketch-holds-text-in-a-font-that-the-document-carries.md):
@@ -188,14 +189,15 @@ pub fn document(legs: i64, screw: Screw, tol: Tol) -> Result<Recipe, Box<dyn Err
     let splay = FreeVar::written_angle(WrittenAngle::in_unit(SPLAY, DEG));
     rec.declare(name("splay"), VarDecl::Free(splay))?;
     let count = VarDecl::Free(FreeVar::Count { value: legs });
-    let count = rec.declare(name("legs"), count)?;
+    rec.declare(name("legs"), count)?;
     let table = VarDecl::Threads(ThreadTable::iso_metric_coarse());
     let threads = rec.declare(name("threads"), table)?;
     rec.declare(name("screw"), VarDecl::size(threads, row(screw)?))?;
+    let count = rec.doc().parse_formula("legs")?;
     // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
-    // a declared variable has to be told its dimension to be read, and a
-    // first index has to name a type for the index it does not come after.
-    let count = Formula::var(count, Dimension::Count);
+    // a first index has to name a type for the index it does not come
+    // after, and a formula is read from a copy of the document, since one
+    // read from the recording cannot be built beside an insert into it.
     let k = rec.declare(name("k"), index_def(count.clone(), None::<&VarId>))?;
     // Every number below is worked out from those.
     let named = rec.doc().clone();
@@ -358,6 +360,7 @@ pub fn with_legs(recipe: &Recipe, legs: i64, tol: Tol) -> Result<Recipe, EditErr
 /// dimensions alone.
 pub struct Closed {
     legs: i64,
+    screw: Screw,
     /// The drilled and marked seat, and one drilled leg, in m³.
     seat: f64,
     leg: f64,
@@ -377,6 +380,7 @@ impl Closed {
         let leg = disc(LEG_DIAMETER) * LEG_HEIGHT - disc(d - pitch) * 2.5 * d;
         Self {
             legs,
+            screw,
             seat: seat * 1e-9,
             leg: leg * 1e-9,
         }
@@ -423,50 +427,92 @@ impl Closed {
         );
 
         let stool = at_rest(&recipe.doc, ev, tol);
-        let whole = crate::booleans::at_rest(&stool.body, tol);
-        measures("the stool", &whole, self.stool());
+        let whole = &stool.body;
+        measures("the stool", whole, self.stool());
         assert_eq!(
             i64::try_from(whole.solids().count()),
             Ok(1 + self.legs),
             "{what}: a seat and its legs"
         );
-        self.stands_splayed(what, &whole);
-        SceneBody::at_rest("stool", [0.76, 0.58, 0.38], stool.body, stool.contacts).of_product(
+        self.joints_meet(what, whole);
+        self.stands_splayed(what, whole);
+        let (body, contacts) = (stool.body.into_body(), stool.contacts);
+        SceneBody::at_rest("stool", [0.76, 0.58, 0.38], body, contacts).of_product(
             &recipe.doc,
             ev,
             tol,
         )
     }
 
+    /// In the plane where the seat rests on its legs, every leg's top is
+    /// centred under a screw's hole, and the hole to be tapped is centred
+    /// in the leg: a circle's two half-arcs end a radius either side of
+    /// its centre, along the sketch's `x` for what is drawn in the seat,
+    /// and along the leg's own lean for what turns with the leg.
+    fn joints_meet(&self, what: &str, stool: &AtRestBody<f64>) {
+        let Screw {
+            diameter, pitch, ..
+        } = self.screw;
+        let mut ends = ends_of([0.0, 0.0], [1.0, 0.0], SEAT_DIAMETER).to_vec();
+        for along in self.leans() {
+            let joint = along.map(|toward| toward * LEG_CIRCLE);
+            ends.extend(ends_of(joint, [1.0, 0.0], 1.1 * diameter));
+            ends.extend(ends_of(joint, along, LEG_DIAMETER));
+            ends.extend(ends_of(joint, along, diameter - pitch));
+        }
+        holds_at_height(what, stool, LEG_HEIGHT, &ends);
+    }
+
     /// The floor is under the legs' feet and nothing else, and each foot
     /// is a disc of the leg's own size, out from under the seat by what
-    /// the splay asks over the leg's height: the ends of its two
-    /// half-circles stand a radius either side of there.
-    #[allow(clippy::cast_precision_loss)]
+    /// the splay asks over the leg's height.
     fn stands_splayed(&self, what: &str, stool: &AtRestBody<f64>) {
         let out = LEG_CIRCLE + LEG_HEIGHT * SPLAY.to_radians().tan();
-        let on_the_floor: Vec<_> = stool
-            .vertex_points()
-            .map(|(_, p)| p)
-            .filter(|p| p.z < LEG_HEIGHT * 1e-3 / 2.0)
+        let ends: Vec<_> = self
+            .leans()
+            .flat_map(|along| ends_of(along.map(|toward| toward * out), along, LEG_DIAMETER))
             .collect();
-        assert_eq!(
-            i64::try_from(on_the_floor.len()),
-            Ok(2 * self.legs),
-            "{what}: two vertices to a foot"
+        holds_at_height(what, stool, 0.0, &ends);
+    }
+
+    /// The level direction that each leg leans in, away from the seat's
+    /// axis.
+    #[allow(clippy::cast_precision_loss)]
+    fn leans(&self) -> impl Iterator<Item = [f64; 2]> {
+        let legs = self.legs;
+        (0..legs).map(move |k| {
+            let (sin, cos) = (TAU * k as f64 / legs as f64).sin_cos();
+            [cos, sin]
+        })
+    }
+}
+
+/// The two ends, along `along`, of a circle about `centre`.
+fn ends_of([x, y]: [f64; 2], [dx, dy]: [f64; 2], diameter: f64) -> [[f64; 2]; 2] {
+    let r = diameter / 2.0;
+    [[x - r * dx, y - r * dy], [x + r * dx, y + r * dy]]
+}
+
+/// The stool's vertices at `height` are at these places and no others,
+/// all in millimetres.
+fn holds_at_height(what: &str, stool: &AtRestBody<f64>, height: f64, places: &[[f64; 2]]) {
+    let there: Vec<_> = stool
+        .vertex_points()
+        .map(|(_, p)| [p.x, p.y, p.z].map(|metres| metres * 1e3))
+        .filter(|[_, _, z]| (z - height).abs() <= 1e-9)
+        .collect();
+    assert_eq!(
+        there.len(),
+        places.len(),
+        "{what}: the vertices {height} mm up"
+    );
+    for [x, y] in places {
+        assert!(
+            there
+                .iter()
+                .any(|[px, py, _]| (px - x).hypot(py - y) <= 1e-9),
+            "{what}: no vertex stands at ({x}, {y}, {height}) mm"
         );
-        for k in 0..self.legs {
-            let (sin, cos) = (TAU * k as f64 / self.legs as f64).sin_cos();
-            for from_axis in [out - LEG_DIAMETER / 2.0, out + LEG_DIAMETER / 2.0] {
-                let [x, y] = [cos, sin].map(|toward| toward * from_axis * 1e-3);
-                assert!(
-                    on_the_floor
-                        .iter()
-                        .any(|p| (p.x - x).hypot(p.y - y).hypot(p.z) <= 1e-12),
-                    "{what}: leg {k} has no foot at ({x}, {y}, 0)"
-                );
-            }
-        }
     }
 }
 
@@ -516,10 +562,10 @@ fn built(tol: Tol) -> Result<TourStop, Box<dyn Error>> {
         name: "stool",
         caption: "stool — splayed legs, screwed on, and a mark cut in the seat".to_owned(),
         montage: true,
-        story: "a round stool from ONE recipe document: each leg is a disc extruded at a lean, \
+        story: "an oak seat on aluminium legs, from ONE recipe document: each leg is a disc extruded at a lean, \
                 so that it is level at both ends; the holes for its screws are worked out from \
                 one size in a table of threads that the document holds; and the pockets for the \
-                screws' heads, and the maker's mark, are each one sketch of several regions, \
+                screws' heads, and the word cut in the seat, are each one sketch of several regions, \
                 extruded and cut once",
         ops: "VarDecl::Threads (ISO metric coarse), VarDecl::Size (M8); Profile(circle, each k \
               in 0..legs { circle }) -> Extrude (the seat); Profile(each k { circle }) -> \

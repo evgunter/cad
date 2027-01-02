@@ -2624,6 +2624,8 @@ class TestStool(unittest.TestCase):
         doc.apply(DocEdit.declare_var(threads, VarDecl.threads(ThreadTable.iso_metric_coarse())))
         doc.apply(DocEdit.declare_var(screw, VarDecl.thread_size(threads, "M8")))
         doc.apply(DocEdit.declare_var(VarName("legs"), FreeVar.count(legs)))
+        doc.apply(DocEdit.declare_var(VarName("leg_height"), FreeVar.length(self.HEIGHT * mm)))
+        doc.apply(DocEdit.declare_var(VarName("splay"), FreeVar.angle(self.SPLAY * deg)))
         formula = doc.parse_formula
         centre = (0 * mm, 0 * mm)
 
@@ -2658,8 +2660,11 @@ class TestStool(unittest.TestCase):
         for tool in (pockets, mark):
             seat = doc.insert(Node.subtract(seat, against(doc, blank, tool, 0)))
 
-        out = self.HEIGHT * math.tan(math.radians(self.SPLAY))
-        drawn = prism([circle(centre, self.LEG / 2 * mm)], -self.HEIGHT * mm, (out * mm, 0 * mm))
+        drawn = prism(
+            [circle(centre, self.LEG / 2 * mm)],
+            formula("-leg_height"),
+            (formula("leg_height * tan(splay)"), 0 * mm),
+        )
         hole = prism(
             [circle(centre, formula("(screw.diameter - screw.pitch) / 2"))],
             formula("-2.5 * screw.diameter"),
@@ -2683,6 +2688,37 @@ class TestStool(unittest.TestCase):
         )
         return doc, doc.assemble([seat, ring.less()])
 
+    def stands(self, doc, stool, legs, d, pitch):
+        """Every vertex in the plane where the seat rests on its legs, and
+        every one on the floor: a circle's two half-arcs end a radius
+        either side of its centre, along `x` for the seat's, and along the
+        leg's own lean for a leg's."""
+
+        def ends(x, y, along, diameter):
+            return [
+                (x + s * diameter / 2 * along[0], y + s * diameter / 2 * along[1]) for s in (-1, 1)
+            ]
+
+        foot = self.CIRCLE + self.HEIGHT * math.tan(math.radians(self.SPLAY))
+        joint, floor = ends(0, 0, (1, 0), self.SEAT), []
+        for k in range(legs):
+            turn = math.tau * k / legs
+            lean = (math.cos(turn), math.sin(turn))
+            x, y = (self.CIRCLE * toward for toward in lean)
+            joint += ends(x, y, (1, 0), 1.1 * d)
+            joint += ends(x, y, lean, self.LEG) + ends(x, y, lean, d - pitch)
+            floor += ends(foot * lean[0], foot * lean[1], lean, self.LEG)
+        ev = evaluate(doc)
+        places = [
+            [c.meters * 1e3 for c in ev.vertex_position(stool, name)]
+            for name in ev.all_vertices(stool)
+        ]
+        for z, wanted in ((-self.THICK, joint), (-self.THICK - self.HEIGHT, floor)):
+            there = [(px, py) for px, py, pz in places if abs(pz - z) < 1e-9]
+            self.assertEqual(len(there), len(wanted))
+            for place in wanted:
+                self.assertLess(min(math.dist(place, at) for at in there), 1e-9)
+
     def test_the_stool_follows_its_screw_and_its_legs(self):
         def disc(d):
             return math.pi * d**2 / 4
@@ -2703,6 +2739,7 @@ class TestStool(unittest.TestCase):
                     leg = disc(self.LEG) * self.HEIGHT - disc(d - pitch) * 2.5 * d
                     want = (seat + legs * leg) * 1e-9
                     self.assertAlmostEqual(volume_of(doc, stool) / want, 1.0, delta=1e-9)
+                    self.stands(doc, stool, legs, d, pitch)
 
 
 class TestKlein(unittest.TestCase):

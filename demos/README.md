@@ -91,7 +91,7 @@ says how it is built and what its numbers are held to.
 | `soapdish` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
 | `duct_adapter` | a square duct joined to a round pipe, in one loft between unlike sections, each with its bore as a hole, so the wall's thickness is set in the section's plane |
 | `springs` | two springs of one square wire: swept along a helix, where the wire rolls against the axis, and swept along a screw, where it keeps a face to the axis |
-| `stool` | a seat screwed onto legs that lean, each level at both ends. The holes for the screws follow one thread's size, and the pockets and the maker's mark are each one sketch of several regions |
+| `stool` | an oak seat screwed onto aluminium legs that lean, each level at both ends. The holes for the screws follow one thread's size, and the pockets and the word cut in the seat are each one sketch of several regions |
 
 Five more stops draw `silhouette3` and `twisted_duct` along one axis, to
 show a shadow.
