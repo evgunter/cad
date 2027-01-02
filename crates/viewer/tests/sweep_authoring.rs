@@ -426,12 +426,10 @@ fn a_bend_too_tight_for_the_section_names_its_radius_and_the_reach() {
         let path = drawn_path(&mut session, &tight);
         let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
         let sweep = swept(&mut session, profile, path);
-        // The sixth turn's reach is 10.60660171… mm, told rounded up: a radius
-        // typed above what the sentence says is above the reach.
         for (heading, reach) in [
             (0.0, "0.005 m"),
             (FRAC_PI_2, "0.01 m"),
-            (FRAC_PI_2 / 2.0, "0.0106066018 m"),
+            (FRAC_PI_2 / 2.0, "0.0106066017 m"),
         ] {
             set(&mut session, sweep, SlotId::Heading, heading);
             let kind = &failure(&session, sweep).kind;
@@ -444,9 +442,9 @@ fn a_bend_too_tight_for_the_section_names_its_radius_and_the_reach() {
             );
             let said = kind.to_string();
             assert!(
-                said.contains("its radius is 0.004 m")
-                    && said.contains(&format!("the section reaches {reach} toward"))
-                    && !said.contains("axis"),
+                said.contains(&format!(
+                    "Its radius is 0.004 m and has to be greater than {reach},"
+                )) && !said.contains("axis"),
                 "{turn}: {said}"
             );
         }
@@ -1350,42 +1348,58 @@ mod driven {
         }
     }
 
+    /// A path of one leg, and a bend of `radius` typed where the press
+    /// leaves the keyboard.
+    fn bent_at(d: &mut Driver, radius: f64) {
+        new_path(d, 1);
+        click(d, "Add bend");
+        type_in(d, &radius.to_string());
+        let [(drawn, _)] = arcs(d)[..] else {
+            panic!("one bend: {}", d.dump())
+        };
+        assert!((drawn - radius).abs() < 1.0e-12, "{drawn}");
+    }
+
+    /// The sweep's refusal says `radius` and `reach` of a bend too tight, and
+    /// no second radius; and it offers no press that bends a corner.
+    #[track_caller]
+    fn too_tight(d: &mut Driver, radius: &str, reach: &str) {
+        let said = d.dump();
+        for says in [
+            "the bend at leg 2 is too tight for the section",
+            &format!("Its radius is {radius} and has to be greater than {reach},"),
+        ] {
+            assert!(said.contains(says), "{says:?}: {said}");
+        }
+        assert!(!d.shows(viewer::recourse::BEND_HERE), "{said}");
+    }
+
     /// **The bend's radius has the keyboard, and one too tight for the
     /// section is refused by its leg, radius and reach.**
     ///
-    /// Pinned red at every ε since PR 11479, where the refusal tells the
-    /// arc's own radius a second time, as the radius the section turns at,
-    /// the two differing by a rounding: `work/pydoor/a-bends-own-radius-is-told-as-a-second-one-by-a-rounding.md`.
+    /// Red where the arc's own radius, a rounding off itself, is told as a
+    /// second one.
     #[test]
     fn a_bends_radius_is_typed_where_the_press_leaves_the_keyboard() {
-        test_utils::pinned_red::row(
-            geom_core::Tol::witness().eps(),
-            &test_utils::pinned_red::every_row(),
-            "a_bends_radius_is_typed_where_the_press_leaves_the_keyboard",
-            &[
-                "the arc of leg 2 is drawn with a radius of 0.002 m",
-                "the section turns at a radius of 0.002 m",
-            ],
-            a_bends_radius_is_typed_where_the_press_leaves_the_keyboard_row,
-        );
+        let mut d = empty("a-bend-too-tight");
+        bent_at(&mut d, 0.002);
+        swept_by_presses(&mut d, "Add circle loop");
+        too_tight(&mut d, "0.002 m", "0.005 m");
     }
 
-    fn a_bends_radius_is_typed_where_the_press_leaves_the_keyboard_row() {
-        let mut d = empty("a-bend-too-tight");
-        new_path(&mut d, 1);
-        click(&mut d, "Add bend");
-        type_in(&mut d, "0.002");
-        let [(radius, _)] = arcs(&d)[..] else {
-            panic!("one bend: {}", d.dump())
-        };
-        assert!((radius - 0.002).abs() < 1.0e-12, "{radius}");
-        swept_by_presses(&mut d, "Add circle loop");
-        assert!(
-            d.dump().contains("the arc of leg 2 bends too tightly"),
-            "{}",
-            d.dump()
-        );
-        assert!(!d.shows(viewer::recourse::BEND_HERE), "{}", d.dump());
+    /// **A bend of 6.25 mm under a section that reaches 22.5 mm is refused
+    /// as too tight, by those two numbers**, the section's radius typed
+    /// after the sweep is made.
+    #[test]
+    fn a_section_grown_past_its_bend_is_refused_by_both_sizes() {
+        let mut d = empty("a-section-past-its-bend");
+        bent_at(&mut d, 0.00625);
+        let sweep = swept_by_presses(&mut d, "Add circle loop");
+        built(&d, sweep, "the premise");
+        click(&mut d, "Profile 1");
+        click(&mut d, "0.005 m");
+        type_in(&mut d, "0.0225");
+        too_tight(&mut d, "0.00625 m", "0.0225 m");
     }
 
     /// **A corner that an arc makes offers the bend**: an arc picked

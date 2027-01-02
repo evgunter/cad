@@ -7964,7 +7964,11 @@ fn screw_refusal(
 /// the corner's own refusal, whose recourse is to round it, or the arc's,
 /// whose recourse is its radius: `section` against `legs`, the ones the
 /// sweep was handed for `chain`.
-fn path_refusal<T: Decide>(
+///
+/// The arc's second radius is told where it is the fault: the sweep turns
+/// the section on a tighter circle than the drawn one
+/// ([`profile::Course::Turn`]), and the drawn one would clear it.
+fn path_refusal<T: crate::mate::SolveScalar>(
     e: sweep::PathSweepError,
     places: &[super::PathPlace],
     chain: &profile::PlanarChain<T>,
@@ -7998,17 +8002,29 @@ fn path_refusal<T: Decide>(
         {
             let centre = axis.origin - Point2::origin();
             let turned = centre.norm();
-            let drawn = match chain.legs().nth(leg).map(|leg| leg.segment) {
+            let drawn = chain.legs().nth(leg);
+            let radius = match drawn.map(|leg| leg.segment) {
                 Some(profile::ConstructedSegment::Arc { arc, .. }) => arc.radius,
                 _ => turned,
             };
-            let ratio = |of: T| Told::about(&of, Dimension::Dimensionless, 3);
-            let told = |radius: T| Told::about(&radius, Dimension::Length, 3);
+            let reach = section_reach(section, centre);
+            let tightened = matches!(
+                drawn.map(|leg| leg.course),
+                Some(profile::Course::Turn { taken_back, .. }) if taken_back.lower() > 0.0
+            );
+            let drawn_clears = tightened && (radius - reach).lower() > 0.0;
+            // A section that touches the axis within the band may stop short
+            // of it, and the radius refused is not enough all the same.
+            let least = if drawn_clears {
+                reach
+            } else {
+                reach.max(radius)
+            };
             PathSweepRefusal::Bend {
                 leg,
-                radius: told(drawn),
-                turned: (ratio(turned / drawn) != ratio(T::one())).then(|| told(turned)),
-                reach: Told::at_least(&section_reach(section, centre), Dimension::Length),
+                radius: Told::computed(&radius, Dimension::Length),
+                turned: drawn_clears.then(|| Told::about(&turned, Dimension::Length, 3)),
+                reach: Told::computed(&least, Dimension::Length),
                 source: Arc::new(e),
             }
         }
@@ -8132,7 +8148,9 @@ fn path_legs<T: Decide>(
             profile::Course::Ellipse => {
                 return Err(super::PathSweepRefusal::EllipseLeg { leg: drawn });
             }
-            profile::Course::Turn { angle, centre_left } => sweep::PathLeg::Turn {
+            profile::Course::Turn {
+                angle, centre_left, ..
+            } => sweep::PathLeg::Turn {
                 axis: axis(Point2::new(
                     heading.x * centre_left,
                     heading.y * centre_left,

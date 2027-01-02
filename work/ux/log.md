@@ -5268,6 +5268,7 @@ picks the track up:
 - 2026-12-29 — **From BORDERS, at Ev's word in chat:** `two-sweeps-along-one-curve-have-no-visible-way-to-be-lined-up-edge-by-edge` is filed, P1: Ev could not see how to mate two sweeps of one curved path by a pair of their edges. A way by a frame mate is in the row, read and not run.
 - 2026-12-29 — **From BORDERS, at Ev's word in chat:** `orbit-and-pan-have-no-touch-gesture` is P1 now, with the gestures that Ev named (as on a map), and is given to a lane on `ux/touch-navigation`.
 - 2026-12-29 — **From BORDERS, for Ev (in chat):** `a-traced-face-is-hard-to-change` filed, P1: how to change what a profile on a face traces is not clear, in the form or after.
+- 2027-01-02 — **From PYDOOR:** `a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path` is closed by PR 12518. The refusal now opens "the bend at leg 2 is too tight for the section" and gives the radius and the size it has to be greater than.
 
 - 2027-01-02: taken up again `active` by the daily UX session, acting as
   the UX orchestrator on Ev's word of 2027-01-02 ("oh yes please do take
