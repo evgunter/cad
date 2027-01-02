@@ -4,7 +4,7 @@ kind: issue
 title: A spline's or a spiric's edge against an elliptic cylinder's face has no reading, and a round edge's touch of the wall no name
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 refs: [a-round-edge-has-no-lane-against-an-elliptic-cylinder]
 ---
@@ -35,6 +35,12 @@ What is left:
   spline's composite would read it on the round image, whose form it composes
   for the certificate (`pcurve_cache::projected::form_frame`), its margins
   mapped back.
+
+**Cutting twice meets the second.** After a cut of one leaned post by another as
+wide, a round rod through the result refuses in about half the random cases,
+`EdgeInFace { gap: CarrierUnread }` among them, where a box builds. The edge that is
+not read is taken to be the rod's spline section against a leaned wall; that was
+read in the code and not traced.
 
 ## Done when
 

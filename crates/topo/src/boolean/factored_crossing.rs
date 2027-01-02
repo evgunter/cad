@@ -13,9 +13,9 @@
 //! `geom_brep::curve_face::cross` against the plane, landing on the
 //! ellipse that plane carries; and it lies on the partner wall where it
 //! lies in a plane (C5): decided on the partner, as the conic's farthest
-//! offset from the plane times the plane's lever, `2|â₁×n̂|` for round walls
-//! (`FactoredCrossingRead::InBisector`), and answered as the curved lane's
-//! lying-on. Where the read cannot decide it refuses typed and never
+//! offset from the plane times the plane's lever, `2|â₁×n̂|` for round
+//! walls (`FactoredCrossingRead::InBisector`), and answered as the curved
+//! lane's lying-on. Where the read cannot decide it refuses typed and never
 //! hands the span back to the quadric door. Near a node, where the walls are tangent, the
 //! quadric reads a seam `δ` off it through a discriminant of order `δ²`;
 //! here its two crossings stand `2δ/sin θ` apart, linear in the offset,
@@ -216,11 +216,19 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         .collect::<Vec<_>>();
     for (t, plane) in crossings {
         // A crossing at a node lands at the point the section value lists
-        // for it, on both walls to within the band.
+        // for it, on both walls to within the band. The value lists the nodes
+        // in the region of the two faces, and the walls may have one past it:
+        // a crossing there is off the partner face, and asks for no node.
         let (p, node) = match plane {
             Some(_) => (carrier.eval(t), None),
             None => {
-                let (tags, p) = node_at(y, carrier.eval(t))?;
+                let p = carrier.eval(t);
+                // question-mark: not-a-search — a landing that is not decided off the face is asked
+                // again at the node's own point, which answers or refuses for it.
+                if matches!(landing(y, face, p, band), Ok(Landing::Out)) {
+                    continue;
+                }
+                let (tags, p) = node_at(y, p)?;
                 (p, Some(tags))
             }
         };
@@ -268,12 +276,11 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             continue;
         };
         // The end on the partner wall: its distance from the plane times
-        // the plane's lever, the partner's distance per metre
-        // off the plane, as a conic lying in it is read. Round walls' lever
-        // is at most 2, so an end on the plane is on the partner or in its
-        // gap; an elliptic wall's is past it by up to the ratio of the
-        // semi-axes, and an end that reads definitely off the partner there
-        // has no reading here.
+        // the plane's lever, the partner's distance per metre off the plane,
+        // as a conic lying in it is read. Round walls' lever is at most 2, so
+        // an end on the plane is on the partner or in its gap; an elliptic
+        // wall's is past it by up to the ratio of the semi-axes, and an end
+        // that reads definitely off the partner there has no reading here.
         let on = {
             let plane = planes[i];
             geom_core::k_stats::decide_reported(
@@ -412,10 +419,10 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
     let mut lies = None;
     for (i, at) in planes.into_iter().enumerate() {
         let along = at.along[lies_on.index()];
-        // The normal is the plane's unit normal, held, and the seam
-        // the direction the value gives with it less its part along it, square
-        // to the normal by
-        // construction ([`geom_core::RigidMotion::squared_about_stated`]).
+        // The normal is the plane's unit normal, held, and the seam the
+        // direction the value gives with it less its part along it, square to
+        // the normal by construction
+        // ([`geom_core::RigidMotion::squared_about_stated`]).
         // It is no zero vector: round walls' axis stands off each bisector
         // normal by `|â₁×n̂|`, `cos(θ/2)` or `sin(θ/2)`, as the axes meet at
         // an angle, and the way to a node lies in the plane. Nothing is
@@ -747,13 +754,13 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
 /// its length along the conic's semi-axis `ρ / |â₁·n̂|` in the plane; and
 /// the partner's residual over its gradient `2ρ`, the distance off it, is
 /// at most `h · |â₁ ± â₂| = 2h|â₁×n̂|`, to first order. With an elliptic wall
-/// the lever is the value's own bound (`geom_brep::NodePlane::lever`). In the zero band
-/// the conic lies on the partner wall, and is answered as the curved lane
-/// answers an arc lying on a face's carrier ([`super::lying_on`]), its
-/// parents decided distinct
-/// from the face first ([`super::parents_distinct_from`]; `walls` are the
-/// edge's faces that the pair was read on); its ends lie on
-/// the plane by the span's verdict, and carry no margin of their own. In
+/// the lever is the value's own bound (`geom_brep::NodePlane::lever`). In the
+/// zero band the conic lies on the partner wall, and is answered as the curved
+/// lane answers an arc lying on a face's carrier ([`super::lying_on`]), its
+/// parents decided distinct from the face first
+/// ([`super::parents_distinct_from`]; `walls` are the edge's faces that the
+/// pair was read on); its ends lie on the plane by the span's verdict, and
+/// carry no margin of their own. In
 /// the gap the edge's coincidence with the curved face escalates; past the
 /// band the plane's pose and the partner disagree, and the frontier stands.
 /// A node on the lying arc is the node pass's: an untagged node on an edge

@@ -337,8 +337,9 @@ fn walls_that_touch_name_the_point() {
 /// each other, a pinch.
 ///
 /// The widths are told at the post's farthest reach over its half-width there,
-/// 1.12 to 1: that is how far a wall whose width is off stands from the conics. So
-/// widths `0.9 ε` apart are undecided, which two round walls' are not.
+/// 1.12 to 1: about how far, per metre that the widths are off, a point of one wall
+/// in a conic's plane stands from the other wall. So widths `0.9 ε` apart are
+/// undecided, which two round walls' are not.
 #[test]
 fn a_rod_nearly_as_wide_as_the_post_is_told_by_the_band() {
     let post = post();
@@ -386,8 +387,9 @@ fn a_rod_nearly_as_wide_as_the_post_is_told_by_the_band() {
 
 /// **Widths that agree as lengths and not on a flat wall refuse as a pinch**,
 /// never one count or the other: a wall fifty times as wide as thick, seen along
-/// its thickness, and a rod `0.5 ε` off its half-width, which leaves the flat
-/// ends 25 ε off the two conics.
+/// its thickness, and a rod `0.5 ε` off its half-width. The conics stand within ε
+/// of both walls, and a point of one wall in a conic's plane up to about 25 ε
+/// from the other.
 #[test]
 fn a_flat_wall_nearly_as_wide_as_a_rod_refuses() {
     let flat = oval(

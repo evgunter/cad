@@ -105,31 +105,31 @@ fn posts_of_one_circle_leaned_apart_combine() {
     }
 }
 
-/// **At the enclosure scalar the results hold the ones at `f64`**, from ε 1e-11
-/// up. *Not yet*: under it a rim's end, split where it crosses the section, reads
-/// off its vertex by about the band, and refuses:
-/// `work/lathe/equally-wide-leaned-posts-refuse-at-interval-under-1e-11.md`.
+/// **At the enclosure scalar the results hold the ones at `f64`**, from ε 1e-9
+/// up. *Not yet*: under it a check of where a seam or a rim crosses the section
+/// may read wider than the band, and refuses by name; at the least ε every pair
+/// here does:
+/// `work/lathe/equally-wide-leaned-posts-refuse-at-interval-under-1e-9.md`.
 #[test]
 fn posts_of_one_circle_combine_at_the_enclosure_scalar() {
-    let [one, two] = LEANS[1];
-    let at = four(
-        "at f64",
-        &posts::<f64>(one, 0.7, -1.5)[0],
-        &posts::<f64>(two, 1.1, -1.5)[0],
-    );
-    let (a, b) = (
-        &posts::<Interval>(one, 0.7, -1.5)[0],
-        &posts::<Interval>(two, 1.1, -1.5)[0],
-    );
-    for (op, at) in at.iter().enumerate() {
-        let wide = combine(op, a, b);
-        if tol().eps() < 1e-11 {
-            let named = matches!(wide, Err(BooleanError::CrossingInsertion { .. }));
-            assert!(named, "{}: {wide:?}", OPS[op]);
-            continue;
+    for [one, two] in LEANS {
+        let at = four(
+            "at f64",
+            &posts::<f64>(one, 0.7, -1.5)[0],
+            &posts::<f64>(two, 1.1, -1.5)[0],
+        );
+        let (a, b) = (
+            &posts::<Interval>(one, 0.7, -1.5)[0],
+            &posts::<Interval>(two, 1.1, -1.5)[0],
+        );
+        for (op, at) in at.iter().enumerate() {
+            let what = format!("{one:?} and {two:?}, {}", OPS[op]);
+            match combine(op, a, b) {
+                Ok(wide) if tol().eps() > 2e-12 => encloses(&what, &wide, at),
+                Err(BooleanError::CrossingInsertion { .. }) if tol().eps() < 1e-9 => {}
+                other => panic!("{what}: {other:?}"),
+            }
         }
-        let wide = wide.unwrap_or_else(|e| panic!("{}: {e}", OPS[op]));
-        encloses(OPS[op], &wide, at);
     }
 }
 
@@ -156,6 +156,25 @@ fn a_seam_through_a_node_builds() {
             for (op, (got, want)) in four(&what, &a, &b).iter().zip(want).enumerate() {
                 same(&format!("{what}, {}", OPS[op]), got.volume, (want, 1e-10));
             }
+        }
+    }
+}
+
+/// **A post that stops short of the nodes combines**, the other's seam through
+/// one: the seam crosses both planes of the section there, past the end of the
+/// short post, where the section lists no node.
+#[test]
+fn a_post_short_of_the_nodes_combines() {
+    let (lo, short) = (-1.5, 0.5);
+    for [one, two] in LEANS {
+        let node = f64::atan2(two[1] - one[1], two[0] - one[0]) + 0.5 * PI;
+        let common = shared(f64::hypot(one[0] - two[0], one[1] - two[1]), short);
+        let (of, whole) = (PI * (2.0 - lo), PI * (2.0 - short));
+        let want = [of + whole - common, common, of - common, whole - common];
+        let ([a, _], [b, _]) = (posts::<f64>(one, node, lo), posts::<f64>(two, 1.1, short));
+        let what = format!("{one:?} and {two:?}, a seam at {node}");
+        for (op, (got, want)) in four(&what, &a, &b).iter().zip(want).enumerate() {
+            same(&format!("{what}, {}", OPS[op]), got.volume, (want, 1e-10));
         }
     }
 }

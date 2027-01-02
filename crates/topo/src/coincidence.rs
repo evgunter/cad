@@ -113,7 +113,8 @@ pub enum Relation {
     /// reach as far from their axes as each other along the axes' common
     /// perpendicular.
     SameWidth,
-    /// The two cells' carriers' axes of revolution meet in one point.
+    /// The axes of the two cells' carriers meet in one point: of revolution,
+    /// or an elliptic cylinder's.
     AxesMeet,
     /// The two cells' carriers are ruled along one direction, so one
     /// cross-section plane sections both into curves that do not vary

@@ -483,8 +483,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// # Errors
     ///
     /// [`SectionError::CoincidentSurfaces`] for one surface;
-    /// [`SectionError::RoutesToGeneralRung`] for a pose of an elliptic
-    /// wall that has no reading yet (module docs);
+    /// [`SectionError::Pinched`] for widths that agree as lengths and not
+    /// over an elliptic wall's farthest reach (module docs);
     /// [`SectionError::Escalated`] for a question in the band.
     pub fn decide(
         a: &Surface<T>,
@@ -620,10 +620,13 @@ impl<T: Decide> CylinderCylinderPose<T> {
         };
         let node = match nest.map(|n| n.sign) {
             Some(Sign::Zero) => {
-                // A wall whose half-width is off by `d` stands off the two
-                // conics by up to `d` times its farthest reach over its
-                // half-width: once `d` for a round wall, and up to the ratio
-                // of its semi-axes for an elliptic one.
+                // Where the half-widths are off by `d`, the two conics stand
+                // within `d` of both walls. A point of one wall in a conic's
+                // plane does not: it stands off the other wall by up to about
+                // `d` times that wall's farthest reach over its half-width,
+                // once `d` for a round one and up to the ratio of the
+                // semi-axes for an elliptic one. An edge is read against the
+                // planes, so that is what has to be in the band.
                 let oval = strips.iter().any(|s| s.lean.is_some());
                 let off = if oval {
                     (r1 - r2) * (s1.greatest() / r1).max(s2.greatest() / r2)

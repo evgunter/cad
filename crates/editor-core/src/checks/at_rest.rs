@@ -940,10 +940,10 @@ fn members_of<P: crate::program::ProfilePayload, T: Decide>(
 }
 
 /// **The pose a cell's carrier has**, as a coincidence of poses reads
-/// it: an axis off a cylinder, a cone or a torus, a centre off a sphere;
-/// `None` for any other cell. A spheroid, a spindle and an elliptic cylinder, which have
-/// an axis, are left out: no pair of faces is decided on one's axis or
-/// centre, so no row names it.
+/// it: an axis off a cylinder, round or elliptic, a cone or a torus, a
+/// centre off a sphere; `None` for any other cell. A spheroid and a spindle,
+/// which have an axis, are left out: no pair of faces is decided on one's axis
+/// or centre, so no row names it.
 fn pose_kind<T: Decide + topo::AtRestPolicy>(
     (seat, ent): &(crate::eval::Seat<'_, T>, EntityRef),
 ) -> Option<crate::VarKind> {
@@ -953,7 +953,7 @@ fn pose_kind<T: Decide + topo::AtRestPolicy>(
         return None;
     };
     match topo::readback::face_carrier_kind(body, face).ok()? {
-        S::Cylinder | S::Cone | S::Torus => Some(crate::VarKind::Axis),
+        S::Cylinder | S::EllipticCylinder | S::Cone | S::Torus => Some(crate::VarKind::Axis),
         S::Sphere => Some(crate::VarKind::Point),
         _ => None,
     }
@@ -1010,7 +1010,8 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// opposed, or lie one on the other, aligned, so it says what a row
 /// decided where that is that its two cells meet, rest flush or touch
 /// tangent. A `Distance = 0` between the poses read off the two cells
-/// (an axis off a cylinder, a cone or a torus, a centre off a sphere)
+/// (an axis off a cylinder, round or elliptic, a cone or a torus, a centre
+/// off a sphere)
 /// says a coincidence of poses, and a `Gap = 0` or a `Distance = 0`
 /// between a split's tool and a vertex or a line edge says the cell
 /// lies on it. By
