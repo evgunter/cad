@@ -3004,19 +3004,22 @@ fn a_boxed_corner_is_excused_by_what_is_said_of_its_ends() {
 /// **Both of a line's roots at a smooth joint are the joint, and only where both are
 /// there**: a line on from an arc of a circle or an ellipse, in the sizes that a sketch
 /// has and known to a hundredth, and arcs of some tens of zeros, which the line cuts
-/// again past the escalation of the joint.
+/// again past the escalation of the joint. The turn's cosine and sine are doubles, so
+/// over a box the roots come out a rounding's square root apart, some 1e-8 m, and the band
+/// is one that holds that.
 ///
 /// Read by the carriers alone: red where the two are not read as the joint, and where they
 /// are taken for it wherever they stand.
 #[test]
 fn a_boxed_smooth_joint_is_one_place_and_a_second_crossing_is_not() {
     let joint = [(SpanEnd::Stop, SpanEnd::Start)];
-    let zero = band().zero();
+    let band = Band::new(1e-8, 1e-7).unwrap();
+    let zero = band.zero();
     let budget = geom_core::SymBudget {
         max_terms: 4096,
         max_degree: 128,
     };
-    let alone = |ratio: f64, size: f64, wide: f64, d: [f64; 2], long: f64| {
+    let alone = |ratio: f64, (size, wide): (f64, f64), turn: f64, d: [f64; 2], long: f64| {
         geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), || {
             let k = Sym::<Interval>::from_f64;
             let u = if wide == 0.0 {
@@ -3028,47 +3031,53 @@ fn a_boxed_smooth_joint_is_one_place_and_a_second_crossing_is_not() {
             };
             let v = u * k(ratio);
             // The arc ends at the origin, its centre above, on its way along the first axis.
-            let (centre, o) = (Point2::new(k(0.0), v), Point2::new(k(0.0), k(0.0)));
-            let (a, sweep) = (Point2::new(-u, v), k(core::f64::consts::FRAC_PI_2));
+            let (sin, cos) = (k(turn.sin()), k(turn.cos()));
+            let about = |x, y| Point2::new(x * cos - y * sin, x * sin + y * cos);
+            let (centre, o) = (about(k(0.0), v), about(k(0.0), k(0.0)));
+            let (a, sweep) = (about(-u, v), k(core::f64::consts::FRAC_PI_2));
             let host = if ratio == 1.0 {
                 let arc = Arc2 {
                     centre,
                     radius: u,
                     sweep,
                 };
-                let west = UnitVec2::exact_x_sensed(geom_core::ArcSweep::Cw);
+                let west = UnitVec2::chord(a - centre).0;
                 SketchSpan::arc_seamed(a, o, arc, west)
             } else {
                 let arc = Ellipse2 {
                     centre,
-                    principal: UnitVec2::exact_x(),
+                    principal: UnitVec2::of_angle(k(turn)),
                     semi_u: u,
                     semi_v: v,
                     sweep,
                 };
                 SketchSpan::ellipse(a, o, arc)
             };
-            let way = UnitVec2::chord(Vec2::new(k(d[0]), k(d[1]))).0;
-            let end = Point2::new(k(long * d[0]), k(long * d[1]));
+            let way = UnitVec2::chord(about(k(d[0]), k(d[1])) - o).0;
+            let end = about(k(long * d[0]), k(long * d[1]));
             let line = SketchLine::along(o, way, k(long));
             let line = SketchSpan::line(&line, end).landing_within([0, 0]);
             let host = host.unwrap().landing_within([1, 2]);
-            let pair = InOnePlane::in_sketch(host, line).sharing(&joint, band());
-            only_vertices(&pair.meet_by_carriers(band()), &joint)
+            let pair = InOnePlane::in_sketch(host, line).sharing(&joint, band);
+            only_vertices(&pair.meet_by_carriers(band), &joint)
         })
         .0
     };
     for ratio in [1.0, 0.5] {
-        for wide in [0.0, 0.01, 0.1] {
-            let smooth = alone(ratio, 1.0, wide, [1.0, 0.0], 2.0);
-            assert!(smooth, "{ratio}, ±{wide}: smooth");
+        let turned = [(0.01, 0.4), (0.1, 0.4)];
+        // Turned over a box, an ellipse's is left open by the carriers and answered by the
+        // spans.
+        let turned = if ratio == 1.0 { &turned[..] } else { &[] };
+        for &(wide, turn) in [(0.0, 0.0), (0.1, 0.0), (0.0, 0.4)].iter().chain(turned) {
+            let smooth = alone(ratio, (1.0, wide), turn, [1.0, 0.0], 2.0);
+            assert!(smooth, "{ratio}, ±{wide}, turned {turn}: smooth");
         }
         // Back into the arc, which it crosses 0.8 of its first size along.
         let long = 1.0_f64.hypot(0.5 * ratio);
         let back = [-1.0 / long, 0.5 * ratio / long];
         for size in [30.0, 100.0] {
             assert!(
-                !alone(ratio, size * zero, 0.0, back, 1.0),
+                !alone(ratio, (size * zero, 0.0), 0.0, back, 1.0),
                 "{ratio}: crosses again, of {size} zeros"
             );
         }
