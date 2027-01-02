@@ -171,6 +171,7 @@ pub mod rows;
 pub(crate) mod screw_contact;
 pub mod screw_stand;
 pub mod section_circle;
+pub mod section_domain;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
@@ -224,7 +225,7 @@ pub use conic_distance::ConicDistanceRead;
 pub use contact::{ContactRead, EdgeOnRow};
 pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
-    uniform_curvature_arm, within_carrier_bend,
+    spheroid_radius_beside, uniform_curvature_arm, within_carrier_bend,
 };
 pub use curve_face::{
     CircleTorusRead, CompositeRead, ConicQuadricRead, CrossRead, EdgeFacePose, EllipseTorusRead,
@@ -266,7 +267,7 @@ pub use edge_nurbs::{
     analytic_rung3, analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs,
     first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
     plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
-    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
+    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, Change, ChangeKind, EachChange, EdgeEnd, SideImage, WedgeClass, WedgeRefusal,
@@ -305,11 +306,12 @@ pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
     cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
-    conic_quadric_residual, conic_sphere_form, conic_torus_form, elliptic_stand_off,
-    graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
-    implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
-    implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
-    min_radius_of_curvature_toward, one_sheet_radius,
+    conic_quadric_residual, conic_sphere_form, conic_spheroid_form, conic_torus_form,
+    elliptic_stand_off, graph_acceleration, implicit_bend, implicit_gradient,
+    implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
+    implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
+    implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
+    one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -377,9 +379,9 @@ pub use pair_section::{
     TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Unjoined,
     Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent,
-    coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section, pair_section_over,
-    plane_torus_closed_form, reads_its_own_region, spline_pair_section, square_part, tangent_curve,
-    tori_coincide,
+    coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section, pair_section_listed,
+    pair_section_over, plane_torus_closed_form, reads_its_own_region, spline_pair_section,
+    square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -438,6 +440,7 @@ pub use row_contact::{
     RowContact, analytic_row_contact, analytic_row_images, analytic_shared_row, row_on_its_walls,
 };
 pub use section_circle::SectionCircleRead;
+pub use section_domain::SectionDomain;
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_curves::{

@@ -96,9 +96,9 @@ use super::{
     NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
-use crate::ExtentBall;
 use crate::aperture::decided_open;
 use crate::intersect::SectionError;
+use crate::{ExtentBall, SectionDomain};
 
 geom_core::decisions! {
     /// **The questions a cone pair's pose decides.**
@@ -216,6 +216,7 @@ pub struct ConeRuledPose<T: Real> {
     ruled_first: bool,
     ruled: RuledCone<T>,
     region: ExtentBall<T>,
+    domain: SectionDomain<T>,
     apex: Decided,
     stance: ConeStance<T>,
     /// A sphere partner's closed-form tangency, where one is decided.
@@ -647,6 +648,22 @@ impl<T: Decide> ConeRuledPose<T> {
         region: ExtentBall<T>,
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
+        Self::decide_over(a, b, region, region.into(), band)
+    }
+
+    /// [`Self::decide`], the section listed over `domain` and the pose
+    /// levered across `region` all the same.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::decide`].
+    pub(crate) fn decide_over(
+        a: &Surface<T>,
+        b: &Surface<T>,
+        region: ExtentBall<T>,
+        domain: SectionDomain<T>,
+        band: Band,
+    ) -> Option<Result<ConeRead<T>, SectionError>> {
         match (a, b) {
             (
                 Surface::Cone(_),
@@ -655,7 +672,7 @@ impl<T: Decide> ConeRuledPose<T> {
             | (Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }, Surface::Cone(_)) => {}
             _ => return None,
         }
-        Some(Self::decide_read(a, b, region, band))
+        Some(Self::decide_read(a, b, (region, domain), band))
     }
 
     /// **Decides the pose of a cone and a sphere**, `a` and `b` in either
@@ -678,13 +695,13 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
-        Some(Self::decide_read(a, b, ball, band))
+        Some(Self::decide_read(a, b, (ball, ball.into()), band))
     }
 
     fn decide_read(
         a: &Surface<T>,
         b: &Surface<T>,
-        region: ExtentBall<T>,
+        (region, domain): (ExtentBall<T>, SectionDomain<T>),
         band: Band,
     ) -> Result<ConeRead<T>, SectionError> {
         let (one, two) = (carrier(a, region, band)?, carrier(b, region, band)?);
@@ -745,6 +762,7 @@ impl<T: Decide> ConeRuledPose<T> {
             ruled_first,
             ruled,
             region,
+            domain,
             apex,
             stance,
             tangent,
@@ -1063,10 +1081,17 @@ impl<T: Decide> ConeRuledPose<T> {
         (&self.first, &self.second)
     }
 
-    /// **The region the pose was read across**: the ball the sweep cuts
-    /// the section by and the march ends at.
+    /// **The region the pose was read across**: the ball its angles are
+    /// levered at.
     pub fn region(&self) -> ExtentBall<T> {
         self.region
+    }
+
+    /// **The ball the section is listed over**, which the sweep cuts it by
+    /// and the march ends at: the region, or a wider one
+    /// ([`crate::section_domain`]).
+    pub fn domain(&self) -> SectionDomain<T> {
+        self.domain
     }
 
     /// How the ruled cone's apex stands to the partner.
@@ -1299,7 +1324,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     let apex = pose.ruled.apex.projected();
     let mut decided = Vec::new();
     let mut listed = Vec::new();
-    let within = region.projected();
+    let within = pose.domain.projected();
     let held = |p: Point3<T::Value>| {
         super::cylinders::placement(super::cylinders::Occupant::point(p), within, band)
             != RegionPlacement::Outside
@@ -1359,7 +1384,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets => {
             let swept = ruling::sweep_about(
                 &pose.ruled.projected(),
-                region.projected(),
+                within,
                 band,
                 about.map(|f| f.projected()),
             )?;
@@ -1392,7 +1417,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             });
             let divided = ruling::sweep_divided(
                 &pose.ruled.projected(),
-                region.projected(),
+                within,
                 band,
                 about.map(|f| f.projected()),
             )?;

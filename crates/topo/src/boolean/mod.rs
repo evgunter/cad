@@ -976,7 +976,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
             R::RayConeIncidence
-            | R::RayTorusIncidence
+            | R::RayTorusTurn
             | R::RootOffFace
             | R::Advance
             | R::Denom
@@ -1444,7 +1444,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf
-            | R::ImageClear => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            | R::ImageClear
+            | R::ImageRound => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
             // `Beside` is off the log: no refusal carries it.
             R::Parallel | R::Corner | R::OnBoundary | R::Beside => return None,
         });
@@ -9001,7 +9002,7 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                "a cut the Boolean made across face {face} closes into a face with two \
                  boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),

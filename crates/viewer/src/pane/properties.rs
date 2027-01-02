@@ -78,6 +78,12 @@ const COPIES_LISTED: usize = 4;
 pub(crate) const VARIABLE_EDITED_BELOW: &str =
     "its value is edited on its row in the Variables pane";
 
+/// What the inspector says of a selected table of threads or thread's
+/// size, which no field of the window edits
+/// (`work/newverbs/the-viewer-authors-a-table-of-threads-and-a-size.md`).
+pub(crate) const VARIABLE_EDITED_BY_A_SCRIPT: &str =
+    "no field here edits it, and a script can redefine it";
+
 /// What the folded display section is headed.
 pub(crate) const DISPLAY: &str = "Display";
 
@@ -243,9 +249,16 @@ impl ViewerBehavior<'_> {
             // pane: the inspector names it, and the header above says,
             // for an undeclared variable, that nothing is selected
             // ([`standing_verdict`]).
-            Selection::Variable(_) => {
+            Selection::Variable(var) => {
                 if standing.live() {
-                    ui.weak(VARIABLE_EDITED_BELOW);
+                    let kind = self.session.doc().var(*var).map(pncad::document::Var::kind);
+                    ui.weak(match kind {
+                        Some(
+                            pncad::document::VarKind::ThreadTable
+                            | pncad::document::VarKind::ThreadSize,
+                        ) => VARIABLE_EDITED_BY_A_SCRIPT,
+                        _ => VARIABLE_EDITED_BELOW,
+                    });
                 }
             }
         }
@@ -323,14 +336,21 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The Variables pane**: the document's variables, each its own
-    /// row ([`Self::variables_ui`]), the named sources, and the door to
-    /// a new variable. It reads the document, never the selection, so
+    /// row ([`Self::variables_ui`]), the named sources, the tables of
+    /// threads and the sizes in them, and the door to a new variable. It reads the document, never the selection, so
     /// it does not move when the selection changes.
     pub(crate) fn variables_pane_ui(&mut self, ui: &mut egui::Ui) {
         ui.strong(crate::app::VARIABLES_TAB_TITLE);
         self.variables_ui(ui);
         for row in crate::props::source_rows(self.session.doc()) {
             self.source_row_ui(ui, &row);
+        }
+        for row in crate::props::threads_rows(self.session.doc()) {
+            let said = format!("{} = {}", crate::nodes::spelled_var(&row.label), row.said);
+            if crate::widgets::message_link(ui, said).clicked() {
+                self.ops
+                    .push(SessionOp::Follow(Selection::Variable(row.var)));
+            }
         }
         self.add_variable_ui(ui);
     }
@@ -2541,9 +2561,10 @@ const WHOLE_NUMBER: &str = "whole number";
 /// its claim can take ([`crate::combine::shape_choices`]), the one it
 /// has chosen. It is named by what it chooses, and the value's row under
 /// it is the bound. Answers
-/// the shape a click chose, where it is another.
+/// the shape a click chose, where it is another, and draws nothing for a
+/// claim with no choice of bound.
 pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
-    let held = claim.shape();
+    let held = claim.shape()?;
     let mut chosen = held;
     crate::widgets::row(ui, |ui| {
         ui.label("must be");

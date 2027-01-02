@@ -213,13 +213,20 @@ impl SectionVerdict {
     }
 
     /// Whether this is the march refusing on a margin in the band: a cut
-    /// where the region ends the section, or a step's own reading, either
-    /// of which another region may place elsewhere.
-    pub(crate) fn march_in_band(&self) -> bool {
+    /// where the region ends the section, which another region may place
+    /// elsewhere, or a step's own reading, which another region or, for a
+    /// spline wall's section, another seed may.
+    #[must_use]
+    pub fn march_in_band(&self) -> bool {
         use geom_brep::{CarryError, CarryRefusal};
         matches!(
             self,
-            Self::Carry(CarryError::Refused(CarryRefusal::March(SsiError::Escalated { cause, .. })))
+            Self::Ssi(SsiError::Escalated { cause, .. })
+                | Self::FromMiddle(SsiError::Escalated { cause, .. })
+                | Self::Carry(CarryError::Refused(CarryRefusal::March(SsiError::Escalated {
+                    cause,
+                    ..
+                })))
                 if !cause.margin.is_invalid()
         )
     }
@@ -1300,15 +1307,15 @@ fn shown_nearest<T: geom::StoresFoot, X>(
 /// its pose read at `region`'s ball from the apex. Plane × cone is read
 /// at `region` from the apex and taken as its closed form states it
 /// ([`plane_cone_carriers`]).
-pub(crate) fn section_closed<T: geom::StoresFoot>(
+pub(crate) fn section_closed<'r, T: geom::StoresFoot>(
     new: &Surface<T>,
     held: &Surface<T>,
     (old, span): (&Curve3<T>, (T, T)),
-    region: &geom_brep::Reach<T>,
+    over: impl Into<SectionOver<'r, T>>,
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
-    let candidates = match closed_candidates(new, held, old, span, region, extent, band) {
+    let candidates = match closed_candidates(new, held, old, span, over.into(), extent, band) {
         Ok(Ok(candidates)) => candidates,
         Ok(Err(verdict)) => return Ok(Err(verdict)),
         Err(geom_brep::SectionError::Escalated(margin)) => return Err(margin.reading()),
@@ -1336,7 +1343,7 @@ fn closed_candidates<T: Decide>(
     held: &Surface<T>,
     old: &Curve3<T>,
     span: (T, T),
-    region: &geom_brep::Reach<T>,
+    SectionOver { region, domain }: SectionOver<'_, T>,
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Result<Vec<Branch<T>>, SectionVerdict>, geom_brep::SectionError> {
@@ -1363,10 +1370,10 @@ fn closed_candidates<T: Decide>(
         }
         _ => {}
     }
-    let door = match geom_brep::pair_section(
+    let door = match geom_brep::pair_section_listed(
         new,
         held,
-        Some(region.ball()),
+        (region.ball(), domain),
         None::<geom_core::NoLane>,
         band,
     )? {
@@ -1822,6 +1829,26 @@ pub(crate) struct Sectioned<T: Real> {
     pub(crate) over: Option<(T, T)>,
 }
 
+/// **Where a section is read**: the region its pose is levered across, and
+/// the ball it is listed over ([`geom_brep::section_domain`]), the region's
+/// own unless a caller widens it.
+#[derive(Clone, Copy, Debug)]
+pub struct SectionOver<'a, T: Real> {
+    /// The region the pose is levered across.
+    pub region: &'a geom_brep::Reach<T>,
+    /// The ball the section is listed over.
+    pub domain: geom_brep::SectionDomain<T>,
+}
+
+impl<'a, T: Real> From<&'a geom_brep::Reach<T>> for SectionOver<'a, T> {
+    fn from(region: &'a geom_brep::Reach<T>) -> Self {
+        Self {
+            region,
+            domain: region.ball().into(),
+        }
+    }
+}
+
 /// The surface whose iso a section is, of the two [`section_of`] was
 /// handed, and its image on the section's carrier.
 #[derive(Clone, Debug)]
@@ -1844,7 +1871,7 @@ pub(crate) struct SectionIso<T: Real> {
 /// [`ValueAnswer::GeneralRung`]. `pair` is the operation's slot for the
 /// pair's marched section, or `None` to march it for this edge alone.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<T>>(
+pub(crate) fn section_of<'w, 's, 'r, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
     (general, pair): (
         Option<impl geom_brep::SsiLaneOf<T>>,
@@ -1853,11 +1880,12 @@ pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
     (b, slot_b): (&'s Surface<T>, WallSlot<'w, 's>),
     (old, span): (&Curve3<T>, (T, T)),
-    region: &geom_brep::Reach<T>,
+    over: impl Into<SectionOver<'r, T>>,
     extent: geom_core::Lever<T>,
     band: Band,
     esc: impl Fn(Indeterminate) -> E,
 ) -> Result<Result<Sectioned<T>, SectionVerdict>, E> {
+    let over = over.into();
     // A fitted surface is its fit as a section operand: its spline
     // chart, as for evaluation and pcurves. Each wall with its own slot
     // (the first arm wins where both are planes).
@@ -1902,12 +1930,12 @@ pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<
             .map(|c| bare(Curve3::Nurbs(std::sync::Arc::new(c)))),
         (None, None) => {
             match (
-                section_closed(a, b, (old, span), region, extent, band).map_err(&esc)?,
+                section_closed(a, b, (old, span), over, extent, band).map_err(&esc)?,
                 general,
             ) {
                 (Err(SectionVerdict::Value(ValueAnswer::GeneralRung)), march @ Some(_))
                 | (Err(SectionVerdict::OpenConic { .. }), march) => {
-                    section_components((march, pair), (a, b), (old, span), region, band)
+                    section_components((march, pair), (a, b), (old, span), over.region, band)
                         .map_err(esc)?
                 }
                 (closed, _) => closed.map(bare),
@@ -1922,7 +1950,8 @@ pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<
 /// from the surfaces alone, the seed choosing only which branch and
 /// which way. `region` and `extent` are the seed's region and its
 /// extent from below ([`geom_brep::edge_extent_inf`]), which the pose
-/// readings lever. A plane and a cone's parabola or hyperbola is its exact
+/// readings lever, and `domain` the ball the section is listed over
+/// ([`SectionOver`]). A plane and a cone's parabola or hyperbola is its exact
 /// arc over `region`, on the seed's branch. `lane` is the scalar's spline lane
 /// ([`crate::AtRestPolicy::section_lane`]); a spline pair at a scalar
 /// that holds none refuses [`SectionVerdict::Unsupported`]. A section the
@@ -1937,7 +1966,7 @@ pub fn section_near<T: geom_brep::ScalarLanes>(
     lane: Option<impl crate::SectionLaneOf<T>>,
     (a, b): (&Surface<T>, &Surface<T>),
     seed: (&Curve3<T>, (T, T)),
-    region: &geom_brep::Reach<T>,
+    over: SectionOver<'_, T>,
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
@@ -1950,7 +1979,7 @@ pub fn section_near<T: geom_brep::ScalarLanes>(
         (a, None),
         (b, None),
         seed,
-        region,
+        over,
         extent,
         band,
         Some,

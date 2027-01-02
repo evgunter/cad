@@ -278,6 +278,13 @@ pub struct ExtentBall<T: Real> {
     radius: T,
 }
 
+/// A section read over its own region's ball, which no width widens.
+impl<T: Real> From<ExtentBall<T>> for crate::SectionDomain<T> {
+    fn from(region: ExtentBall<T>) -> Self {
+        Self::own(region)
+    }
+}
+
 impl<T: Real> ExtentBall<T> {
     /// The ball of `radius` about `center`, `radius` read off the
     /// geometry it encloses by the constructors here.
