@@ -168,16 +168,17 @@ pub fn six(a: &AtRestBody<f64>, b: &AtRestBody<f64>, (va, vb, vi): (f64, f64, f6
         #[cfg(feature = "probe")]
         LOG.with(|l| l.borrow_mut().extend(topo::boolean::probe::take().into_iter().map(|t| format!("{} {t}", NAMES[k]))));
         let judge = |got: f64, named: bool| {
-            if (got - want[k]).abs() > 1e-7 { format!("WRONG {got:.9} want {:.9}", want[k]) }
+            if want[k].is_nan() { format!("unheld {got:.9}") } else if (got - want[k]).abs() > round::NEAR.with(std::cell::Cell::get) { format!("WRONG {got:.9} want {:.9}", want[k]) }
             else if named { "ok".into() } else { "ok!names".into() }
         };
         match run {
             Err(_) => "PANIC".into(),
-            Ok(Err(why)) => { let t = format!("{:?}", why.kind()); if t == "Join" || t == "ClassificationInvariant" { let s=format!("{why:?}"); s.chars().filter(|c| !c.is_whitespace()).take(70).collect() } else { t } }
+            Ok(Err(why)) => { let t = format!("{:?}", why.kind()); if t == "VertexReadTwice" || t == "Join" || t == "ClassificationInvariant" { let s=format!("{why:?}"); s.chars().filter(|c| !c.is_whitespace()).take(420).collect() } else { t } }
             Ok(Ok(BooleanResult::Empty)) => judge(0., true),
             Ok(Ok(BooleanResult::Body(r))) => {
+                if !r.naming.unread_partners.is_empty() { eprintln!("UNREAD {} {:?}", NAMES[k], r.naming.unread_partners); }
                 let named = r.holdings.faces().all(|(_, h)| h.faces().is_some());
-                judge(topo::mass_properties_structural(&r.body, tol()).map_or(f64::NAN, |m| m.volume), named)
+                judge(round::measured(&r.body), named)
             }
         }
     })
@@ -248,13 +249,23 @@ pub fn classes(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Vec<String> {
             let p = point(clone, row.vertex);
             // The row's edge is its crate's own; its `Debug` names the key.
             let said = format!("{row:?}");
-            let (_, edge) = own.edges().find(|(k, _)| said.contains(&format!("edge: {k:?}"))).unwrap();
-            let start = |he| own.get_half_edge(he).unwrap().start;
-            let (from, to) = (point(own, start(edge.he_plus)), point(own, start(edge.he_minus)));
-            let q = p + (to - from).normalize() * if row.starts { 1e-3 } else { -1e-3 };
+            let (key, _) = own.edges().find(|(k, _)| said.contains(&format!("edge: {k:?}"))).unwrap();
+            let curve = own.edge(key).unwrap().certified().unwrap();
+            let (t0, t1) = curve.params();
+            let at = |t: f64| curve.carrier().eval(t);
+            // The parameter of the point: an end, or the nearest of a sweep.
+            let near = (0..=4000).map(|k| t0 + (t1 - t0) * k as f64 / 4000.).min_by(|&x, &y| (at(x) - p).norm().total_cmp(&(at(y) - p).norm())).unwrap();
+            let mut near = near; let mut w = (t1 - t0) / 4000.;
+            for _ in 0..60 { for t in [near - w, near + w] { if t >= t0 && t <= t1 && (at(t) - p).norm() < (at(near) - p).norm() { near = t; } } w *= 0.6; }
+            let speed = (at(near + 1e-6) - at(near)).norm() / 1e-6;
+            // The word that two steps agree on: an edge that bends off a face
+            // is off it by the square of the step.
+            let held = [1e-3, 1e-4].map(|by| {
+                let q = at(near + if row.starts { by } else { -by } / speed);
+                topo::solid_contain::point_in_solid(other, q, band, tol()).map_or("unread".into(), |h| format!("{h:?}"))
+            });
             let several = theirs.vertices().filter(|(_, v)| (*theirs.get_point(v.point).unwrap() - p).norm() < 1e-8).count() > 1;
-            let held = topo::solid_contain::point_in_solid(other, q, band, tol());
-            out.push(format!("C {:?} {} several={several} {}", row.class, held.map_or("unread".into(), |h| format!("{h:?}")), NAMES[k]));
+            out.push(format!("C {:?} {} several={several} {}", row.class, if held[0] == held[1] { held[0].clone() } else { format!("{}/{}", held[0], held[1]) }, NAMES[k]));
         }
     }
     out

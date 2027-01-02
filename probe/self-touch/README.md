@@ -19,3 +19,9 @@ directory into a checkout of the tree to measure, copy that tree's
 - `pieces <family> <seed>..` writes documents for `editor_names.rs`, a test of
   `editor-core` that prints every name of each (`PIECES=<file>`); `seeds.txt`
   holds those with an edge read inside for outside, or the other way.
+
+## Added 2027-01-02
+
+- `bin/curved.rs`, families `rod`, `ruled`, `fan3`, `near`, `axis` and `plain` (`src/round.rs`): round partners at the point, three corners at one point, an edge a few ε off a drawn divider, and a prism's corner on a ball's seam with nothing touching itself. An answer with no reference volume prints `unheld`, and never counts as right. `CLS=1` prints each edge's class beside where the solid holds a point just along it.
+- `switches.patch`: the environment switches that the counts of PR 11904 were taken with (`HELD_OFF`, `HORN_OFF`, `LATER_OFF`, `ACROSS_OFF`, `COND_OFF`, and the two tallies), against bdeab4854c6b3ebfab84e50b057e097cdbc3dc0f.
+- `editor/seam_probe.rs`: a block's corner on a ball's seam through the editor, for `crates/editor-core/tests/`.

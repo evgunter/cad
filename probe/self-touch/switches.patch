@@ -1,0 +1,85 @@
+diff --git a/crates/topo/src/boolean/pinch.rs b/crates/topo/src/boolean/pinch.rs
+index 8a38f4e1a6e..d7d53c10d25 100644
+--- a/crates/topo/src/boolean/pinch.rs
++++ b/crates/topo/src/boolean/pinch.rs
+@@ -773,13 +773,15 @@ impl<T: Decide> Pinches<T> {
+         sectors: &[BoolSector<T>],
+         band: Band,
+     ) -> Result<Vec<BoolSector<T>>, BooleanError> {
++        let on = |s: &str| std::env::var(s).is_ok();
++        if on("HELD_OFF") { return Ok(sectors.to_vec()); }
+         let mut out = Vec::with_capacity(sectors.len());
+         for corner in sectors.chunk_by(|a, b| a.he == b.he) {
+             let starts = self
+                 .corner((operand, vertex), &corner[0])?
+                 .and_then(|(p, k)| Some((p, p.arcs.iter().find(|arc| arc.out == k)?)));
+             let horn = |p: &Pinched<T>| p.arcs.iter().any(|arc| arc.tie == Some(Tie::AtStart));
+-            let cut = starts.filter(|(p, _)| !horn(p));
++            let cut = starts.filter(|(p, _)| on("HORN_OFF") || !horn(p));
+             let Some((pinched, arc)) = cut else {
+                 out.extend(corner.iter().cloned());
+                 continue;
+@@ -811,6 +813,7 @@ impl<T: Decide> Pinches<T> {
+             let ends = ends.ok_or(BooleanError::ClassificationInvariant {
+                 what: "a face's arc ends in no piece of the corner that starts it",
+             })?;
++            if on("HELD_TALLY") { eprintln!("CUT arcs {} pieces {} ends {ends}", pinched.arcs.len(), corner.len()); }
+             let last = &corner[ends];
+             // The face and the bound that the piece starts at are what they
+             // were. Its last bound is another corner's edge, whose curve this
+@@ -827,7 +830,7 @@ impl<T: Decide> Pinches<T> {
+                 carried: carried.map(std::sync::Arc::new),
+                 ..last.clone()
+             });
+-            out.extend(corner[ends + 1..].iter().cloned());
++            if !on("LATER_OFF") { out.extend(corner[ends + 1..].iter().cloned()); }
+         }
+         Ok(out)
+     }
+diff --git a/crates/topo/src/boolean/vtxfac.rs b/crates/topo/src/boolean/vtxfac.rs
+index a9967dc4cc1..c35876ea122 100644
+--- a/crates/topo/src/boolean/vtxfac.rs
++++ b/crates/topo/src/boolean/vtxfac.rs
+@@ -760,6 +760,7 @@ pub(crate) fn cone_classes<T: Decide>(
+         // `bounds` holds end edges alone (`BoolSector::end_edge`), each of
+         // which has a reach; a bound with none refuses by name.
+         let q = crate::link::Dir::of_bound(dir, reach).map_err(|why| invariant(why.what()))?;
++        if std::env::var("ACROSS_TALLY").is_ok() { crate::link::KINDS.with(|n| *n.borrow_mut() = heads.iter().map(|s| { let d = format!("{:?}", s.bend); match d.split("round: Some(").nth(1) { Some(_) => "Round".to_string(), None if d.starts_with("Plane") => "Plane".to_string(), None => "ConeOrTorus".to_string() } }).collect()); }
+         let class = match cone.reads_tied(q, &given, band) {
+             Ok(crate::link::Material::In) => SideCode::In,
+             Ok(crate::link::Material::Out) => SideCode::Out,
+diff --git a/crates/topo/src/link.rs b/crates/topo/src/link.rs
+index 50f838e3a79..7cd2366fecc 100644
+--- a/crates/topo/src/link.rs
++++ b/crates/topo/src/link.rs
+@@ -2856,7 +2856,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
+         let at_a_ray: Vec<_> = sides
+             .iter()
+             .zip(&decided)
+-            .map(|(side, decided)| side.filter(|_| *decided))
++            .map(|(side, decided)| side.filter(|_| *decided || std::env::var("COND_OFF").is_ok()))
+             .collect();
+         // Every reference reads one material where the cone closes, so any
+         // reference that reads would answer alike. That is a premise about
+@@ -2919,6 +2919,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
+                 }
+                 let end = end(w, &self.sectors[t], s);
+                 let crossed = match self.crossing(s, sides[k], q, end, reach[k], rd) {
++                    Err(Unsettled::Unplaced) if std::env::var("ACROSS_OFF").is_ok() => Err(Unsettled::Unplaced),
+                     Err(Unsettled::Unplaced) => self
+                         .crossing_at_a_shared_ray(k, &at_a_ray, q, end, rd)
+                         .ok_or(Unsettled::Unplaced),
+@@ -3085,6 +3086,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
+         if other_q != other_w && !on_it_too() {
+             return None;
+         }
++        if std::env::var("ACROSS_TALLY").is_ok() { KINDS.with(|n| { let n = n.borrow(); let name = |i: usize| n.get(i).cloned().unwrap_or_default(); let (x, y) = (name(k), name(j)); eprintln!("ACROSS {} {}", if x < y { format!("{x}+{y}") } else { format!("{y}+{x}") }, if other_q == other_w { "one" } else { "both" }); }); }
+         let crossed_on = if k < j { other_w } else { other_q };
+         Some(
+             if strict(self.settle_side(other, beside, rd).ok()?)? != crossed_on {
+@@ -9144,3 +9146,5 @@ mod depth_rows;
+ mod meet_rows;
+ #[cfg(test)]
+ mod on_carrier_rows;
++
++thread_local! { pub(crate) static KINDS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) }; }
