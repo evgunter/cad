@@ -3683,6 +3683,20 @@ Flagged, NOT fixed here (dispositions):
 
   **Carried as `k_stats::steer_at(.., "F108", band)`**, the linear band.
 
+- **F109** (added by FINETHREAD's cone) which reading of a screw's wall
+  against a cone is taken, in `geom-brep/src/screw_stand/cone.rs`, in metres:
+  `ScrewStandRead::Rectangle`, how far the rectangle of distances from the
+  axis and heights that holds the wall keeps off the cone.
+
+  **Kind: search.** Past the band, the same margin is decided as
+  `ScrewStandRead::Room` and the wall is clear. Otherwise the rectangle, which
+  is wider than the wall, says nothing of it: a cone about the axis is read by
+  the columns where the section is as wide as the cone, each decided on its
+  own margin, which also finds no column where the wall is clear; and one
+  beside the axis by `Room` again, whose refusal is the answer's.
+
+  **Carried as `k_stats::steer_at(.., "F109", band)`**, the linear band.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

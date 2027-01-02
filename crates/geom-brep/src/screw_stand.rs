@@ -73,6 +73,10 @@ geom_core::decisions! {
         OffRadius,
         /// How far a point of the wall stands off the surface, on one side.
         Side,
+        /// How far a rectangle about the wall, of distances from the axis and
+        /// heights, keeps off a cone. It steers (ledger row F109): shown clear,
+        /// it is the reading, and otherwise the columns are.
+        Rectangle,
         /// How far a cone about the axis tapers over the wall's heights.
         Taper,
         /// How far from the axis the wall keeps, against a cone that has an

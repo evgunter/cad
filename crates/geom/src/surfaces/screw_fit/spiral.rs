@@ -335,11 +335,11 @@ pub fn fit_spiral<T: CertifiedBounds>(
         row
     };
     let spans = spans_within(ScrewWay::Section, least, target, |n| {
-        let wide = middles(poles_of(&across, over, n)?);
-        let high = middles(poles_of(&height, over, n)?);
+        let wide = middles(poles_of(across, over, n)?);
+        let high = middles(poles_of(height, over, n)?);
         let most = max_bound(
-            strays_of(&across, over, n, spline_pieces(&wide))?,
-            strays_of(&height, over, n, spline_pieces(&high))?,
+            strays_of(across, over, n, spline_pieces(&wide))?,
+            strays_of(height, over, n, spline_pieces(&high))?,
         );
         if most.is_finite() {
             Ok(most)

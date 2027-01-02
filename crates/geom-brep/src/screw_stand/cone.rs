@@ -25,7 +25,7 @@ use geom::surfaces::screw_fit::{
     CoaxialCone, ScrewNet, Spiral, SpiralCertificate, SpiralUnfit, fit_spiral,
 };
 use geom::{Cone, Surface};
-use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
+use geom_core::k_stats::{Magnitude, Pick, decide, decide_magnitude, steer_at};
 use geom_core::period::Period;
 use geom_core::{
     Band, CertifiedBounds, Decide, Indeterminate, Margin, NOT_YET_ENDING, Real, Sign, Tol,
@@ -272,19 +272,28 @@ impl<T: Decide> Standing<'_, T> {
             .into_iter()
             .reduce(T::min)
             .unwrap_or_else(T::zero);
-        // The rectangle is wider than the wall, so one that is not shown clear
-        // of a cone about the axis, in band or not, says nothing: the columns
-        // below do. Of a cone beside the axis it is the only reading.
-        let clear = self.keeps_off(room - aside - slack);
-        if let Ok(true) = clear {
+        // The rectangle is wider than the wall, so where it is not past the
+        // band the columns are read instead, and it decides nothing. Of a cone
+        // beside the axis it is the only reading.
+        let room = room - aside - slack;
+        let first = steer_at(
+            ScrewStandRead::Rectangle,
+            Margin::of(room),
+            "F109",
+            self.band,
+        );
+        if first == Pick::Positive && self.keeps_off(room)? {
             return Ok(ConeStand::Clear);
         }
         let size = |what: ScrewStandRead, x: T| {
             decide_magnitude(what, Margin::of(x), self.band).map_err(|e| e.erased())
         };
         if size(ScrewStandRead::About, aside)? == Magnitude::Positive {
-            clear?;
-            return unserved(ConeUnserved::Beside);
+            return if self.keeps_off(room)? {
+                Ok(ConeStand::Clear)
+            } else {
+                unserved(ConeUnserved::Beside)
+            };
         }
         if size(ScrewStandRead::Taper, (rise * sine).abs())? == Magnitude::Zero {
             return unserved(ConeUnserved::NoTaper);
@@ -371,7 +380,7 @@ impl<T: Decide> Standing<'_, T> {
             let Some((x, y)) = self.net.section_point(middle).filter(|_| from.0 < to.0) else {
                 return Ok(Err(ConeUnserved::Unread));
             };
-            let r = (x * x + y * y).sqrt();
+            let r = (x.powi(2) + y.powi(2)).sqrt();
             // The distance passes one of the two radii at each break and none
             // between, so the runs inside and outside take turns.
             let inside = low < r && r < high;
