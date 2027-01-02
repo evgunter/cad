@@ -98,5 +98,9 @@ tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
 turns, three at most, and the side of the tube at each, a decided length. No
 quartic is formed.
 No coefficient is left to lose a crossing. The lines of this row's second table
-that were counted a miss are each answered by both crossings, and
-`a_point_in_a_ring_cavity_by_a_face_reads_outside` (`sweep`) holds the body.
+that were counted a miss are each answered by both crossings.
+
+On a body the lost pair had already stopped telling: from PR 11880 `topo` counted
+a ray's crossings again at the turns, and refused where the quartic said
+otherwise. That second count is gone, and
+`a_point_in_a_ring_cavity_by_a_face_reads_outside` (`sweep`) holds the answer.
