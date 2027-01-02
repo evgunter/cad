@@ -46,7 +46,8 @@
 use geom_core::{Bounds as _, Interval, Point3, Real as _};
 
 use super::part_distance::{NEAR_STEPS, settle};
-use super::{Hull, Rect, centre, injective, mid_of, nearest_of_simplex, separation};
+use super::{Hull, Rect, centre, injective, mid_of, separation};
+use crate::nearest_points::nearest_of_simplex;
 
 /// **How many times the points are taken to and fro**, each to its side's
 /// place nearest the other's. A cost, and no answer turns on it: a pair with

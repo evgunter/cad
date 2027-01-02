@@ -181,17 +181,22 @@ impl<T: Real> ArcWindow<T> {
     /// **Where [`Self::extent`]'s greatest is**: `(cos t, sin t)` at the span's
     /// highest place of `p·cos t + q·sin t`, its crest where the span holds it
     /// and the higher end where it does not. A harmonic of no height is as high
-    /// everywhere: the reading is then `(0, 0)`, the conic's centre.
+    /// everywhere: a part turn then answers its start, and the whole turn
+    /// `(0, 0)`, the conic's centre, which its hull holds.
     pub(crate) fn crest(&self, p: T, q: T) -> (T, T) {
-        let swing = (p.powi(2) + q.powi(2)).sqrt();
-        let swing = swing.max(T::from_f64(f64::MIN_POSITIVE));
+        let flat = (p.powi(2) + q.powi(2)).sqrt();
+        let swing = flat.max(T::from_f64(f64::MIN_POSITIVE));
         let [(s0, c0), (s1, c1)] = self.ends;
         let rise = (p * c1 + q * s1) - (p * c0 + q * s0);
-        let higher = |start: T, stop: T| rise.select_le_zero(start, stop);
-        (
-            self.at_crest(p, q, p / swing, higher(c0, c1)),
-            self.at_crest(p, q, q / swing, higher(s0, s1)),
-        )
+        let at = |crest: T, start: T, stop: T| {
+            let higher = rise.select_le_zero(start, stop);
+            let at = self.at_crest(p, q, crest, higher);
+            match self.crests {
+                None => at,
+                Some(_) => flat.select_le_zero(start, at),
+            }
+        };
+        (at(p / swing, c0, c1), at(q / swing, s0, s1))
     }
 }
 

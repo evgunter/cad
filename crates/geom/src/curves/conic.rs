@@ -1952,6 +1952,22 @@ impl<T: Real> Ellipse<T> {
         }
     }
 
+    /// **This ellipse at `f64`, on the middle of each of its numbers**, its
+    /// placement as `frame` makes it there ([`crate::cover::Cover::middle`]).
+    /// `None` where `frame` has none or a number has no middle.
+    pub(crate) fn middle_by(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Option<Frame<f64>>,
+    ) -> Option<Ellipse<f64>>
+    where
+        T: geom_core::SpanLocate,
+    {
+        let (a, b) = self.semi_axes();
+        a.middle().zip(b.middle())?;
+        let at = frame(&self.at)?;
+        Some(self.walk_by(|_| at, &geom_core::lift::Middles::new()))
+    }
+
     /// **The stored placement, datum by datum**, for the walk of the
     /// stored data alone ([`Curve3::data`]).
     pub(super) fn stored(&self) -> Stored<T> {

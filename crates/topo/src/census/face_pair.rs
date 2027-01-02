@@ -57,9 +57,8 @@ use crate::entity::FaceKey;
 /// proves the loci disjoint, whatever the ones before it said, and they are
 /// attempts at one question ([`crate::separating::any_parts`]). A direction
 /// is only aimed along: one that its reading leaves undecided is not tried, which
-/// can lose a proof and turns no answer. Every reading is of the two faces alone, so
-/// the verdict does not depend on how the pair is turned. A face with no
-/// cover is never apart.
+/// can lose a proof and turns no answer. Every reading is of the two faces alone.
+/// A face with no cover is never apart.
 ///
 /// The aimed range places a carrier's crest in a face through its region
 /// ([`crate::contain::curved_face_placement`]), and narrows only on a
@@ -378,11 +377,11 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
             // A face with no cover is the depth's to name here too.
             Test::Between => {
                 let ((reads, _), _) = &*aims;
-                let parts = reads.as_ref().and_then(|(rx, ry)| {
+                let parts = reads.as_ref().map_or(Some(false), |(rx, ry)| {
                     let held = (rx.cover(), ry.cover());
                     parted_between(xi, yi, held, pad, band, (&of_x, &of_y))
                 });
-                (Some(parts == Some(true)), None)
+                (parts, None)
             }
         };
         if parts != Some(true)

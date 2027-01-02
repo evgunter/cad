@@ -44,7 +44,7 @@
 use std::sync::{self, OnceLock};
 
 use bvh::Aabb;
-use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, UnitVec3, Vec3};
+use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, SpanLocate, UnitVec3, Vec3};
 
 use crate::curves::boxes::ArcWindow;
 use crate::memo::session_memo;
@@ -1559,6 +1559,18 @@ impl<T: Real> Cover<T> {
         self.0.support(p, dir)
     }
 
+    /// **The cover of the region's middle, at `f64`**: each number it is stated
+    /// by at the middle of its bracket, each direction and frame made afresh on
+    /// those. It is no cover of this region, whose members it stands among: a
+    /// place to look for a direction along, which a gap of the covers
+    /// themselves then proves. `None` where a number has no middle.
+    pub fn middle(&self) -> Option<Cover<f64>>
+    where
+        T: SpanLocate,
+    {
+        self.0.middle().map(Cover)
+    }
+
     /// **Where [`Cover::support_from`] reads its height**, as an offset from
     /// `p`: a point that stands that far along `dir` in a unit orthogonal
     /// frame. It is a place to look from and no bound: a meet's is a point of
@@ -2104,6 +2116,29 @@ fn or_none<T: Real>(v: Vec3<T>, length: T) -> Vec3<T> {
 }
 
 impl<T: Real> Node<T> {
+    /// [`Cover::middle`].
+    fn middle(&self) -> Option<Node<f64>>
+    where
+        T: SpanLocate,
+    {
+        let chain = |chain: &Chain<T>| {
+            let first = chain.0.first.middle()?;
+            let rest = chain.0.rest.iter().map(Self::middle);
+            Some(Chain(sync::Arc::new(Operands {
+                first,
+                rest: rest.collect::<Option<_>>()?,
+                extent: OnceLock::new(),
+            })))
+        };
+        Some(match self {
+            Node::Piece(p) => Node::Piece(p.middle()?),
+            Node::Meet(nodes) => Node::Meet(chain(nodes)?),
+            Node::Hull(nodes) => Node::Hull(chain(nodes)?),
+            Node::Convex(inner) => Node::Convex(Box::new(inner.middle()?)),
+            Node::Within(inner, pad) => Node::Within(Box::new(inner.middle()?), pad.middle()?),
+        })
+    }
+
     /// [`Cover::support_from`], and [`Cover::support_point_from`].
     fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
         match self {
@@ -2967,6 +3002,141 @@ impl<T: Real> HeldArc<T> {
             self.ellipse.point_at(crate::mid_param(lo, hi)),
             self.ellipse.speed_hi() * chord,
         )
+    }
+}
+
+/// The middle of each number of a point ([`Cover::middle`]).
+fn middle_point<T: SpanLocate>(p: Point3<T>) -> Option<Point3<f64>> {
+    Some(Point3::new(p.x.middle()?, p.y.middle()?, p.z.middle()?))
+}
+
+/// The middle of each number of a vector ([`Cover::middle`]).
+fn middle_vec<T: SpanLocate>(v: Vec3<T>) -> Option<Vec3<f64>> {
+    Some(Vec3::new(v.x.middle()?, v.y.middle()?, v.z.middle()?))
+}
+
+/// A frame at `f64` on the middles of `frame`'s directions, squared there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a place to look from, off decided directions: an enclosed frame has no f64 shadow to hold, and nothing is decided on this one"
+)]
+fn middle_frame<T: SpanLocate>(frame: &Frame<T>) -> Option<Frame<f64>> {
+    Some(Frame::new(
+        middle_point(frame.origin())?,
+        middle_vec(frame.axis())?,
+        middle_vec(frame.u_ref())?,
+    ))
+}
+
+/// A line at `f64` through the middle of `line`'s point, along the middle of
+/// its direction.
+fn middle_line<T: SpanLocate>(line: &Line<T>) -> Option<Line<f64>> {
+    Some(Line {
+        origin: middle_point(line.origin)?,
+        dir: UnitVec3::along(middle_vec(line.dir.get())?),
+    })
+}
+
+fn middle_window<T: SpanLocate>(w: ParamWindow<T>) -> Option<ParamWindow<f64>> {
+    Some(ParamWindow::new(w.lo.middle()?, w.hi.middle()?))
+}
+
+fn middle_span<T: SpanLocate>(span: CoverSpan<T>) -> Option<CoverSpan<f64>> {
+    Some(match span {
+        CoverSpan::Whole => CoverSpan::Whole,
+        CoverSpan::Window(w) => CoverSpan::Window(middle_window(w)?),
+    })
+}
+
+/// A length that may not be there, at its middle.
+fn middle_of_some<T: SpanLocate>(length: Option<T>) -> Option<Option<f64>> {
+    length.map_or(Some(None), |x| x.middle().map(Some))
+}
+
+impl<T: SpanLocate> Tube<T> {
+    /// [`Cover::middle`].
+    fn middle(&self) -> Option<Tube<f64>> {
+        let Tube {
+            frame,
+            major,
+            minor,
+            hub,
+            shell,
+        } = self;
+        Some(Tube {
+            frame: middle_frame(frame)?,
+            major: major.middle()?,
+            minor: minor.middle()?,
+            hub: *hub,
+            shell: middle_of_some(shell.map(|s| s.inner))?.map(|inner| Shell { inner }),
+        })
+    }
+}
+
+impl<T: SpanLocate> Piece<T> {
+    /// [`Cover::middle`].
+    fn middle(&self) -> Option<Piece<f64>> {
+        let points = |ps: &[Point3<T>]| {
+            ps.iter()
+                .map(|&p| middle_point(p))
+                .collect::<Option<Vec<_>>>()
+        };
+        Some(match self {
+            Piece::Points(ps) => Piece::Points(points(ps)?),
+            Piece::Net(ps) => Piece::Net(points(ps)?),
+            Piece::Segment([a, b]) => Piece::Segment([middle_point(*a)?, middle_point(*b)?]),
+            Piece::Arc(Arc {
+                frame,
+                semi_u,
+                semi_v,
+                span,
+            }) => Piece::Arc(Arc {
+                frame: middle_frame(frame)?,
+                semi_u: semi_u.middle()?,
+                semi_v: semi_v.middle()?,
+                span: middle_span(*span)?,
+            }),
+            Piece::HeldArc(HeldArc { ellipse, span }) => Piece::HeldArc(HeldArc {
+                ellipse: ellipse.middle_by(middle_frame)?,
+                span: middle_span(*span)?,
+            }),
+            Piece::Slab(Slab {
+                axis,
+                radius,
+                window,
+                wall,
+            }) => Piece::Slab(Slab {
+                axis: middle_line(axis)?,
+                radius: radius.middle()?,
+                window: middle_window(*window)?,
+                wall: middle_of_some(*wall)?,
+            }),
+            Piece::Frustum(Frustum {
+                axis,
+                tan,
+                window,
+                wall,
+            }) => Piece::Frustum(Frustum {
+                axis: middle_line(axis)?,
+                tan: tan.middle()?,
+                window: middle_window(*window)?,
+                wall: middle_of_some(*wall)?,
+            }),
+            Piece::Patch(Patch {
+                tube,
+                major,
+                minor,
+                u,
+                v,
+            }) => Piece::Patch(Patch {
+                tube: tube.middle()?,
+                major: major.middle()?,
+                minor: minor.middle()?,
+                u: middle_span(*u)?,
+                v: middle_span(*v)?,
+            }),
+            Piece::Tube(tube) => Piece::Tube(tube.middle()?),
+        })
     }
 }
 

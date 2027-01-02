@@ -43,6 +43,7 @@ use geom_core::{Band, Decide, DistanceFloor, Margin, Point3, Real, Sign, UnitVec
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
+use crate::nearest_points::nearest_to_origin;
 use crate::validate::{decide, shown_apart};
 
 geom_core::decisions! {
@@ -508,11 +509,11 @@ const STEPS: usize = 16;
 /// ([`between`]), for a pair that no direction of theirs parts: `held` is each
 /// item's plain cover, which proposes, and `covers` its cover along the
 /// direction, as [`parted_by`] reads it. The gap along the direction is the
-/// proof, decided as along any other. `None` where an item has no cover along
-/// it; `Some(false)` where nothing is proposed.
+/// proof, decided as along any other. `None` where a cover has no number to look
+/// by or is refused along it; `Some(false)` where nothing is proposed.
 ///
-/// **The direction is a choice** (`[scalars]`): found on the middles of what
-/// is read, and one direction for every member of a box. So a gap along it is
+/// **The direction is a choice** (`[scalars]`): found at `f64` on the two covers'
+/// middles ([`Cover::middle`]), and one direction for every member of a box. So a gap along it is
 /// decided for each member. That none is there is said of the direction
 /// proposed: a member far enough from the middle may find another that parts it.
 pub(crate) fn parted_between<T: Decide>(
@@ -523,106 +524,58 @@ pub(crate) fn parted_between<T: Decide>(
     band: Band,
     covers: (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
 ) -> Option<bool> {
-    let Some((p, q)) = anchor(x, xi).zip(anchor(y, yi)) else {
+    let anchors = [anchor(x, xi), anchor(y, yi)];
+    let [Some(p), Some(q)] = anchors else {
         return Some(false);
     };
-    let proposed = between(held, (p, q)).map(aimed_along);
-    let Some(dir) = proposed.and_then(|d| UnitVec3::new(d, SeparatingRead::Axis, band).ok()) else {
+    // Both are read from one point, the same whichever of the two is first.
+    let from = mean([p, q])?;
+    let middles = (held.0.middle()?, held.1.middle()?);
+    let Some(d) = between(
+        (&middles.0, &middles.1),
+        middle(q - p)?,
+        middle(from - Point3::origin())?,
+    ) else {
         return Some(false);
     };
-    apart_along(covers, p, dir, pad, band)
+    let dir = UnitVec3::new(aimed_along(d), SeparatingRead::Axis, band).ok()?;
+    apart_along(covers, from, dir, pad, band)
 }
 
-/// **The direction from `x` to `y` that parts them farthest, of those that
-/// Gilbert's iteration looks along**, read about the anchors `p` and `q`.
+/// **The direction from `x` to `y` that parts them farthest, of those that the
+/// walk to their nearest points looks along** ([`nearest_to_origin`]), from the
+/// vector `start` between a point of each. The two supports along a direction
+/// are reached at two points, and the vector between those is the walk's next.
 ///
-/// `z` runs from a point of `x`'s hull to one of `y`'s, at first between the
-/// anchors. The two supports along it are reached at two points, and the next
-/// `z` is the shortest that the vectors kept and the one between those two make
-/// ([`shortest`]). It closes on the line between the hulls' nearest points,
-/// along which the gap is widest. The vectors that hold the last `z` are kept
-/// because a step to the segment from it to the new one alone closes in a
-/// zigzag: between two slivers that pass each other 6 mm apart it is still
-/// 8 mm short after 64 steps.
+/// Nothing a step comes to is a proof, so the walk ends on none: it ends after
+/// [`STEPS`], or where no step is left to take. `None` for a start of no length,
+/// or one whose first step is no number.
 ///
-/// [`STEPS`] are taken, whatever each comes to: none proves anything, so none
-/// is a place to stop. `None` for two whose anchors are one point, and for a
-/// support that is no number.
-fn between<T: Decide>(
-    (x, y): (&Cover<T>, &Cover<T>),
-    (p, q): (Point3<T>, Point3<T>),
+/// **The other order is the mirror**: `between((y, x), -start, from)` looks along
+/// the same directions turned about, number for number, and finds this one so.
+fn between(
+    (x, y): (&Cover<f64>, &Cover<f64>),
+    start: Vec3<f64>,
+    from: Vec3<f64>,
 ) -> Option<Vec3<f64>> {
-    let mut z = middle(q - p)?;
+    let from = Point3::origin() + from;
     let mut widest: Option<(f64, Vec3<f64>)> = None;
-    let mut held = Vec::new();
-    for _ in 0..STEPS {
+    nearest_to_origin(start, STEPS, |z| {
         let (d, length) = z.direction_and_length();
         if length == 0.0 {
-            break;
+            return None;
         }
-        let along = aimed_along(d);
-        let across = middle(y.support_point_from(p, -along) - x.support_point_from(p, along))?;
+        let across = y.support_point_from(from, -d) - x.support_point_from(from, d);
         let gap = across.dot(d);
+        if !gap.is_finite() {
+            return None;
+        }
         if widest.is_none_or(|(most, _)| gap > most) {
             widest = Some((gap, d));
         }
-        held.push(across);
-        (z, held) = shortest(&held);
-    }
+        Some(across)
+    });
     widest.map(|(_, d)| d)
-}
-
-/// The shortest vector to the hull of `points`, one to four of them, and those
-/// of them whose own hull holds it: three at most, or the four about the origin.
-fn shortest(points: &[Vec3<f64>]) -> (Vec3<f64>, Vec<Vec3<f64>>) {
-    let some_of = |mask: usize| {
-        let of = points.iter().enumerate();
-        let of = of.filter(move |(i, _)| mask >> i & 1 == 1);
-        of.map(|(_, &p)| p).collect::<Vec<_>>()
-    };
-    let mut least = (points[0], vec![points[0]]);
-    for corners in (1..1 << points.len()).map(some_of) {
-        if let Some(z) = shortest_within(&corners)
-            && z.dot(z) < least.0.dot(least.0)
-        {
-            least = (z, corners);
-        }
-    }
-    least
-}
-
-/// The shortest vector to the line, plane or space that `corners` span, where
-/// their own hull holds it. `None` where it does not, and for corners that lie
-/// in less than they should.
-fn shortest_within(corners: &[Vec3<f64>]) -> Option<Vec3<f64>> {
-    let inside = |shares: &[f64]| {
-        shares.iter().all(|&share| share >= 0.0) && shares.iter().sum::<f64>() <= 1.0
-    };
-    match *corners {
-        [a] => Some(a),
-        [a, b] => {
-            let u = b - a;
-            let share = -a.dot(u) / u.dot(u);
-            inside(&[share]).then(|| a + u * share)
-        }
-        [a, b, c] => {
-            let (u, v) = (b - a, c - a);
-            let (uu, uv, vv) = (u.dot(u), u.dot(v), v.dot(v));
-            let (au, av) = (a.dot(u), a.dot(v));
-            let whole = uu * vv - uv.powi(2);
-            let (s, t) = ((uv * av - vv * au) / whole, (uv * au - uu * av) / whole);
-            inside(&[s, t]).then(|| a + u * s + v * t)
-        }
-        // Four hold the origin or no nearest point that three of them do not.
-        [a, b, c, d] => {
-            let (u, v, w) = (b - a, c - a, d - a);
-            let whole = u.dot(v.cross(w));
-            let sides = [v.cross(w), w.cross(u), u.cross(v)];
-            let holds = inside(&sides.map(|side| -a.dot(side) / whole));
-            holds.then(Vec3::zero)
-        }
-        _ => None,
-    }
 }
 
 /// The middle of `v`'s box ([`geom_core::SpanLocate::middle`]); `None` for no number.
@@ -1397,23 +1350,68 @@ mod tests {
         }
     }
 
-    /// **One direction serves a whole box**: two faces a millimetre apart, turned
-    /// together through a box of a thousandth of a radian, are parted at every
-    /// member, and the record holds nothing open. Two that touch are not, and
-    /// the same box says so. Red where the iteration reads a support's point only
-    /// where it is no wider than a number.
+    /// **One direction serves a whole box**: two faces 5 mm apart, turned together
+    /// through a box of a thousandth of a radian, are parted at every member, and
+    /// the record holds nothing open. Two that touch are not parted, nor two that
+    /// overlap. Red where the iteration reads a cover only where its numbers are
+    /// no wider than points.
     #[test]
     fn a_direction_found_over_a_box_parts_every_member() {
-        for (gap, apart) in [(5e-3, true), (-5e-3, false)] {
-            let (answer, open) = leaf(|angle| {
-                let zero = Sym::<Interval>::from_f64(gap);
-                let pair = touching(Lies::AcrossAWall, zero, angle, 0.0);
-                let bracket = Bracket::open();
-                let answer = found_apart(&pair);
-                (answer, bracket.finish().escalations)
-            });
-            assert_eq!(answer, Some(apart), "{gap:e} apart");
-            assert!(open.is_empty(), "{gap:e} apart: {open:?}");
+        for lies in [Lies::OnAPlate, Lies::AcrossAWall] {
+            for (gap, apart) in [(5e-3, true), (0.0, false), (-5e-3, false)] {
+                let (answer, open) = leaf(|angle| {
+                    let pair = touching(lies, Sym::<Interval>::from_f64(gap), angle, 0.0);
+                    let bracket = Bracket::open();
+                    let answer = found_apart(&pair);
+                    (answer, bracket.finish().escalations)
+                });
+                assert_eq!(answer, Some(apart), "{lies:?}, {gap:e} apart");
+                assert!(open.is_empty() || !apart, "{lies:?}, {gap:e}: {open:?}");
+            }
+        }
+    }
+
+    /// **The steps taken are enough for two faces a metre across**, whichever way
+    /// they are turned: clear by thirty of the band's zeros, or a tenth of a
+    /// micrometre where that is less, they part. Red at ten steps.
+    #[test]
+    fn a_direction_is_found_for_two_wide_faces_that_nearly_touch() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let gap = (30.0 * zero).max(1e-7);
+        for lies in [Lies::OnAPlate, Lies::AcrossAWall] {
+            for turned in 0..24 {
+                let pair = touching::<f64>(lies, gap, 0.26 * f64::from(turned), 0.0);
+                assert_eq!(found_apart(&pair), Some(true), "{lies:?}, turn {turned}");
+            }
+        }
+    }
+
+    /// **The other order looks along the same directions turned about, number for
+    /// number**, so which of two faces is first never turns the answer. Red
+    /// where the supports are read from the first one's anchor.
+    #[test]
+    fn a_direction_found_in_the_other_order_is_its_mirror() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for lies in [Lies::OnAPlate, Lies::AcrossAWall] {
+            for angle in [0.0, 0.7, 2.1, 4.4] {
+                let [x, y] = touching::<f64>(lies, 1e-3, angle, 30.0)
+                    .map(|(body, f)| {
+                        (
+                            anchor(&body, Item::Face(f)),
+                            cover(&body, Item::Face(f), band),
+                        )
+                    })
+                    .map(|(p, cover)| (p.unwrap(), cover.unwrap()));
+                let from = |p, q| mean([p, q]).unwrap() - Point3::origin();
+                let one = between((&x.1, &y.1), y.0 - x.0, from(x.0, y.0)).unwrap();
+                let other = between((&y.1, &x.1), x.0 - y.0, from(y.0, x.0)).unwrap();
+                let back = -other;
+                assert_eq!(
+                    [one.x, one.y, one.z],
+                    [back.x, back.y, back.z],
+                    "{lies:?}, turned {angle}"
+                );
+            }
         }
     }
 

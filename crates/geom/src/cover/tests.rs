@@ -169,6 +169,29 @@ fn distance(s: Point3<Interval>, site: &Site<f64>) -> Interval {
     }
 }
 
+/// **A part turn read square to its plane answers a point of itself**, where
+/// every point of it stands as high: an arc, and a patch whose latitudes are a
+/// part turn, each either way along its axis. Red where the whole turn's answer,
+/// the centre, is given for a part.
+#[test]
+fn a_part_turn_read_square_to_its_plane_answers_a_point_of_it() {
+    let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+    let frame = Frame::new(Point3::new(2.0, 1.0, -3.0), axis, Vec3::new(1.0, 0.2, 0.0));
+    let part = |lo, hi| CoverSpan::from(ParamWindow::new(lo, hi));
+    let from = Point3::new(0.5, 0.5, 0.5);
+    for (lo, hi) in [(0.2, 1.5), (-1.0, -0.9), (3.0, 5.5)] {
+        let arc = Cover::arc(&frame, (1.5, 0.7), part(lo, hi)).unwrap();
+        let round = Cover::arc(&frame, (1.5, 1.5), part(lo, hi)).unwrap();
+        for (what, cover) in [("an ellipse's arc", arc), ("a circle's", round)] {
+            for e in [axis, -axis] {
+                let at = from + cover.support_point_from(from, e);
+                let off = cover.nearest_from(&Site::Point(at));
+                assert!(off < 1e-12, "{what} over ({lo}, {hi}): {off} off it");
+            }
+        }
+    }
+}
+
 /// Whether the region is a meet's anywhere in its expression.
 fn meets(node: &super::Node<f64>) -> bool {
     use super::Node;
@@ -211,9 +234,14 @@ fn check(case: &Case) {
     };
     let mut frames = vec![BoxAxes::World];
     frames.extend(case.dirs.iter().map(|&e| BoxAxes::aimed(unit_at(e))));
+    // The cover's middle, from either scalar: the region, to rounding.
+    let middles = [case.at_f64.middle(), case.at_iv.middle()].map(Option::unwrap);
     for &e in &case.dirs {
         let (sf, si) = (case.at_f64.support(e), case.at_iv.support(ivec(e)));
         same(sf, si, "support");
+        for middle in &middles {
+            same(middle.support(e), si, "support at the middle");
+        }
         // The point is where the height is read, and on what is covered but
         // for a meet's, which is a point of one operand.
         let from = Point3::new(0.3 * scale, -0.2 * scale, 0.1 * scale);
