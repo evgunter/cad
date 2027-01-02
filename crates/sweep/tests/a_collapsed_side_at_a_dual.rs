@@ -689,8 +689,8 @@ fn the_middle_sections_parameter_has_no_slope_where_a_held_corner_parts() {
 
 /// **A hinge on a skew line, its sections moving as one**: each section's
 /// placement rounds the one motion its own way, so the two copies' slopes
-/// agree only to rounding, and the hinge's end reads as parted. It has no
-/// slope there, or the right one, and never another.
+/// agree only to rounding, and the hinge's end may read as parted. It has
+/// no slope there, or the right one, and never another.
 #[test]
 fn a_skew_hinge_has_the_right_slope_or_none() {
     let (t, along) = (Dual64::variable(0.0), 0.3_f64);
@@ -710,7 +710,6 @@ fn a_skew_hinge_has_the_right_slope_or_none() {
         .collect();
     for c in 0..3 {
         let apart = copies[1][c].deriv - copies[0][c].deriv;
-        println!("coordinate {c}: the copies' slopes part by {apart:e}");
         assert!(apart.abs() < 1e-15, "coordinate {c}: {apart}");
     }
     let (_, held) = (l.body.vertex_points())
@@ -720,7 +719,6 @@ fn a_skew_hinge_has_the_right_slope_or_none() {
         })
         .expect("the hinge's far end");
     for (c, x) in held.to_array().into_iter().enumerate() {
-        println!("coordinate {c}: the vertex's slope is {}", x.deriv);
         assert!(
             x.deriv.is_nan() || (x.deriv - end[c]).abs() < 1e-14,
             "coordinate {c}: {x:?}, and the sections both move by {}",
