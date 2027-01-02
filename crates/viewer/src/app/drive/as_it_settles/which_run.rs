@@ -217,9 +217,10 @@ fn how_far_a_run_has_come_is_said_while_a_fit_is_busy() {
 #[test]
 fn the_name_passes_to_the_node_that_ran_beside() {
     use crate::app::drawn::{GLANCE, Told};
-    let bench = Bench::at_rest();
-    let (one, two) = (bench.plate, bench.cutter);
-    let run = bench.driver.session().generation();
+    let (plate, two) = crate::scene::plate_with_hole(Tol::witness()).expect("authors");
+    let one = plate.ids()[0];
+    assert_ne!(one, two, "the premise");
+    let run = crate::generation::Generation::FIRST;
     let mut telling = crate::app::drawn::Telling::default();
     let mut at =
         |glances: f64, running: &[RecipeNodeId]| telling.tells(run, running, glances * GLANCE);
