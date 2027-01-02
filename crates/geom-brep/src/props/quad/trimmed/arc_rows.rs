@@ -315,6 +315,82 @@ fn an_arc_is_read_between_the_walks_ends() {
     assert!(own < 1e-12 && moved > 1e-5, "{own:e} and {moved:e}");
 }
 
+/// **What lies beside an arc is paid for where the arc runs**, and not only
+/// where its piece does: a top that steps from `v = 0.35` to 0.59,
+/// whose arc goes over `v = 0.6`, past which the wall leaves a thousand times
+/// as steeply. Red where the arc is left out of the box that `sup|f|` is read
+/// over, and where the bound on `|G_f|` is a thousandth of itself.
+#[test]
+fn an_arc_past_its_pieces_box_pays_for_where_it_runs() {
+    let mut wall = curved_rational((2, 1), (&[], &[0.6]), &|i, _| [1.0, 1.2, 1.1][i % 3]);
+    for far in wall.control.iter_mut().skip(2).step_by(3) {
+        far[1] *= 1e3;
+    }
+    let (ku, kv, control) = net_of(&wall);
+    let net = patch(&ku, &kv, &control, &wall.weights);
+    let columns = Columns::of(&net).unwrap();
+    let step = [[0.35; 6], [0.59; 6]].concat();
+    let chords = [top(3, step).0];
+    let chart = Chart::of(&net, trim_box(&chords), AreaReads::Asked).unwrap();
+    let cells = trim_cells(&chords, 1).unwrap();
+    let by = ByArcs::of(&chords, Some(&columns));
+    let placed = Arcs::placed(&cells, &by);
+    let sups = Arcs::sups(&chart, &placed).unwrap();
+    let (arc, over) = placed[0].as_ref().unwrap();
+
+    let f = |u: f64, v: f64| {
+        let at = certified_box(pt(u), pt(v)).unwrap();
+        chart.flux(at.0, at.1).mag()
+    };
+    let at = |row: &[f64], s: f64| {
+        let mut c = row.to_vec();
+        while c.len() > 1 {
+            c = c.windows(2).map(|w| w[0] + (w[1] - w[0]) * s).collect();
+        }
+        c[0]
+    };
+    let (u, v) = (0..=64)
+        .map(|k| f64::from(k) / 64.0)
+        .map(|s| (at(&arc.u, s), at(&arc.v, s)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap();
+    let under = (0..1024).map(|k| f(u, v * (f64::from(k) + 0.5) / 1024.0));
+    let swept = under.sum::<f64>() * v / 1024.0;
+    let (piece_u, piece_v) = block_box(cells[0].piece.as_ref().unwrap());
+    let own = certified_box(piece_u, piece_v).unwrap();
+    let own = chart.flux(own.0, own.1).mag();
+    assert!(v > 0.62 && f(u, v) > 10.0 * own, "FIXTURE: {v}, {own}");
+
+    assert!(over.1.lo() <= v && v <= over.1.hi(), "{v} outside {over:?}");
+    assert!(sups.f >= f(u, v), "{sups:?} under {}", f(u, v));
+    assert!(sups.reach >= swept, "{sups:?} under {swept}");
+    let weights = PieceWeights { arc: 0, chord: 0 };
+    let read = Arcs::of(&columns, &chart, &cells, &by, weights);
+    assert!(read.read[0].is_some(), "FIXTURE: the arc is read");
+    assert!(read.beside >= arc.beside * f(u, v), "{}", read.beside);
+}
+
+/// **A trim with no arc at all is charged for its chords**, as one with some
+/// is. Red where the work is left out because no arc was read.
+#[test]
+fn a_trim_with_no_arc_is_charged_for_its_chords() {
+    let (_, chart) = charts().into_iter().next().unwrap();
+    let (ku, kv, control) = net_of(&chart);
+    let net = patch(&ku, &kv, &control, &chart.weights);
+    let columns = Columns::of(&net).unwrap();
+    let chords = [top(3, vec![0.4, 0.9, 0.3, 0.6]).0];
+    let mut cells = trim_cells(&chords, IMAGE_INIT_PIECES).unwrap();
+    for piece in cells.iter_mut().filter_map(|c| c.piece.as_mut()) {
+        piece.arc = None;
+    }
+    let chart = Chart::of(&net, trim_box(&chords), AreaReads::Asked).unwrap();
+    let by = ByArcs::of(&chords, Some(&columns));
+    let weights = PieceWeights { arc: 3, chord: 10 };
+    let read = Arcs::of(&columns, &chart, &cells, &by, weights);
+    assert!((0..cells.len()).all(|k| read.of_cell(k).is_none()));
+    assert_eq!(read.past, IMAGE_INIT_PIECES * (10 - 3));
+}
+
 /// **A piece is charged for what reads it**: along an arc the arc's weight and
 /// what its panels take past it, along a chord the chord's where its degree has no arc, and both the try and
 /// the chord where its arc has no answer. Such an image's shorter pieces settle

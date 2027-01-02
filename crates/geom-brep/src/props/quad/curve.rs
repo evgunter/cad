@@ -99,8 +99,14 @@ type Series = Jet<CARRIED>;
 
 /// **`H` on one cell of the chart, and `w³`'s root** (module docs): the
 /// Bernstein coefficients, each times its basis's binomials.
+///
+/// `H₀`, the whole spans of `v` below the cell, stands still along `y`, and is
+/// held apart from what the cell adds. Summed through the basis in `y` it would
+/// be as wide as `y` is, which between two knots a hair apart is a rounding of
+/// `v` over the hair.
 struct Cell {
-    /// Row by row in `x`, `along_y` to a row.
+    /// Row by row in `x`, `along_y` to a row: `H₀`'s, and then what the cell
+    /// adds to it from `y¹` up, which at `y⁰` is nothing.
     h: Vec<Interval>,
     along_y: usize,
     /// In `x`; the one weight of a polynomial chart is one.
@@ -141,7 +147,8 @@ impl Cell {
         let none = Jet::cst(Interval::zero());
         let mut h = none;
         for (i, row) in self.h.chunks_exact(self.along_y).enumerate() {
-            let inner = (row.iter().zip(&by)).fold(none, |sum, (&c, b)| sum.add(b.scale(c)));
+            let inner = (row.iter().zip(&by).skip(1))
+                .fold(Jet::cst(row[0]), |sum, (&c, b)| sum.add(b.scale(c)));
             h = h.add(inner.mul(in_x.basis(n, i)));
         }
         if let [w] = self.w[..] {
@@ -259,10 +266,12 @@ impl<'n> Columns<'n> {
             let mut h = Vec::with_capacity(3 * p * (3 * q + 1));
             for (row, under) in n.chunks_exact(3 * q).zip(&mut below) {
                 h.push(*under);
+                let mut added = Interval::zero();
                 for &c in row {
-                    *under = *under + c / share;
-                    h.push(*under);
+                    added = added + c / share;
+                    h.push(added);
                 }
+                *under = *under + added;
             }
             let (in_x, in_y) = (
                 binomials::<Interval>(3 * p - 1),
@@ -820,6 +829,30 @@ mod tests {
             width(3.0) - width(0.0) >= 2.0 * 0.8 * 1e-9 * 3.0,
             "the strip"
         );
+    }
+
+    /// **An arc between two knots a hair apart is read as one off them**: level
+    /// halfway between `v = 0.4` and 5e-14 over it, and from under both to over
+    /// both. What lies below the cell stands still over the hair. Red where it
+    /// is summed through the basis in `y`.
+    #[test]
+    fn an_arc_between_two_knots_a_hair_apart_is_read_as_one_off_them() {
+        let hair = 5e-14;
+        let (ku, kv, control, weights) = bent([1.0, 3.0], &[0.4, 0.4 + hair]);
+        let net = patch(&ku, &kv, &control, &weights);
+        let columns = Columns::of(&net).unwrap();
+        let mut panels = 0;
+        let level = line((0.0, 0.4 + hair / 2.0), (1.0, 0.4 + hair / 2.0));
+        // In the cell between them, and not on a line beside it.
+        let strip = Sups {
+            reach: 3.0,
+            f: f64::INFINITY,
+        };
+        let got = columns.read(&level, strip, &mut panels).unwrap();
+        assert!(got.width() <= 1e-12, "level: {got:?}");
+        let over = line((0.0, 0.2), (1.0, 0.7));
+        let got = columns.along(&over, sups(3.0)).0.unwrap();
+        assert!(got.width() <= 1e-11, "over both: {got:?}");
     }
 
     /// **The stretch across a line of the chart is charged**: a line that

@@ -2504,6 +2504,33 @@ impl Arcs {
         }
     }
 
+    /// The arcs beside the cells that `by` reads along them, each between its
+    /// cell's ends and with a box that holds it and its piece: an arc can leave
+    /// its piece's box, and the trim's.
+    fn placed(cells: &[TrimCell], by: &ByArcs) -> Vec<Option<(Arc, (Interval, Interval))>> {
+        (cells.iter())
+            .map(|c| {
+                let piece = c.piece.as_ref().filter(|_| by.0[c.edge])?;
+                let arc = piece.arc.as_ref()?.between(c.a, c.b);
+                let (bu, bv) = block_box(piece);
+                let hull = |b, row: &[f64]| row.iter().fold(b, |b, &x| Interval::hull(b, pt(x)));
+                let over = (hull(bu, &arc.u), hull(bv, &arc.v));
+                Some((arc, over))
+            })
+            .collect()
+    }
+
+    /// `|f|` and `|G_f|` over the columns under them all; `None` where there
+    /// is none.
+    fn sups(chart: &Chart, arcs: &[Option<(Arc, (Interval, Interval))>]) -> Option<Sups> {
+        let all = (arcs.iter().flatten().map(|(_, over)| *over))
+            .reduce(|a, b| (Interval::hull(a.0, b.0), Interval::hull(a.1, b.1)))?;
+        let [_, (v0, v1)] = chart.domain();
+        let (_, f) = column_sups(chart, all);
+        let reach = certified_hi(pt(f) * (pt(v1) - pt(v0)));
+        Some(Sups { reach, f })
+    }
+
     /// The pieces of the images that `by` reads along arcs, each weighing `w`.
     fn of(
         columns: &Columns<'_>,
@@ -2513,26 +2540,8 @@ impl Arcs {
         w: PieceWeights,
     ) -> Self {
         let mut out = Self::none();
-        // The arcs, and a box that holds each and its piece: an arc can leave
-        // the trim's.
-        let arcs: Vec<_> = (cells.iter())
-            .map(|c| {
-                let piece = c.piece.as_ref().filter(|_| by.0[c.edge])?;
-                let arc = piece.arc.as_ref()?.between(c.a, c.b);
-                let (bu, bv) = block_box(piece);
-                let hull = |b, row: &[f64]| row.iter().fold(b, |b, &x| Interval::hull(b, pt(x)));
-                let over = (hull(bu, &arc.u), hull(bv, &arc.v));
-                Some((arc, over))
-            })
-            .collect();
-        let sups = (arcs.iter().flatten().map(|(_, over)| *over))
-            .reduce(|a, b| (Interval::hull(a.0, b.0), Interval::hull(a.1, b.1)))
-            .map(|all| {
-                let [_, (v0, v1)] = chart.domain();
-                let (_, f) = column_sups(chart, all);
-                let reach = certified_hi(pt(f) * (pt(v1) - pt(v0)));
-                Sups { reach, f }
-            });
+        let arcs = Self::placed(cells, by);
+        let sups = Self::sups(chart, &arcs);
         for (c, arc) in cells.iter().zip(arcs) {
             let mut spent = 0;
             let read = arc.zip(sups).and_then(|((arc, over), sups)| {
