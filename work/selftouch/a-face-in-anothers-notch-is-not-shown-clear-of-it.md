@@ -4,7 +4,7 @@ kind: issue
 title: Two faces near one plane, one in the other's notch or hole, are not shown to stand clear
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -34,6 +34,12 @@ the angle's to 1 mm over it: driven to depth 6, 14 leaves certify and the 2 besi
 Read again as boxes of 1e-5 m ending at flush, each is undecided at `CensusRead::CornerOffPlane`,
 `PlaneEqRead::Offset` and `CensusRead::SharesInterior`, the readings of the two tops alone, and none
 of them is final. The two solids' own pair leaves nothing there.
+
+**It refuses a plain part**: a frame `[-2,2]²` with the hole `[-1,1]²`, z 1 to 2, and a rod of radius ½ about (0.1, 0.5),
+z 1 to 2, which touches one side of the hole along a line. United, they are two solids in one lump. Stood on a plate
+`[-3,3]²`, z 0 to 1, either operand first, the union refuses `JoinedTouchUnsettled`: 73 of 73 drawn so. The floor comes
+out right. The frame's top and the half of the rod's wall away from the touch are parted by no reading: that wall's upper
+rim lies in the plane of the top, inside its hole. With a lid over both, so that the lump is one solid, it builds.
 
 **What may cure it:** another reading of the two outlines, taken in one plane:
 no side of one is within the band of a side of the other, and neither holds a

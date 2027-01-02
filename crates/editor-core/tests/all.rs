@@ -123,6 +123,8 @@ mod a_dual_stores_a_searched_crossing_as_its_record_does;
 mod a_failure_is_one_value;
 #[path = "a_flared_rod_certifies_over_a_box_on_its_radius.rs"]
 mod a_flared_rod_certifies_over_a_box_on_its_radius;
+#[path = "a_floor_a_plug_divides_names_each_region.rs"]
+mod a_floor_a_plug_divides_names_each_region;
 #[path = "a_flush_pair_unions_over_a_box_interval.rs"]
 mod a_flush_pair_unions_over_a_box_interval;
 #[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]

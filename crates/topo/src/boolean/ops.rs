@@ -2168,6 +2168,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &apart,
         &mut graft_faces,
         &mut face_fragments_a,
+        &mut cone_splits,
         &mut vertex_merges,
     )?;
     let restood = restood_rows(stood);
@@ -2347,8 +2348,9 @@ fn divide_cut_apart<T: Decide + AtRestPolicy, F: Fn(Cell) -> Result<End, Unspell
 
 /// **The naming rows of the faces divided where their boundary cut them
 /// apart** ([`super::cut_apart`]), as [`name_parted`] writes a parting's: the
-/// piece descends from the face it was divided off, and of the two vertices
-/// joined, one is fused into the other. Two regions that met at a point lost
+/// piece descends from the face it was divided off, of the two vertices
+/// joined, one is fused into the other, and of one that was parted, the other is a
+/// copy, as the zip's per cone are (`cone_splits`). Two regions that met at a point lost
 /// nothing there, so no discard row is written. The rows that
 /// there are, of an edge divided, are read on its pieces once the naming is
 /// whole ([`super::cut_apart::restate_discards`]).
@@ -2360,8 +2362,12 @@ fn name_cut_apart<T: Real>(
     apart: &super::cut_apart::Divided<T>,
     graft_faces: &mut Vec<(FaceKey, FaceKey)>,
     face_fragments_a: &mut crate::lineage::FaceDivisions,
+    cone_splits: &mut crate::lineage::ConeCopies,
     vertex_merges: &mut Fusions,
 ) -> Result<(), BooleanError> {
+    for c in &apart.copies {
+        cone_splits.push((c.copy, c.end), vertex_merges.rows().len() + c.after)?;
+    }
     vertex_merges.extend(&apart.fused)?;
     for &(piece, face) in &apart.faces {
         match graft_faces.iter().find(|&&(_, r)| r == face) {
@@ -11325,6 +11331,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &apart,
                 &mut graft_faces,
                 &mut face_fragments_a,
+                &mut cone_splits,
                 &mut vertex_merges,
             )?;
             let restood = restood_rows(stood);

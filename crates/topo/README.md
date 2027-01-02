@@ -990,8 +990,9 @@ promises. Here is how each is checked.
   one. A cycle that touches itself can leave the face in two regions that
   meet at a point: the face lies between the two passes on both sides there,
   and not the void. A boolean divides a planar face so left, as its last step
-  (`boolean/cut_apart.rs`): it joins the two passes by one vertex, at a
-  point that a record of the result states, and at no other. Where it is not
+  (`boolean/cut_apart.rs`): it joins the two passes by one vertex, or parts
+  the one that both are at, at a point that a record of the result states or
+  that two corners of the face stand on, and at no other. Where it is not
   read whether the face is cut apart, the result gate answers first, and a body
   that it passes is refused (`FaceCutApart`). So where touches
   close a round (three rods, each on the other two), each of them is a
