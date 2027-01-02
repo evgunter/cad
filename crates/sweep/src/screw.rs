@@ -863,6 +863,22 @@ impl<T: Decide> Stood<T> {
 /// angles a thread's crest and root lean by 1.9 at most.
 const ROUNDINGS: f64 = 6.0;
 
+/// How wide the lean of a side that runs along the axis may be known, over what
+/// [`ROUNDINGS`] allow, where its numbers are intervals.
+///
+/// **It is a choice, and no bound.** An interval does not say whether it is wide
+/// by rounding or by a parameter that moves, so some width has to part the two.
+/// A section turned by an angle known to a point is up to 8.3 allowances wide,
+/// over a hundred thousand of them, and one turned by a product or by a sum of
+/// two angles formed in intervals up to 12.2. A box of a parameter that turns the side by more than
+/// some `1e-14` is wider than this.
+///
+/// What it misses, an angle made in many steps, is a fit there and a cylinder
+/// at `f64`. Both are the one body, within its tolerance, and each says what it
+/// is. But an edge beside the cylinder is in pieces and one beside the fit is
+/// whole, so a name of the one, or a radius, is refused over the other.
+const INTERVAL_ROUNDINGS: f64 = 16.0;
+
 /// **Whether the side from `a` to `b` runs along `axis`**, by the numbers that
 /// the sketch holds and what rounding does to them: how much nearer to the axis
 /// one end stands than the other is no more than [`ROUNDINGS`] allow.
@@ -873,11 +889,8 @@ const ROUNDINGS: f64 = 6.0;
 /// that it does not, and the wall is a fit.
 ///
 /// A number known to an interval is read at its middle, and the whole of what
-/// the intervals allow must be as narrow as their own outward rounding leaves
-/// it. An interval's sine and cosine are up to `8u` wide and a product or a sum
-/// adds `2u` or so, which makes a corner some `14u` wide across the axis and a
-/// side `28u`, and the axis is as wide as its sine: under eight times the
-/// [`ROUNDINGS`]. A side that a parameter moves over a box is therefore no
+/// the intervals allow is no wider than [`INTERVAL_ROUNDINGS`] of the
+/// allowances. A side that a parameter moves over a box is therefore no
 /// cylinder.
 fn runs_along<T: Decide>(
     (a, b): (Point2<T>, Point2<T>),
@@ -913,7 +926,7 @@ fn runs_along<T: Decide>(
     allowed <= 0.01 * eps
         && most <= 0.01 * eps * along
         && at.0.max(-at.1) <= allowed * along
-        && over.1 - over.0 <= 8.0 * allowed * along
+        && over.1 - over.0 <= INTERVAL_ROUNDINGS * allowed * along
 }
 
 /// How a section stands to the axis, as [`walls_apart`] reads it.
@@ -1896,6 +1909,59 @@ mod tests {
         let (ends, _) = turned(0.0, crest, 0.0, 0.0);
         let (_, axis) = turned(core::f64::consts::PI, crest, 0.0, 0.0);
         assert!(runs_along(ends, axis, eps));
+    }
+
+    /// **An angle made in intervals turns a side as far as one that is written**:
+    /// known to a point, made by a product, as out of degrees, or by a sum. So a
+    /// side is a cylinder in both lanes.
+    ///
+    /// *Red where* as little is allowed for an interval's width as eight times
+    /// the rounding.
+    #[test]
+    fn a_side_runs_along_its_axis_where_its_angle_is_known_to_an_interval() {
+        let eps = 1.0e-9;
+        let of = Interval::from_f64;
+        let degree = of(core::f64::consts::PI / 180.0);
+        let all = |angle: f64| {
+            [
+                of(angle),
+                of(angle.to_degrees()) * degree,
+                of(0.3 * angle) + of(0.7 * angle),
+            ]
+        };
+        let (r, from, to) = (
+            0.111_160_838_674_007_f64,
+            0.100_197_623_927_083_28,
+            0.100_314_772_533_332_67,
+        );
+        let widest = (-2.447_000_726_673_077_8, (r, from, to));
+        // A fixed walk over the angles, and over sides of every shape.
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = |lo: f64, hi: f64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            #[allow(clippy::cast_precision_loss)]
+            let at = (state >> 11) as f64 / (1_u64 << 53) as f64;
+            lo + at * (hi - lo)
+        };
+        let walk = (0..20_000).map(|_| {
+            let size = 10.0_f64.powf(next(-4.0, -1.0));
+            let long = size * 10.0_f64.powf(next(-3.0, 1.0));
+            let low = next(-1.0, 1.0) * size;
+            (next(-3.2, 3.2), (size, low, low + long))
+        });
+        for (angle, side) in core::iter::once(widest).chain(walk) {
+            let (ends, axis) = turned(angle, side, 0.0, 0.0);
+            assert!(runs_along(ends, axis, eps), "{angle}, {side:?}");
+            for (made, angle) in all(angle).into_iter().enumerate() {
+                let (ends, axis) = turned(angle, side, 0.0, 0.0);
+                assert!(
+                    runs_along(ends, axis, eps),
+                    "{angle:?}, {side:?}, made by {made}"
+                );
+            }
+        }
     }
 
     /// A side that a parameter moves over a box is none, though the box holds

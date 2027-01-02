@@ -13,7 +13,8 @@ use std::collections::HashMap;
 
 use geom::Surface;
 use geom::surfaces::screw::general_routes_of;
-use geom_core::{Band, Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
+use geom::surfaces::screw_fit::WallHelix;
+use geom_core::{Band, Bounds as _, Decide, Interval, Point2, Point3, Real, Sym, Tol, Vec2, Vec3};
 use profile::{
     ConstructedProfile, End, PlanarChain, SketchPlane, Start, ValidatedProfile, Via, start,
 };
@@ -156,15 +157,7 @@ fn stages(what: &str, swept: &ScrewSwept<f64>, want: f64) {
 /// describe lies within their certificates of them, so its volume is
 /// within the stated bounds and the area times the most of those.
 fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
-    let measured = topo::mass_properties(
-        &swept.body,
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .unwrap_or_else(|e| panic!("{what}: {e}"))
-    .met()
-    .expect("the resolution is met")
-    .enclosure();
+    let measured = finest(what, swept);
     let stray = strays(swept);
     assert!(
         stray > 0.0 && stray <= tol().eps() / 4.0,
@@ -176,21 +169,40 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
         lo - by <= want && want <= hi + by,
         "{what}: {measured:?} for {want:e}"
     );
-    // An edge beside a cylinder is read as the helix that it is near, and the
-    // bracket holds how near the wall's column is to that, and next to nothing
-    // more: what is left is the fits' own quadrature. The charge is taken at the
-    // cylinder's radius, and the bracket's at the lever of the whole face, a
-    // third more or a tenth less over these sections.
-    let charged = charged(swept);
-    println!(
-        "{what}: {:e} wide, {:e} charged, {:e} for the volume and the strays",
-        hi - lo,
-        charged,
-        1e-6 * want + by
-    );
+    as_wide_as_charged(what, swept, &measured);
+}
+
+/// The body measured to the tolerance, which is the finest that may be asked,
+/// whether or not its edges leave that to be met.
+pub(super) fn finest(what: &str, swept: &ScrewSwept<f64>) -> topo::VolumeEnclosure {
+    let asked = topo::test_support::resolution(tol().eps());
+    topo::mass_properties(&swept.body, tol(), asked)
+        .unwrap_or_else(|e| panic!("{what}: {e}"))
+        .enclosure
+        .enclosure()
+}
+
+/// The volume's bracket, as [`finest`] measures it, is as wide as what
+/// [`charged`] says, to a thousandth, and at most the tolerance over the area
+/// wider: that is what the quadrature is asked for. At a tolerance finer than
+/// 1e-9 the quadrature's budget ends before it comes to that, and nothing says
+/// how wide that leaves it: there only the least width is read.
+///
+/// *Red where* the edges beside a cylinder are charged less than how far their
+/// helix is from the wall's stored column, or ten times that.
+pub(super) fn as_wide_as_charged(
+    what: &str,
+    swept: &ScrewSwept<f64>,
+    measured: &topo::VolumeEnclosure,
+) {
+    let (lo, hi) = measured.volume.expect("a volume").pair();
+    let (wide, charged) = (hi - lo, charged(swept));
+    let asked = tol().eps() * measured.surface_area;
+    println!("{what}: {wide:e} wide, {charged:e} charged, {asked:e} asked");
+    let spent = tol().eps() < 1.0e-9;
     assert!(
-        hi - lo >= 0.85 * charged && hi - lo <= 5e-8 * want + 1.35 * charged,
-        "{what}: {measured:?}, {charged:e} charged"
+        wide >= 0.999 * charged && (spent || wide <= 1.001 * charged + asked),
+        "{what}: {wide:e} wide, {charged:e} charged, {asked:e} asked"
     );
 }
 
@@ -202,22 +214,35 @@ fn fitted(swept: &ScrewSwept<f64>) -> impl Iterator<Item = (topo::FaceKey, &Surf
         .filter(|(_, wall)| !matches!(wall, Surface::Cylinder { .. }))
 }
 
-/// What the volume's bracket is charged for the columns of fitted walls that
-/// bound cylinders, which it reads as helices: for each, the most that its
-/// points are from its helix, by its length and the cylinder's radius, once for
-/// each side of the edge.
+/// How wide the volume's bracket is for the columns of fitted walls that bound
+/// cylinders, which it reads as helices. The flux through a cylinder's face
+/// about the shell's reference is the radius `r` by its area, and its vector
+/// area by `c`, how far the axis is off that point. A column of length `L`
+/// within `e` of its helix leaves the area unsure by `M·e`, `M = r·|Δθ| + |Δz|`
+/// its length as the chart bounds it, and the vector area by the ribbon from it
+/// to the helix, `L·e/2`, and the one on to where the image is, `3·M·e/2`. The
+/// volume is a third of the flux, each way, and `|c|` is taken as the sum of its
+/// coordinates' sizes: `2/3·e·(r·M + |c|·(L + 3·M)/2)`.
 fn charged(swept: &ScrewSwept<f64>) -> f64 {
     let body = &swept.body;
+    let [(_, about)] = topo::test_support::shell_references(body)[..] else {
+        panic!("one shell");
+    };
     let mut sum = 0.0;
     for edge in body.edge_views() {
         let sides = topo::readback::edge_sides(body, edge.key()).unwrap();
         let faces = [sides.plus.face, sides.minus.face].map(|f| body.face_surface(f).unwrap());
         let round = faces.iter().find_map(|s| match s {
-            Surface::Cylinder { radius, .. } => Some(radius.get()),
+            Surface::Cylinder { frame, radius, .. } => {
+                let (from, along) = (frame.origin() - about, frame.axis());
+                let off = from - along * from.dot(along);
+                let off = off.x.abs() + off.y.abs() + off.z.abs();
+                Some((radius.get(), off, along))
+            }
             _ => None,
         });
         let curve = edge.certified().unwrap();
-        let (Some(radius), geom_brep::EdgeDescription::Chart(column)) =
+        let (Some((radius, lever, along)), geom_brep::EdgeDescription::Chart(column)) =
             (round, curve.description())
         else {
             continue;
@@ -226,16 +251,29 @@ fn charged(swept: &ScrewSwept<f64>) -> f64 {
         let net = wall.approx().unwrap().screw_net().unwrap();
         let (a, b) = curve.params();
         let at = |t: f64| curve.carrier().eval(t);
-        let length: f64 = (0..200_u32)
-            .map(|k| {
-                let t = |k: u32| a + (b - a) * f64::from(k) / 200.0;
-                at(t(k)).distance(at(t(k + 1)))
-            })
-            .sum();
-        // The wall's own first or last column, whichever this is.
+        let (mut length, mut on_chart) = (0.0, 0.0);
+        for k in 0..200_u32 {
+            let t = |k: u32| a + (b - a) * f64::from(k) / 200.0;
+            let step = at(t(k + 1)) - at(t(k));
+            let up = step.dot(along);
+            length += step.norm();
+            on_chart += up.abs() + (step - along * up).norm();
+        }
+        // Of the wall's first and last columns, the one at the cylinder's radius.
         let (first, last) = wall.approx().unwrap().fit().knot_values_u().domain();
-        let off = [first, last].map(|u| net.helix(u).unwrap().off);
-        sum += 2.0 * off[0].max(off[1]) * length * radius;
+        let [first, last] = [first, last].map(|u| net.helix(u).unwrap());
+        let beside = |helix: &WallHelix| {
+            let (x, y) = helix.at;
+            let (lo, hi) = (x * x + y * y).sqrt().ends().unwrap().pair();
+            (0.5 * (lo + hi) - radius).abs()
+        };
+        let off = if beside(&first) < beside(&last) {
+            first.off
+        } else {
+            last.off
+        };
+        let moment = radius * on_chart + 0.5 * lever * (length + 3.0 * on_chart);
+        sum += 2.0 / 3.0 * off * moment;
     }
     sum
 }
@@ -712,6 +750,95 @@ fn a_spring_builds_at_every_scalar_that_certifies() {
     a_spring_at::<geom_core::k_stats::Probe>();
     a_spring_at::<Sym<f64>>();
     a_spring_at::<Sym<Interval>>();
+}
+
+/// An M6 thread whose sketch is turned by `angle`: 0.6 of a turn of it.
+fn a_turned_thread<T: Decide + topo::AtRestPolicy>(
+    angle: T,
+) -> Result<ScrewSwept<T>, ScrewSweepError> {
+    let (sin, cos) = angle.sin_cos();
+    let at = |(r, h): (f64, f64)| {
+        let (r, h) = (T::from_f64(r), T::from_f64(h * P));
+        Point2::new(cos * r - sin * h, sin * r + cos * h)
+    };
+    let low = R - DEPTH;
+    let mut path = start(at((R, 0.0))).line_to(at((R, 0.125)), tol()).unwrap();
+    for to in [(low, 0.4375), (low, 0.6875), (R, 1.0)] {
+        path = path.line_to(at(to), tol()).unwrap();
+    }
+    let outline = path.end(tol()).unwrap().chain;
+    let section = ScrewSection::Around {
+        outline: &outline,
+        plane: SketchPlane::zx(),
+        axis: RevolveAxis {
+            origin: p2(0.0, 0.0),
+            dir: Vec2::new(T::zero() - sin, cos),
+        },
+    };
+    let turns = sweep::ScrewExtent::Turns(T::from_f64(0.6));
+    screw_sweep(section, T::from_f64(P), turns, tol())
+}
+
+/// **A crest that is a cylinder in one lane and a fit in the other is the one
+/// body**: each passes its checks at rest, each is as far as the wall says from
+/// what was drawn, and the brackets of their volumes meet. An angle added up in
+/// intervals, in a hundred steps, is known too widely for the cylinder; written,
+/// it draws one in both lanes.
+///
+/// *Red where* either lane's walls are another shape than the other's.
+#[test]
+fn a_crest_of_either_form_is_one_body() {
+    use topo::test_support::Finishing as _;
+    // The finished body of each scalar is a type of its own.
+    macro_rules! measured {
+        ($what:expr, $swept:expr, $want:expr) => {{
+            let (what, swept, want): (&str, _, f64) = ($what, $swept, $want);
+            let rounds = (swept.walls.iter().flatten().flatten())
+                .filter(|&&face| {
+                    let wall = swept.body.face_surface(face).unwrap();
+                    matches!(wall, Surface::Cylinder { .. })
+                })
+                .count();
+            let body = swept.body.finished(what, tol());
+            let asked = topo::test_support::resolution(tol().eps());
+            let found = topo::mass_properties(&body, tol(), asked)
+                .unwrap_or_else(|e| panic!("{what}: {e}"))
+                .enclosure
+                .enclosure();
+            let (lo, hi) = found.volume.expect("a volume").pair();
+            // A wall is within a quarter of the tolerance of what was drawn.
+            let by = 0.25 * tol().eps() * found.surface_area;
+            assert!(
+                lo - by <= want && want <= hi + by,
+                "{what}: [{lo:e}, {hi:e}] for {want:e}"
+            );
+            (rounds, (lo, hi))
+        }};
+    }
+    let angle = -2.447_000_726_673_077_8;
+    let want = 0.6 * m6_climb();
+    let (rounds, at) = measured!("f64", a_turned_thread(angle).unwrap(), want);
+    assert_eq!(rounds, 2, "f64");
+    let step = Interval::from_f64(0.01 * angle);
+    let added = (0..100).fold(Interval::zero(), |sum, _| sum + step);
+    for (what, angle, expected) in [
+        ("written", Interval::from_f64(angle), 2),
+        ("added up", added, 0),
+    ] {
+        let swept = match a_turned_thread(angle) {
+            Ok(swept) => swept,
+            // At the finest tolerance a wall known so widely is not certified.
+            Err(ScrewSweepError::Wall { source, .. }) if tol().eps() < 1.0e-11 => {
+                println!("{what}: {source}");
+                assert_eq!(expected, 0, "{what}: {source}");
+                continue;
+            }
+            Err(why) => panic!("{what}: {why}"),
+        };
+        let (rounds, over) = measured!(what, swept, want);
+        assert_eq!(rounds, expected, "{what}");
+        assert!(at.0 <= over.1 && over.0 <= at.1, "{what}: {at:?}, {over:?}");
+    }
 }
 
 /// The file holds each wall as its fit, or the cylinder that it is, and says

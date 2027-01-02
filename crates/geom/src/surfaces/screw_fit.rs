@@ -1519,8 +1519,9 @@ mod tests {
     /// is measured to be; and a helix is no farther from the wall's column than
     /// the wall is from its screw, whose certificate is the one sum of both.
     ///
-    /// *Red where* the turn's own fit, the net's poles or the frame is left
-    /// out of what the helix is off.
+    /// *Red where* the turn's own fit is left out of what the helix is off. The
+    /// other parts, the net's poles and the frame, are rounding here, and no
+    /// row tells them from none.
     #[test]
     fn a_column_keeps_to_its_helix_and_it_says_by_how_much() {
         for (name, one) in cases() {
