@@ -293,7 +293,8 @@ fn zz_probe_level_cut_of_a_wall_of_revolution() {
     for (name, straight) in [("straight", true), ("bulging", false)] {
         for (a, b) in [(0.0, 0.5), (0.2, 0.7)] {
             for h in [0.5, 0.3] {
-                let body = barrel_solid_split_on_the_seam(&round_barrel(straight), ChartAxis::U, (a, b), tol());
+                let net = round_barrel(straight);
+                let body = if a == 0.0 { barrel_solid(&net, (a, b), tol()) } else { barrel_solid_split_on_the_seam(&net, ChartAxis::U, (a, b), tol()) };
                 let wall = finished("w", body, tol());
                 let partner = finished("h", half_space(h, 0.0), tol());
                 let got = topo::subtract(&wall, &partner, tol());

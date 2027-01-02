@@ -191,6 +191,9 @@ pub(crate) fn rim(
     (a, b): (f64, f64),
     z: f64,
 ) -> EdgeCurveSpec<f64> {
+    if wall.weights().iter().step_by(3).any(|&w| w != 1.0) {
+        return iso_rim(wall, key, axis, (a, b), z);
+    }
     let mut cuts = vec![a];
     cuts.extend(
         (1..32)
