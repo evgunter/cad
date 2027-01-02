@@ -563,7 +563,10 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             chain.as_ref(),
             band,
         )?;
-        let turn = reader(chart, &windows, resolution)?;
+        let Some(turn) = reader(chart, &windows, resolution) else {
+            crate::unread_trace::note(|| format!("turn-unbounded at {resolution:?}"));
+            return None;
+        };
         Some(Held::bound(turn) + Held::read(across))
     }
 
@@ -633,6 +636,42 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             first: (0, phase(0)),
             rest: (1..n.get()).map(|i| (i, phase(i))).collect(),
         }
+    }
+
+    /// Scratch: what `n` stations read: the least and greatest sine about the
+    /// edge and cosine of the two outward normals.
+    pub fn sampled(&self, n: u32, reach: crate::ReachBounds<'_, T>, band: Band) -> String {
+        let mut b = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+        let mut missed = 0;
+        geom_core::k_stats::sealed(|| {
+            for i in 1..n {
+                let x = T::integer(i) / T::integer(n);
+                let t = self.span.0 + (self.span.1 - self.span.0) * x;
+                let station = Station::on(self.carrier, t);
+                let Ok(pairs) = self.faces_at(&station, reach.below().length(), band) else {
+                    missed += 1;
+                    continue;
+                };
+                let p = station.point();
+                let along = station.tangent().normalize();
+                for [f1, f2] in pairs {
+                    let out = |jet: &FaceJet<'_, T>, sense| {
+                        crate::OutwardNormal::from_chart(jet.normal(p).normalize(), sense).vec()
+                    };
+                    let (a, c) = (out(&f1, self.plus.sense), out(&f2, self.minus.sense));
+                    let (Some(s), Some(k)) = (
+                        crate::unread_trace::f(a.cross(c).dot(along)),
+                        crate::unread_trace::f(a.dot(c)),
+                    ) else {
+                        missed += 1;
+                        continue;
+                    };
+                    b = [b[0].min(s), b[1].max(s), b[2].min(k), b[3].max(k)];
+                }
+            }
+        })
+        .dropped_under("F86");
+        format!("sin[{:.3e},{:.3e}] cos[{:.4},{:.4}] missed={missed}", b[0], b[1], b[2], b[3])
     }
 
     /// The stations in schedule order, each with its sample.
@@ -1082,6 +1121,7 @@ fn fold<T: Decide>(
     side: Role,
     in_band: BendInBand,
 ) -> WedgeVerdict {
+    crate::unread_trace::clear();
     let stations = match read_stations(walk, reach, band) {
         Ok(stations) => stations,
         Err(escalation) => return WedgeVerdict::InBand(escalation),
@@ -1092,6 +1132,7 @@ fn fold<T: Decide>(
     if let Some(described) = &walk.described
         && !described.crosses()
     {
+        crate::unread_trace::settle("described-touch".into());
         return described.touch(walk, &stations, reach, band);
     }
     let verdict = station_fold(walk, &stations, reach, band, side, in_band);
@@ -1158,7 +1199,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
             Ok(None) => match self.pairing_holds(verdict, reach, band) {
                 Ok(()) => verdict,
                 Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
-                Err(WedgeRefusal::InBand(cause)) => WedgeVerdict::InBand(cause),
+                Err(WedgeRefusal::InBand(cause)) => {
+                    crate::unread_trace::settle(format!("pairing {cause:?}"));
+                    WedgeVerdict::InBand(cause)
+                }
             },
             Ok(Some(crossed)) => match verdict {
                 WedgeVerdict::Crease {
@@ -1287,16 +1331,25 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 cause,
             )))
         };
+        let trace = crate::unread_trace::settle;
         match read {
-            None if tangency => Err(span(crate::dihedral_side::unread(
-                WedgeChartRead::Span,
-                band,
-            ))),
-            None => self
-                .covers(stations, reach, band)
-                .map(|()| None)
-                .map_err(|cause| ContactRefusal::Wedge(WedgeRefusal::InBand(cause))),
-            Some(Err(cause)) => Err(span(cause)),
+            None if tangency => {
+                trace("noarm-touch".into());
+                Err(span(crate::dihedral_side::unread(WedgeChartRead::Span, band)))
+            }
+            None => self.covers(stations, reach, band).map(|()| None).map_err(|cause| {
+                let tag = match cause.spent {
+                    Some(cap) => format!("turn:{cap:?} {cause:?}"),
+                    None if cause.diag().margin.is_invalid() => format!("turn:no-number {cause:?}"),
+                    None => format!("turn:stands-against-or-in-band {cause:?}"),
+                };
+                trace(tag);
+                ContactRefusal::Wedge(WedgeRefusal::InBand(cause))
+            }),
+            Some(Err(cause)) => {
+                trace(format!("contact {cause:?}"));
+                Err(span(cause))
+            }
             Some(Ok(Contact::Mixed { from, to, sign, .. })) => Err(ContactRefusal::Wedge(
                 WedgeRefusal::Mixed(MixedStations::Turn { from, to, sign }),
             )),
@@ -1304,10 +1357,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
             Some(Ok(Contact::Crossing(crossed))) if !tangency => Ok(Some(crossed)),
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
-            Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
-                ContactRead::Crossing,
-                band,
-            ))),
+            Some(Ok(Contact::Crossings { .. })) => {
+                trace("contact:sign-jumps-at-a-knot".into());
+                Err(span(crate::dihedral_side::unread(ContactRead::Crossing, band)))
+            }
             Some(Ok(Contact::Touching | Contact::Crossing(_))) => {
                 Err(ContactRefusal::Contrary { crossing: tangency })
             }

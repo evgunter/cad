@@ -183,6 +183,7 @@ pub mod span_height;
 pub mod ssi;
 pub mod stated_curve;
 pub mod tangent;
+pub mod unread_trace;
 pub mod variety;
 pub mod wall_touch;
 #[cfg(test)]

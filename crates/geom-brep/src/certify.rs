@@ -1099,6 +1099,15 @@ fn edge_contact<T: Decide>(
     let (class, certificate) =
         crate::dihedral::pair_contact_held(kept, surfaces, carrier, span, tangency, reach, band);
     match class {
+        Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(e)))
+            if crate::unread_trace::refuses("certify", &crate::unread_trace::last().0) =>
+        {
+            Err(CertifyError::Escalated {
+                check: CertCheck::Transversality,
+                sample: NOT_A_SAMPLE,
+                cause: e.diag(),
+            })
+        }
         Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(certificate),
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
             Err(CertifyError::ContactTurns { turn })

@@ -579,6 +579,9 @@ impl<T: Real> Bern<T> {
     /// 1029 no scalar holds the binomials and every coefficient is poison,
     /// which decides nothing. `None` for a form of no coefficients alone.
     pub(crate) fn times(&self, o: &Self) -> Option<Self> {
+        if self.degree() + o.degree() > 1029 {
+            crate::unread_trace::note(|| "binomials past f64".into());
+        }
         geom_core::spline::derivative::row_product_terms(&self.0, &o.0).map(Self::of)
     }
 
@@ -2228,7 +2231,7 @@ fn explore<T: Decide>(
                 || !unread_throughout(piece, ends(piece), arms, faces, band));
         (got, again)
     };
-    let allowed = READS.saturating_sub(first.len());
+    let (firsts, allowed) = (first.len(), READS.saturating_sub(first.len()));
     let mut read = in_rounds(
         first,
         allowed,
@@ -2240,6 +2243,34 @@ fn explore<T: Decide>(
         },
         Piece::start,
     );
+    {
+        let mut n = std::collections::BTreeMap::<&str, (usize, u8)>::new();
+        for (p, got) in &read {
+            let PieceRead::Undecided(cause) = got else { continue };
+            let why = geom_core::k_stats::sealed(|| {
+                if norm_bounds(p).is_err() {
+                    "norm-in-band"
+                } else if p.depth >= deepest(p) {
+                    if cause.margin.is_invalid() { "DEPTH-norm-unbounded" } else { "DEPTH" }
+                } else if !cause.margin.is_invalid()
+                    && unread_throughout(p, ends(p), arms, faces, band)
+                {
+                    "in-band-throughout"
+                } else {
+                    "READS"
+                }
+            })
+            .dropped_under("F86");
+            let e = n.entry(why).or_default();
+            e.0 += 1;
+            e.1 = e.1.max(p.depth);
+        }
+        if let Some((why, _)) = n.iter().max_by_key(|(k, v)| (**k == "READS", v.0)) {
+            crate::unread_trace::note(|| {
+                format!("contact:{why} open={n:?} of {} pieces, {firsts} first", read.len())
+            });
+        }
+    }
     settle_open(&mut read);
     read
 }
@@ -4339,7 +4370,12 @@ fn pairings<T: Decide>(
     let all = ranges
         .iter()
         .try_fold(1_usize, |all, (a, b)| all.checked_mul(b - a + 1))
-        .filter(|&all| all <= PAIRINGS)?;
+        .filter(|&all| {
+            if all > PAIRINGS {
+                crate::unread_trace::note(|| format!("contact:PAIRINGS {all}"));
+            }
+            all <= PAIRINGS
+        })?;
     let every = |reads: &dyn Fn(usize, (usize, usize)) -> bool| {
         (0..curves.len()).all(|k| cut.of[k].is_none_or(|of| reads(k, of)))
     };
@@ -4971,7 +5007,10 @@ pub(crate) fn sides_along<T: Decide>(
         let first = cover
             .iter()
             .map(|p| Sides::first(p, [p.origin == 0, Some(p.origin) == last], band))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()
+            .inspect_err(|c| {
+                crate::unread_trace::note(|| format!("sides:end-in-band {c:?}"));
+            })?;
         decide_side(first, arm, band)
     }))
 }
@@ -5204,6 +5243,7 @@ fn decide_side<T: Decide>(
         let again = got.is_none() && piece.from.depth < DEPTH;
         (Some((bounds, got)), again)
     };
+    let firsts = pieces.len();
     let read = in_rounds(
         pieces,
         READS,
@@ -5211,7 +5251,33 @@ fn decide_side<T: Decide>(
         |_| false,
         |piece, _| piece.halves(),
         |piece| piece.from,
-    )
+    );
+    {
+        let of = |w: NonzeroSign| {
+            read.iter().filter(|(_, g)| matches!(g, Some((_, Some(s))) if *s == w)).count()
+        };
+        let open: Vec<_> = read.iter().filter(|(_, g)| !matches!(g, Some((_, Some(_))))).collect();
+        let why = if open.iter().any(|(_, g)| g.is_none()) {
+            "sides:no-number"
+        } else if open.iter().any(|(p, _)| p.from.depth < DEPTH) {
+            "sides:READS"
+        } else if open.is_empty() {
+            "sides:decided"
+        } else {
+            "sides:DEPTH"
+        };
+        let most = open.iter().map(|(p, _)| p.from.depth).max();
+        crate::unread_trace::note(|| {
+            format!(
+                "{why} firsts={firsts} read={} plus={} minus={} open={} deepest={most:?}",
+                read.len(),
+                of(NonzeroSign::Positive),
+                of(NonzeroSign::Negative),
+                open.len()
+            )
+        });
+    }
+    let read = read
     .into_iter()
     .map(|(piece, got)| got.map(|(bounds, got)| (piece, bounds, got)))
     .collect::<Option<Vec<_>>>()

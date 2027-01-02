@@ -1024,7 +1024,7 @@ pub struct WedgeEscalation {
     /// The schedule sample of the station that raised it.
     station: Option<u32>,
     /// The cap that ran out: `Some` on [`WedgeRung::Span`] alone.
-    spent: Option<SpanCap>,
+    pub(crate) spent: Option<SpanCap>,
 }
 
 impl WedgeEscalation {
@@ -2328,6 +2328,7 @@ pub(crate) fn pair_contact_held<T: Decide>(
         sense: crate::FaceSense::ALONG,
     };
     let walk = crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1);
+    crate::unread_trace::clear();
     let (read, certificate) = ContactCertificate::read_or_derive(
         kept,
         crate::contact_certificate::ContactSupport {
@@ -2340,6 +2341,17 @@ pub(crate) fn pair_contact_held<T: Decide>(
     );
     let class = walk
         .class_of(read, tangency, &stations, reach, band)
+        .inspect_err(|e| {
+            if matches!(e, crate::edge_wedge::ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) {
+                let (tag, notes) = crate::unread_trace::last();
+                crate::unread_trace::log(|| format!(
+                    "certify\t{tag}\t{}\t{}\t{}\t{}\ttouch={tangency}\t\t{notes}",
+                    core::any::type_name::<T>(),
+                    crate::unread_trace::kind(s1), crate::unread_trace::kind(s2),
+                    crate::unread_trace::carrier(carrier),
+                ));
+            }
+        })
         .map(|crossed| crossed.map(|c| c.sign));
     (class, certificate)
 }

@@ -13,6 +13,37 @@ use geom_core::{Band, Decide};
 use crate::wedge_reach::FacePoints;
 use crate::{Body, EdgeKey};
 
+/// Scratch: one line for an edge that check 4 leaves unread.
+pub(crate) fn log_unread<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) {
+    use geom_brep::unread_trace as t;
+    let (tag, notes) = t::last();
+    t::log(|| {
+        let Some(read) = walk_of(body, edge, band, is_arc_rim) else {
+            return "no walk".into();
+        };
+        let sides = read.sides;
+        let of = |k| body.get_surface(k).map(t::kind).unwrap_or_default();
+        let carrier = body
+            .edge(edge)
+            .and_then(|e| e.certified())
+            .map(|c| t::carrier(c.carrier()))
+            .unwrap_or_default();
+        format!(
+            "rest\t{tag}\t{}\t{}\t{}\t{carrier}\t{edge:?} wrap-one-surface={}\t{}\t{notes}",
+            core::any::type_name::<T>(),
+            of(sides.plus.surface),
+            of(sides.minus.surface),
+            sides.plus.surface == sides.minus.surface,
+            read.walk.sampled(400, reach, band),
+        )
+    });
+}
+
 /// **An edge's wedge walk** ([`geom_brep::WedgeWalk::along_edge`]): the
 /// face of its `he_plus` as the plus face and of its `he_minus` as the
 /// minus face, each with its `Face::sense` bit, and the interior stations

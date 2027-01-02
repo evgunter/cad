@@ -9509,6 +9509,7 @@ pub(crate) fn wedge_reading(
     use geom_brep::{Bend, WedgeVerdict as V};
     if let V::InBand(escalation) = verdict
         && escalation.rung() == geom_brep::WedgeRung::Span
+        && !geom_brep::unread_trace::refuses("rest", &geom_brep::unread_trace::last().0)
     {
         return (ContactMark::Unmarked, None);
     }
@@ -10492,6 +10493,11 @@ pub(crate) fn tier3_local_checks_marked<
         let (mark, finding) = match at_rest {
             EdgeAtRest::Read(verdict) => {
                 facts.keep_wedge(edge_key, verdict);
+                if let geom_brep::WedgeVerdict::InBand(e) = verdict
+                    && e.rung() == geom_brep::WedgeRung::Span
+                {
+                    crate::edge_wedge::log_unread(body, edge_key, reach, band);
+                }
                 wedge_reading(verdict, edge_key, wrap, conventional)
             }
             // The faces part, and nothing more is asked of the edge.
