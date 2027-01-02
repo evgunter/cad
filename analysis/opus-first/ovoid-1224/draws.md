@@ -325,3 +325,5 @@ PR 12453: s6 delivered, APPROVE-WITH-FIXES 0/6/5, edcc803b2b. 2027-01-02T16:25Z
 PR 12471: the author reported at 2027-01-02T16:55Z, while both reviews ran, a defect of the frozen head (a shared corner is cleared by the longer leg`s far end, so a short leg folded back within the band is told clear). Not told to the reviewers; the head stays frozen.
 
 PR 12452: R1 (r1) delivered 2027-01-02T17:39Z, APPROVE-WITH-FIXES 0/3/8, b9dd55c6e2. Sent to the lane at once, with the order to push nothing while R2 reads the frozen head.
+
+PR 12474: x3 delivered 2027-01-02T18:40Z, APPROVE-WITH-FIXES 0/5/7, 1a076d33ff.
