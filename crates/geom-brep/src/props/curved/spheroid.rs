@@ -363,12 +363,8 @@ impl<T: Decide> Stretch<T> {
 
     /// The face whose loops the sphere reads as these.
     fn on_sphere(self, loops: Vec<Vec<Carried<T>>>, held: &[Point3<T>]) -> OnSphere<T> {
-        let strips = loops
-            .iter()
-            .flatten()
-            .fold(T::zero(), |sum, e| sum + e.strip);
         let rounds = loops.iter().flatten().map(|e| e.round).collect();
-        let sides = loops.iter().flatten().map(|e| e.edges).collect();
+        let strips = loops.iter().flatten().map(|e| e.strip).collect();
         let edges = |lp: Vec<Carried<T>>| lp.into_iter().map(|e| e.edge).collect();
         OnSphere {
             by: self,
@@ -376,7 +372,6 @@ impl<T: Decide> Stretch<T> {
             held: held.iter().map(|&p| self.held(p)).collect(),
             rounds,
             strips,
-            sides,
         }
     }
 }
@@ -433,11 +428,9 @@ pub(super) struct OnSphere<T: Real> {
     held: Vec<Point3<T>>,
     /// Each edge's circle over `a`, in order over every loop.
     rounds: Vec<Round<T>>,
-    /// The strips between its edges and what is read for them, over `a²`
+    /// What lies between each edge and its circle, in the edges' order
     /// ([`Stretch::slack`]).
-    strips: T,
-    /// Each strip's two sides, in the edges' order.
-    sides: Vec<Strip<T>>,
+    strips: Vec<Strip<T>>,
 }
 
 /// The straight pieces that close a face's loops on the sphere
@@ -538,7 +531,7 @@ impl<T: Decide> OnSphere<T> {
     fn slack(&self) -> Slack<T> {
         let anchor = loops_anchor(&self.loops()).map(|a| a.lever + a.offset);
         self.by
-            .slack(self.strips, &self.sides, anchor.unwrap_or(self.by.center))
+            .slack(&self.strips, anchor.unwrap_or(self.by.center))
     }
 
     /// The sphere's face that the loops bound.

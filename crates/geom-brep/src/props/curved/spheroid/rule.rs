@@ -26,7 +26,9 @@
 //! (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
 //! What an edge's strip moves a rate by, where the edge is no section of its
 //! spheroid by part of the band or leaves it as a number moves, the enclosure
-//! does hold ([`Stretch::slack`]).
+//! does hold ([`Stretch::slack`]). *Not yet* what corners that part move it
+//! by, which the sphere's reading leaves out
+//! (`work/nearpoint/a-loop-whose-corners-part-has-a-rate-that-its-enclosure-misses.md`).
 
 use geom::{Curve3, Surface};
 use geom_core::scalar_map::Reads as _;

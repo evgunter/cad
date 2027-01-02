@@ -678,12 +678,9 @@ fn strip(face: &Face<Dual64>) -> [Dual64; 2] {
 /// is narrow.
 ///
 /// Mutants, each of `Stretch::strip_rests`: the offset's rate across the axis
-/// left out; its rate along the axis, by the steep section; the offset's
-/// slope times the strip, which is nothing on the spheroid. The circle's, the
-/// axis's, the ratio's or the span's left out alone is no mutant of this row:
-/// each is the strip's size, and the other bounds are over it here.
-/// Nor is the anchor's: about a closed rim its strip adds nothing. Each is
-/// held where it moves alone, by the strip's own row beside it
+/// left out; the offset's slope times the strip, which is nothing on the
+/// spheroid. The other numbers' are red in the rows below that move an
+/// edge's own, and in the strip's own row, which moves each alone
 /// (`each_of_a_strips_numbers_has_its_own_rate`).
 #[test]
 fn an_enclosure_holds_the_rate_of_an_edge_that_stands_off() {
@@ -793,6 +790,91 @@ fn an_enclosure_over_a_box_holds_each_members_rate() {
                          {want} outside {got:?}"
                     );
                 }
+            }
+        }
+    }
+}
+
+/// **A rate's enclosure holds the rate of a rim that leaves its spheroid along
+/// the axis beside a slender one's pole**, where the surface is steep to the
+/// axis and the offset's part along it is most of what moves.
+///
+/// Mutant: the offset's rate along the axis left out of
+/// `Stretch::strip_rests`.
+#[test]
+fn an_enclosure_holds_the_rate_of_a_rim_lifted_beside_a_pole() {
+    let face = Face::of(1.0, 10.0, vec![above(0.99)]);
+    let way = |i: usize| f64::from(u8::from(i == face.numbers() + 2));
+    let want = strip(&face.lifted(|i, x| Dual64::new(x, way(i))));
+    let point = Interval::from_f64;
+    let held = face.lifted(|i, x| DualInterval::new(point(x), point(way(i))));
+    let held = held.read(false).unwrap();
+    for (want, got) in [
+        (want[0].deriv, held.area.deriv),
+        (want[1].deriv, held.flux.deriv),
+    ] {
+        assert!(
+            got.lo() <= want && want <= got.hi(),
+            "{want} outside {got:?}"
+        );
+    }
+}
+
+/// **A rate's enclosure holds the rate of an edge that slides along itself**,
+/// its own far end moved alone, or its own circle turned in its plane: a
+/// triangle of great circles of a ball, whose first edge stands off it by half
+/// the band, across its plane or in it, and so ends that far from its corner's stored point. What moves is
+/// the corner that the loop is closed by, from the edge's end to that point:
+/// half the triangle of the end's own move and the gap.
+///
+/// Mutants, each of `Stretch::strip_rests`: the span's rate left out; the
+/// circle's, both parts.
+#[test]
+fn an_enclosure_holds_the_rate_of_an_edge_that_slides() {
+    let planes = [0.0, 2.1, 4.2].map(|about| plane(1.2, about, 0.0));
+    for off in [[5e-10, 0.0, 0.0], [0.0, 5e-10, 0.0], [0.0, -5e-10, 0.0]] {
+        let face = Face {
+            off,
+            ..Face::of(1.0, 1.0, planes.to_vec())
+        };
+        let edges = face.edges(false);
+        let Curve3::Circle(rim) = &edges[0].carrier else {
+            panic!("a ball's sections are circles");
+        };
+        let (frame, radius) = (rim.frame(), rim.radius());
+        let (sin, cos) = edges[0].t1.sin_cos();
+        let (u, v) = (frame.u_ref(), frame.v_ref());
+        let end = frame.origin() + (u * cos + v * sin) * radius;
+        let corner = edges[1].traversal_start();
+        let moves = (v * cos - u * sin) * radius;
+        let swept = moves.cross(corner - end) * 0.5;
+        let want = [
+            swept.dot((end - face.centre()).normalize()),
+            swept.dot(end - Point3::origin()),
+        ];
+        for turned in [false, true] {
+            let still = |x: f64| DualInterval::constant(Interval::from_f64(x));
+            let held = face.lifted(|_, x| still(x));
+            let mut edges = held.edges(false);
+            let slides = DualInterval::variable(Interval::from_f64(0.0));
+            if turned {
+                let Curve3::Circle(rim) = &edges[0].carrier else {
+                    panic!("a ball's sections are circles");
+                };
+                let frame = rim.frame();
+                let u = frame.u_ref() + frame.v_ref() * slides;
+                let size = Size::fixture(rim.radius());
+                edges[0].carrier = Curve3::circle(frame.origin(), frame.axis(), size, u);
+            } else {
+                edges[0].t1 = edges[0].t1 + slides;
+            }
+            let read = curved_face_loops(&held.surface(), &[&edges], held.sense(), band());
+            let read = read.unwrap();
+            for (want, got) in want.into_iter().zip([read.area.deriv, read.flux.deriv]) {
+                assert!(
+                    got.lo() <= want + 1e-15 && want - 1e-15 <= got.hi(),
+                    "{off:?}, turned {turned}: {want:e} outside {got:?}"
+                );
             }
         }
     }

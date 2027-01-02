@@ -53,10 +53,8 @@ pub(super) struct Carried<T: Real> {
     pub(super) edge: LoopEdge<T>,
     /// The circle that it is read as, `edge`'s carrier over `a`.
     pub(super) round: Round<T>,
-    /// The strip between it and the edge's own image, over `a²`, at most.
-    pub(super) strip: T,
-    /// What the strip rests on.
-    pub(super) edges: Strip<T>,
+    /// What lies between it and the edge's own image.
+    pub(super) strip: Strip<T>,
 }
 
 /// **The strip between an edge's image and the circle read for it**, by the
@@ -68,6 +66,8 @@ pub(super) struct Strip<T: Real> {
     span: [T; 2],
     /// How far its one side stands from its other at most.
     stray: T,
+    /// Its area over `a²`, at most ([`Stretch::strip`]).
+    area: T,
 }
 
 /// **What the enclosures of a face's area and flux hold for a boundary off
@@ -245,12 +245,12 @@ impl<T: Decide> Stretch<T> {
         Ok(Carried {
             edge: self.placed(e, round)?,
             round: *round,
-            strip: self.strip(stray, round.radius, e.t1 - e.t0),
-            edges: Strip {
+            strip: Strip {
                 image: *image,
                 round: *round,
                 span: [e.t0, e.t1],
                 stray,
+                area: self.strip(stray, round.radius, e.t1 - e.t0),
             },
         })
     }
@@ -263,8 +263,8 @@ impl<T: Decide> Stretch<T> {
         stray * (radius + T::from_f64(8.0) * steep * stray) * turn
     }
 
-    /// **What a boundary whose edges' strips sum to `strips` moves the area
-    /// and the flux by, at most** ([`Real::left_out`]: nothing at a scalar
+    /// **What a boundary's `strips` move the area and the flux by, at
+    /// most** ([`Real::left_out`]: nothing at a scalar
     /// that states no bound).
     ///
     /// With `x` a point of the edge's image, `y` its foot's and `b` the
@@ -287,13 +287,14 @@ impl<T: Decide> Stretch<T> {
     /// from `b` to `x`, on an arm of `2a` at most. An edge that stands
     /// off across itself needs `a`, and no face is known to need more.
     ///
-    /// `edges` are the strips and `anchor` the sphere face's. Their rates
-    /// are bounded by [`Self::strip_rests`].
-    pub(super) fn slack(self, strips: T, edges: &[Strip<T>], anchor: Point3<T>) -> Slack<T> {
+    /// `anchor` is the sphere face's. The rates are bounded by
+    /// [`Self::strip_rests`].
+    pub(super) fn slack(self, strips: &[Strip<T>], anchor: Point3<T>) -> Slack<T> {
         let (a, two) = (self.radius.get(), T::from_f64(2.0));
-        let strips = a.powi(2) * strips;
-        let area = self.ratio().max(T::one()) * strips;
-        let flux = two * self.ratio() * a * strips;
+        let sum = strips.iter().fold(T::zero(), |sum, strip| sum + strip.area);
+        let sum = a.powi(2) * sum;
+        let area = self.ratio().max(T::one()) * sum;
+        let flux = two * self.ratio() * a * sum;
         let arm = (anchor - self.center) / a;
         // Over `a` the strips are the numbers' own that `strip_rests` names,
         // and the radius is in the measures' size alone.
@@ -301,7 +302,7 @@ impl<T: Decide> Stretch<T> {
         let rests = |power: u16, most: T, of: fn(&Rests<T>) -> &RestsOn<T>| {
             let scale = RestsOn::at_most(T::integer(power) * most / a, [a]);
             each.get_or_init(|| {
-                edges
+                strips
                     .iter()
                     .map(|e| self.strip_rests(e, arm))
                     .collect::<Vec<_>>()
@@ -352,9 +353,14 @@ impl<T: Decide> Stretch<T> {
     ///
     /// **The ratio** is in `B` and `D`, and moves the field besides, by at
     /// most `2/w + 2c`: the normal turns by `2·cos·sin/w²` at most, and the
-    /// surface's own rate is at most one. **The axis** turns the spheroid
-    /// under its edges, which is the edges turned the other way, and it turns
-    /// the two parts that `B` and `D` are each taken in.
+    /// surface's own rate is at most one.
+    ///
+    /// **The axis** has no term of its own. It turns the spheroid under its
+    /// edges, which is the edges turned the other way, and the rates of `B`'s
+    /// and `D`'s parts, each read by the axis, have that turn in them. The
+    /// anchor turns so too, and adds nothing: a ruled strip's flux is `κ`
+    /// times triple products of `b`, `d` and the anchor, which no turn moves,
+    /// and what closes it to the spheroid's own surface has no anchor in it.
     ///
     /// **The flux** has for its field the offset from the anchor, at most
     /// `arm` across the axis and `G` times that along it, with a slope of one
@@ -367,15 +373,15 @@ impl<T: Decide> Stretch<T> {
     ///
     /// What is of the second order in `D` is a few times `G·σ` of the first,
     /// times `c` or one, whichever is more. Each bound is divided by one less
-    /// sixteen of that, which is over it. Where that share is a sixteenth no
+    /// a multiple of that, which is over it. Where that is nothing or less no
     /// bound is stated: the slope is no number.
     ///
     /// *The list is whole*: `B` is `round` over `span`, `d` is the image less
     /// it over the same, and the spheroid over `a`, its centre at the origin,
-    /// is its axis and its ratio.
+    /// is its ratio and its axis, which is in the parts.
     fn strip_rests(self, strip: &Strip<T>, anchor: Vec3<T>) -> Rests<T> {
         let n = |x: u16| T::integer(x);
-        let (one, two) = (T::one(), n(2));
+        let (zero, one, two) = (T::zero(), T::one(), n(2));
         let (ratio, k, a) = (self.ratio(), self.axis.get(), self.radius.get());
         let (round, image, stray) = (&strip.round, &strip.image, strip.stray.abs());
         let (up, x, y) = (
@@ -384,22 +390,26 @@ impl<T: Decide> Stretch<T> {
             round.frame.v_ref() * round.radius,
         );
         let grown = ratio.max(one);
-        let (turn, beside) = (strip.span[1] - strip.span[0], round.radius.abs() + stray);
+        let off = grown * stray;
+        let turn = strip.span[1] - strip.span[0];
+        // What `X` runs across the axis, for its turn and over all of it.
+        let beside = round.radius.abs() + stray;
         let long = beside * turn.abs();
-        let speed = grown * beside;
-        // `∫c·|X′|` and `∫|X′|/w`, `∫c` times what `X` runs across the axis,
-        // and the most that `c` is.
-        let reach = (x.dot(k).powi(2) + y.dot(k).powi(2)).sqrt();
-        let bend = (one - ratio) * (one + ratio);
-        let step = turn / T::integer(PIECES);
-        let past = reach * step.abs() * T::from_f64(0.5) + n(3) * grown * stray / ratio.min(one);
-        let bent = T::from_f64(1.5) * (round.radius.abs() + grown * stray) * step.abs();
+
+        // `∫c·|X′|`, `∫|X′|/w`, `∫c` times what `X` runs across the axis, and
+        // the most that `c` is.
+        let step = turn / n(PIECES);
+        let climb = (x.dot(k).powi(2) + y.dot(k).powi(2)).sqrt();
+        // Half a piece either way of its middle, and the strip and its feet,
+        // within three times `G·σ` in the spheroid's space.
+        let past = climb * step.abs() * T::from_f64(0.5) + n(3) * off / ratio.min(one);
+        // `|X′|` is under `√2·r + G·σ` beside `c`.
+        let run = T::from_f64(1.5) * (round.radius.abs() + off) * step.abs();
         let level = beside * step.abs();
-        let zero = T::zero();
         let (mut by_bend, mut by_width, mut by_level) = (zero, zero, zero);
         let mut most = one;
         for i in 0..PIECES {
-            let t = strip.span[0] + step * (T::integer(i) + T::from_f64(0.5));
+            let t = strip.span[0] + step * (n(i) + T::from_f64(0.5));
             let (sin, cos) = t.sin_cos();
             let height = (up + x * cos + y * sin).dot(k).abs();
             // `w` is least nearest the equator on an oblate spheroid, and
@@ -407,70 +417,120 @@ impl<T: Decide> Stretch<T> {
             let at = (ratio - one)
                 .select_le_zero((height - past).max(zero), height + past)
                 .min(one);
-            let w = (ratio.powi(2) + bend * at.powi(2)).max(ratio.min(one).powi(2));
-            let w = w.sqrt();
+            let w = (ratio.powi(2) + (one - ratio) * (one + ratio) * at.powi(2))
+                .max(ratio.min(one).powi(2))
+                .sqrt();
             let under = w.min(one);
             let curved = ratio / (w * under.powi(2));
-            by_bend = by_bend + ratio / under.powi(3) * bent;
-            by_width = by_width + bent / under;
+            by_bend = by_bend + ratio / under.powi(3) * run;
+            by_width = by_width + run / under;
             by_level = by_level + curved * level;
             most = most.max(curved);
         }
-        let off = grown * stray;
-        let small = one - n(16) * off * most;
-        let over = a.powi(2) / small.max(zero);
+        // Sixteen is over the count of the terms of the second order.
+        let small = (one - n(16) * off * most).max(zero);
+
+        let parts = |v: [Vec3<T>; 3]| {
+            let [c, p, q] = v.map(|v| v - k * v.dot(k));
+            Parts {
+                across: [c.x, c.y, c.z, p.x, p.y, p.z, q.x, q.y, q.z],
+                along: v.map(|v| v.dot(k) * ratio),
+            }
+        };
+        let moves = Moves {
+            offset: parts([up - image.c, x - image.p, y - image.q]),
+            curve: parts([up, x, y]),
+            ratio,
+            span: strip.span,
+        };
+        let speed = grown * beside;
+        let own = grown * long;
+        // `Ḃ × D′` along the turn, and `Ḃ × D` at the two ends, doubled.
+        let with_ends = turn.abs() + n(4);
+        // `Ḋ × D` at the two ends.
+        let at_ends = |field: T| two * field * off;
+        // The field is `M`, one at most, with a slope of `2c`.
+        let area = Slopes {
+            offset: Parts {
+                across: own + at_ends(one),
+                along: long + at_ends(one),
+            },
+            curve: Parts {
+                across: off * (two * by_bend + with_ends),
+                along: off * two * by_level + stray * with_ends,
+            },
+            ratio: off * two * (by_width + by_bend),
+            span: off * speed,
+        };
+        // The field is the offset from the anchor, `arm` across the axis and
+        // `G` times that along it.
         let arm = one + stray + anchor.norm();
-
-        // In the spheroid's own space, across the axis and along it there.
-        let each = |v: [Vec3<T>; 3]| {
-            let [a, b, c] = v.map(|v| v - k * v.dot(k));
-            let across = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z];
-            (across, v.map(|v| v.dot(k) * ratio))
+        let field = grown * arm;
+        // Its divergence is three.
+        let wide = n(3) * off * own;
+        let flux = Slopes {
+            offset: Parts {
+                across: two * own * arm + wide + at_ends(field),
+                along: long * arm + wide + at_ends(field),
+            },
+            // Its slope of one and its divergence of three.
+            curve: Parts {
+                across: off * (n(4) * own + field * with_ends),
+                along: stray * (n(4) * long + arm * with_ends),
+            },
+            // The anchor is no farther out than the sphere.
+            ratio: off * own,
+            span: field * off * speed,
         };
-        let (curve, offset) = (
-            each([up, x, y]),
-            each([up - image.c, x - image.p, y - image.q]),
-        );
+        // The anchor moves the whole field, by `G` at most, over the strip's
+        // area, doubled.
+        let by_anchor = two * grown * off * own;
+        let (square, cube) = (a.powi(2) / small, a.powi(3) / small);
+        Rests {
+            area: moves.rests(square, area),
+            flux: moves.rests(cube, flux).and(RestsOn::at_most(
+                cube * by_anchor,
+                [anchor.x, anchor.y, anchor.z],
+            )),
+        }
+    }
+}
 
-        let around = turn.abs() + n(4);
-        let of = |over: T, field: T, by_offset: [T; 2], by_curve: [T; 2], by_ratio: T| {
-            let [by_across, by_along] = by_offset.map(|by| by + two * field * off);
-            let turned = two * (grown * by_curve[0] + by_curve[1] + off * by_across);
-            let at = |slope: T| over * slope;
-            RestsOn::at_most(at(by_across), offset.0)
-                .and(RestsOn::at_most(at(by_along), offset.1))
-                .and(RestsOn::at_most(at(by_curve[0]), curve.0))
-                .and(RestsOn::at_most(at(by_curve[1]), curve.1))
-                .and(RestsOn::at_most(at(turned), [k.x, k.y, k.z]))
-                .and(RestsOn::at_most(at(off * by_ratio), [ratio]))
-                .and(RestsOn::at_most(at(field * off * speed), strip.span))
-        };
-        let (own, wide) = (grown * long, n(3) * off * grown * long);
-        let area = of(
-            over,
-            one,
-            [own, long],
-            [
-                off * (two * by_bend + around),
-                off * two * by_level + stray * around,
-            ],
-            two * (by_width + by_bend),
-        );
-        let flux = of(
-            over * a,
-            grown * arm,
-            [two * own * arm + wide, long * arm + wide],
-            [
-                off * (n(4) * own + grown * arm * around),
-                stray * (n(4) * long + arm * around),
-            ],
-            own,
-        )
-        .and(RestsOn::at_most(
-            over * a * two * grown * off * own,
-            [anchor.x, anchor.y, anchor.z],
-        ));
-        Rests { area, flux }
+/// Something of an edge in the spheroid's own space, in its part across the
+/// axis and its part along it.
+#[derive(Clone, Copy)]
+struct Parts<A, L> {
+    across: A,
+    along: L,
+}
+
+/// **The numbers that a strip's shares rest on**, the anchor aside: `D`'s
+/// parts, `B`'s, the ratio and the ends of the turn.
+struct Moves<T> {
+    offset: Parts<[T; 9], [T; 3]>,
+    curve: Parts<[T; 9], [T; 3]>,
+    ratio: T,
+    span: [T; 2],
+}
+
+/// The most that a share moves by for each of [`Moves`], in the unit
+/// spheroid's size and to the first order.
+struct Slopes<T> {
+    offset: Parts<T, T>,
+    curve: Parts<T, T>,
+    ratio: T,
+    span: T,
+}
+
+impl<T: Real> Moves<T> {
+    /// What a share of `by` rests on, `size` being the measure's own.
+    fn rests(&self, size: T, by: Slopes<T>) -> RestsOn<T> {
+        RestsOn::at_most(size * by.offset.across, self.offset.across)
+            .and(RestsOn::at_most(size * by.offset.along, self.offset.along))
+            .and(RestsOn::at_most(size * by.curve.across, self.curve.across))
+            .and(RestsOn::at_most(size * by.curve.along, self.curve.along))
+            .and(RestsOn::at_most(size * by.ratio, [self.ratio]))
+            .and(RestsOn::at_most(size * by.span, self.span))
     }
 }
 
@@ -558,6 +618,32 @@ mod tests {
         }
     }
 
+    /// A whole parallel of this radius, and an edge that stands `off` it.
+    fn round_off(by: Stretch<Interval>, radius: f64, off: f64) -> Strip<Interval> {
+        let axis = |x: f64, z: f64| Vec3::new(pt(x), pt(0.0), pt(z));
+        let frame = Frame::new(Point3::origin(), axis(0.0, 1.0), axis(1.0, 0.0));
+        let height = (pt(1.0) - pt(radius).powi(2)).sqrt();
+        let (radius, stray) = (pt(radius), pt(off));
+        let round = Round {
+            frame,
+            height,
+            radius,
+            stray,
+        };
+        Strip {
+            image: Image {
+                n: frame.axis(),
+                c: frame.axis() * (height + stray),
+                p: frame.u_ref() * radius,
+                q: frame.v_ref() * radius,
+            },
+            round,
+            span: [pt(0.0), Interval::tau()],
+            stray,
+            area: by.strip(stray, radius, Interval::tau()),
+        }
+    }
+
     /// **What a strip is held at is what an edge off its spheroid adds**, to
     /// the second order: a parallel moved off the sphere across itself and
     /// along its radius, by as much as its own radius beside a pole, against
@@ -596,11 +682,7 @@ mod tests {
                     // twice over: three volumes.
                     let cone = core::f64::consts::PI * (2.0 * radius + off * out);
                     let cone = polar * cone * (radius * z - x * sin).abs();
-                    let held = by.slack(
-                        by.strip(pt(off), pt(radius), Interval::tau()),
-                        &[],
-                        Point3::origin(),
-                    );
+                    let held = by.slack(&[round_off(by, radius, off)], Point3::origin());
                     assert!(
                         moved <= held.area.hi() * (1.0 + 1e-6),
                         "{polar} {radius} {turn}: {moved:e} past {:e}",
@@ -618,12 +700,15 @@ mod tests {
 
     /// A strip's numbers, each with its rate: the circle's axis and its
     /// first semi-diameter's direction, its height, what the edge stands off
-    /// it by, the spheroid's axis and ratio, the arc's ends and the anchor.
+    /// it by, the spheroid's axis, radius and ratio, the arc's ends and the
+    /// anchor, each length over the radius.
     #[derive(Clone, Copy)]
     struct Alone {
         round: [[f64; 2]; 7],
         off: [[f64; 2]; 9],
         axis: [[f64; 2]; 3],
+        /// The rate of the spheroid's radius, which is one.
+        radius: f64,
         ratio: [f64; 2],
         span: [[f64; 2]; 2],
         anchor: [[f64; 2]; 3],
@@ -650,14 +735,17 @@ mod tests {
                 stray,
             };
             let axis = v(&self.axis);
+            let a = at([1.0, self.radius]);
             let aside = Vec3::new(axis.y, axis.z, axis.x) + axis * T::from_f64(0.3);
-            let radii = geom::SpheroidRadii::fixture(T::one(), at(self.ratio), Tol::witness());
+            let radii = geom::SpheroidRadii::fixture(a, a * at(self.ratio), Tol::witness());
             let by = Stretch::of(Frame::new(Point3::origin(), axis, aside), radii);
+            let span = self.span.map(&at);
             let strip = Strip {
                 image,
                 round,
-                span: self.span.map(&at),
+                span,
                 stray,
+                area: by.strip(stray, radius, span[1] - span[0]),
             };
             (by, strip, v(&self.anchor))
         }
@@ -691,18 +779,14 @@ mod tests {
                     flux + ratio * (b - anchor).dot(d.cross(along)),
                 ]
             });
-            sums.map(|sum| sum.deriv)
+            let a = by.radius.get();
+            [sums[0] * a.powi(2), sums[1] * a.powi(3)].map(|sum| sum.deriv)
         }
 
         /// The most that the strip's two rates are held to.
         fn held(&self) -> [f64; 2] {
             let (by, strip, anchor) = self.lifted(|[x, rate]| Dual::new(pt(x), pt(rate)));
-            let strips = by.strip(
-                strip.stray,
-                strip.round.radius,
-                strip.span[1] - strip.span[0],
-            );
-            let held = by.slack(strips, &[strip], Point3::origin() + anchor);
+            let held = by.slack(&[strip], Point3::origin() + anchor * by.radius.get());
             [held.area.deriv.hi(), held.flux.deriv.hi()]
         }
     }
@@ -712,14 +796,12 @@ mod tests {
     /// other term is there to cover it. What the edge stands off its circle by
     /// is held still while the circle moves, which no face's own numbers do.
     ///
-    /// Mutants, each of [`Stretch::strip_rests`]: the circle's rate across
-    /// the axis left out, and along it; the offset's; the ratio's from the
-    /// flux; the span's; the anchor's. The ratio's from the area is none, for
-    /// it moves the circle and the offset along the axis and their terms were
-    /// over it on every strip drawn. Nor is the axis's: as it
-    /// turns alone, the circle's and the offset's parts across it and along
-    /// it move by all that the edge does against the spheroid, and the flux
-    /// does not move.
+    /// Mutants: the circle's rate across the axis left out, and along it;
+    /// the offset's, each way; the ratio's, by the flux; the span's; the
+    /// anchor's; the radius's scale in [`Stretch::slack`]; the parts taken
+    /// by an axis that stands still. The ratio's from the area is none: it
+    /// moves the circle and the offset along the axis, and their terms are
+    /// over it.
     #[test]
     fn each_of_a_strips_numbers_has_its_own_rate() {
         const OFF: f64 = 1e-7;
@@ -731,6 +813,7 @@ mod tests {
             round: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0].map(still),
             off: [0.0, 0.0, 0.0, OFF, 0.0, 0.0, 0.0, OFF, 0.0].map(still),
             axis: [0.0, 0.0, 1.0].map(still),
+            radius: 0.0,
             ratio: still(1.0),
             span: [0.2, 1.4].map(still),
             anchor: [0.3, 0.2, -0.9].map(still),
@@ -782,6 +865,11 @@ mod tests {
                 "the anchor",
                 moved(level, &|of| of.anchor[2][1] = 1.0),
                 [false, true],
+            ),
+            (
+                "the radius",
+                moved(aslant, &|of| of.radius = 1.0),
+                [true, true],
             ),
             (
                 "the axis",
@@ -838,6 +926,54 @@ mod tests {
                     one.lo() <= fine.hi() && fine.lo() <= one.hi(),
                     "{polar} {v} {across}: {one:?} {fine:?}"
                 );
+            }
+        }
+    }
+    /// **A join's rate holds the form's along it**, in each of its ends'
+    /// coordinates, in the axis and in the ratio, one at a time: against the
+    /// same by 256 pieces. One reading at the middle has another rate.
+    ///
+    /// Mutants, each of [`Stretch::join`]: no rate for what is left out; the
+    /// middle's and the join's, the axis's or the ratio's alone left out.
+    #[test]
+    fn a_joins_rate_holds_the_forms_along_it() {
+        /// The join's reading whole, or in `pieces` by their middles.
+        fn read<T: Decide>(at: impl Fn(usize, f64) -> T, of: [f64; 10], pieces: Option<u32>) -> T {
+            let n: [T; 10] = core::array::from_fn(|i| at(i, of[i]));
+            let point = |i: usize| Point3::new(n[i], n[i + 1], n[i + 2]);
+            let axis = Vec3::new(n[6], n[7], n[8]);
+            let aside = Vec3::new(T::one(), T::zero(), T::zero());
+            let radii = geom::SpheroidRadii::fixture(T::one(), n[9], Tol::witness());
+            let by = Stretch::of(Frame::new(Point3::origin(), axis, aside), radii);
+            let whole = whole_mean(n[9]);
+            let (p, q) = (point(0), point(3));
+            let Some(pieces) = pieces else {
+                return by.join(whole, (p, q)).0;
+            };
+            let step = (q - p) / T::from_f64(f64::from(pieces));
+            (0..pieces).fold(T::zero(), |sum, k| {
+                let from = p + step * T::from_f64(f64::from(k));
+                sum + by.join(whole, (from, from + step)).0
+            })
+        }
+        for ratio in [0.3, 1.5, 4.0] {
+            for (v, across) in [(0.3_f64, 0.6_f64), (1.2, 0.6)] {
+                let at = |v: f64, u: f64| [v.cos() * u.cos(), v.cos() * u.sin(), v.sin()];
+                let (p, q) = (
+                    at(v, 0.0),
+                    at(v + 1e-2 * (1.0 - across), 1e-2 * across / v.cos()),
+                );
+                let of = [p[0], p[1], p[2], q[0], q[1], q[2], 0.0, 0.0, 1.0, ratio];
+                for i in 0..of.len() {
+                    let moves = |j: usize| f64::from(u8::from(i == j));
+                    let fine = read(|j, x| Dual64::new(x, moves(j)), of, Some(256)).deriv;
+                    let held = read(|j, x| Dual::new(pt(x), pt(moves(j))), of, None).deriv;
+                    // The truth is an `f64`'s.
+                    assert!(
+                        held.lo() <= fine + 1e-14 && fine - 1e-14 <= held.hi(),
+                        "{ratio}, {v}, number {i}: {fine:e} outside {held:?}"
+                    );
+                }
             }
         }
     }
