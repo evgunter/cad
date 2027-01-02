@@ -2,11 +2,12 @@
 id: a-groove-ending-at-a-slot-beside-a-resting-block-refuses-in-one-tool-order
 kind: issue
 title: A top divided by a groove's line that ends at a slot, with a block resting beside it, refuses its names in one of six tool orders
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
 refs: [a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only]
+branch: partorder/corner-copies
 ---
 
 
