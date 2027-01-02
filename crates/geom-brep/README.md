@@ -275,12 +275,12 @@ accounting of the whole domain shows that none was missed.
   (`work/sectcone/the-sectors-read-a-plane-cone-pair-at-their-own-window.md`)
   and the interior-loop guard
   (`work/sectcone/the-guard-reads-plane-cone-on-its-own-classifier.md`).
-  *Not yet*: the box a caller hands to the search in space
-  can still cut a branch
-  (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
   (C5). Where a spline takes part, its boundary is solved first. Those
-  crossings, and nodes, are the only ends that a branch can have.
+  crossings, and nodes, are the only ends that a branch can have. Two
+  analytic surfaces whose ball holds their section have no boundary to
+  meet, and a branch that the region cuts ends where it crosses the
+  region's ball, wherever the march's steps happened to land.
 - **Where the section runs along a side of the wall**, no crossing is
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this

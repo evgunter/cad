@@ -151,9 +151,10 @@ pub(crate) fn normalize_shell(
     let chart_band = Some(file.band());
     crate::knot_split::split_c0_knots(solid, file, mint, sink)?;
     band_seam(solid, file, mint, sink)?;
-    // The walls' orientation is read first: an inverted cone wall holds
-    // its apex on the side its bit claims, and is refused as inverted,
-    // not cut.
+    // The walls' orientation is read first. An inverted cone wall this
+    // leaves, its outer loop no rectangle, holds its apex on the side its
+    // bit claims, and the singularity pass refuses it as inverted before
+    // it cuts.
     wall_inversion(solid, chart_band)?;
     singularity::singularity_vertices(solid, file, mint, sink)
 }
@@ -240,7 +241,7 @@ fn mint_band(
     let chart_band = Some(file.band());
     let face_id = solid.faces[fi].id;
     let surface = solid.surface(fi).clone();
-    let sense = solid.faces[fi].sense;
+    let drawn = solid.faces[fi].drawn();
     let Some(frame) = band_frame(&surface) else {
         return Err(StepImportError::Topology {
             id: face_id,
@@ -347,12 +348,11 @@ fn mint_band(
                    than guessing",
         });
     }
-    // The region's start rim: the loop the face's boundary traverses
-    // in +u when `same_sense` (the CCW rectangle's low edge), in −u
-    // when reversed — the region runs v-INCREASING from it (band_seam
-    // docs; for the torus this SELECTS the v-interval, wrapping
-    // allowed).
-    let ls = usize::from(rim[0].0 != sense);
+    // The region's start rim, the one with the face above it: a rim's
+    // left is above it where its use runs in +u. The region runs
+    // v-INCREASING from it (band_seam docs; for the torus this SELECTS the
+    // v-interval, wrapping allowed).
+    let ls = usize::from(!drawn.interior_is_on(rim[0].0));
     let le = 1 - ls;
     let (v_s, v_e) = (rim[ls].1, rim[le].1);
     if matches!(surface, Surface::Cone(_))
@@ -710,8 +710,9 @@ fn seam_vertex_on_loop(
 /// **The cylinder/cone wall orientation cross-check** (M6-6 rider, the
 /// torus check's pattern, read-only): a lateral face bounded by two
 /// rims whose stated `same_sense` disagrees with the winding of its
-/// own loop describes an inside-out solid. Adoption would carry the
-/// disagreement into a body verbatim (sense and traversal both copied)
+/// own loop ([`geom_brep::PolygonOrientation::of_face`]) describes an
+/// inside-out solid. Adoption would carry the disagreement into a body
+/// verbatim (sense and traversal both copied)
 /// and the kernel's tier-3 curved sense gate (check 6,
 /// `CurvedSenseInverted`) would refuse that body — but import returns
 /// certified bodies, so the honest surfacing is the whole-torus
@@ -722,17 +723,23 @@ fn seam_vertex_on_loop(
 /// its fundamental polygon: each rim's chart-`u` direction is sampled
 /// through the kernel's own chart inverse, and the CCW boundary of a
 /// chart rectangle traverses its low-`v` rim in `+u` (the high-`v` one
-/// in `−u`). `sense == ccw` is right-side-out; both ISO encodings
-/// (`.T.` CCW / `.F.` CW) adopt, the two inverted ones refuse. Scope
-/// is bounded to the shape the reading is exact on — a single-loop
-/// cylinder/cone face with exactly two distinct rims, opposite rim
-/// `u`-directions, distinct levels; anything else (one-rim caps,
+/// in `−u`). A winding that agrees with the sense is right-side-out; both
+/// ISO encodings (`.T.` CCW / `.F.` CW) adopt, the two inverted ones
+/// refuse. Scope
+/// is bounded to the shape the reading is exact on, a chart rectangle:
+/// a cylinder/cone face whose outer loop is generators and exactly two
+/// distinct rims, at distinct levels, with opposite `u`-directions. Two
+/// arcs beside any other edge may be the floor and ceiling of a slot
+/// between obliquely cut ends, which run the opposite way to a lower and
+/// an upper rim. Two rims that run the same way go round the axis
+/// together, the steps of a cone tip's base: the wall is on one side of
+/// both, and neither is its lower or upper rim. Anything but a rectangle
+/// (those walls, one-rim caps,
 /// unreadable charts, partial walls whose rims agree in direction) is
 /// left for the kernel's own ladder — which catches the CIRCLE-rimmed
-/// analytic class from below (executed on a three-rim wall). An
-/// ellipse-trimmed wall has no circle-rim pair to read here; the
-/// kernel's curved arm reads its side instead through the rotational
-/// quadrature lane's signed chart area, and refuses its flips
+/// analytic class from below (executed on a three-rim wall), and reads
+/// an ellipse-trimmed cylinder's side through the rotational quadrature
+/// lane's signed chart area, refusing its flips
 /// (`CurvedSenseInverted`; `step-export`'s `m6_6_sense_gate` rows).
 #[expect(
     clippy::disallowed_methods,
@@ -753,18 +760,19 @@ fn wall_inversion(
             continue;
         };
         // The rims: circle uses whose carrier axis is the surface axis
-        // (the torus check's `> 0.5` structural classifier).
+        // (the torus check's `> 0.5` structural classifier). A line on the
+        // wall is a generator, the rectangle's other two sides.
         let mut rims: Vec<(EdgeUse, f64, bool)> = Vec::new(); // (use, v, raises u)
         let mut readable = true;
         for use_ in &lp.uses {
             let spec = &solid.edges[&use_.edge];
-            let Curve3::Circle(the_circle @ geom::Circle { .. }) = spec.carrier else {
-                continue;
-            };
-            let frame = the_circle.frame();
-            let n_c = frame.axis();
-            if n_c.dot(axis).abs() <= 0.5 {
-                continue;
+            match &spec.carrier {
+                Curve3::Line(_) => continue,
+                Curve3::Circle(circle) if circle.frame().axis().dot(axis).abs() > 0.5 => {}
+                _ => {
+                    readable = false;
+                    break;
+                }
             }
             let Some(p) = chart_direction(
                 solid.surface_of(face),
@@ -790,14 +798,16 @@ fn wall_inversion(
             continue;
         };
         // Exact-shape gates: two DISTINCT rims at distinct levels,
-        // traversed in opposite chart-u directions (every coherent
-        // wall rectangle's property — a face outside it is not a clean
-        // reading and is left to the kernel gate).
+        // traversed in opposite chart-u directions, and generators alone
+        // beside them. A face outside them is not a clean reading and is
+        // left to the kernel gate.
         if !readable || ra.edge == rb.edge || va == vb || ru_a == ru_b {
             continue;
         }
-        let ccw = if va < vb { *ru_a } else { *ru_b };
-        if face.sense != ccw {
+        // The wall is above its lower rim, whose left is above it where its
+        // use runs in +u.
+        let lower_raises_u = if va < vb { *ru_a } else { *ru_b };
+        if !face.drawn().interior_is_on(lower_raises_u) {
             return Err(StepImportError::Topology {
                 id: face.id,
                 what: "an ORIENTATION-INVERTED cylinder/cone wall face: its stated same_sense \

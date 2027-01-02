@@ -3448,7 +3448,7 @@ mod tests {
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};
 
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
 
     use super::{Drafts, Edited, RowEdit, StepsEdit};
     use crate::forms::ShapeKind;
@@ -3494,7 +3494,7 @@ mod tests {
             name: StableName {
                 kind: EntityKind::Face,
                 node,
-                path: vec![RoleSeg::Cap(CapEnd::Start)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
             },
             node,
             body: 0,

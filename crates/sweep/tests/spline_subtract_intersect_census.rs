@@ -978,7 +978,7 @@ fn needle(h: f64) -> topo::Body<f64> {
 fn a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate() {
     // Pinned red since NEWVERBS's PR 10374: an aimed ray at the turned cavity
     // reads a side, so none is set aside, at the default ε and at 1e-6
-    // (`work/newverbs/a-wrong-sense-cavity-reads-no-ray-set-aside-since-pr-10374.md`).
+    // (`work/lettering/a-wrong-sense-cavity-reads-no-ray-set-aside-since-pr-10374.md`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
         &[geom_core::tolerance::DEFAULT_EPS, 1e-6],
