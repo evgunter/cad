@@ -616,44 +616,100 @@ fn the_section_through_the_pinch_places_the_holes_that_touch_there() {
 #[test]
 #[ignore = "probe"]
 fn probe_sweep() {
-    let seed: u64 = std::env::var("PSEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let seed: u64 = std::env::var("PSEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
     let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     let mut rnd = move |lo: f64, hi: f64| {
-        state ^= state << 13; state ^= state >> 7; state ^= state << 17;
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
         lo + (hi - lo) * ((state >> 11) as f64 / (1u64 << 53) as f64)
     };
     let mut tally = std::collections::BTreeMap::<String, usize>::new();
-    let n: usize = std::env::var("PN").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+    let n: usize = std::env::var("PN")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(40);
     for k in 0..n {
-        let beside: Ranges = [(rnd(0.3,0.9), rnd(1.1,1.9)), (rnd(0.5,0.95), rnd(1.6,2.2)), (rnd(0.05,0.3), rnd(0.35,0.6))];
-        let over: Ranges = [(rnd(0.3,0.9), rnd(1.1,1.9)), (rnd(0.05,0.3), rnd(0.35,0.6)), (rnd(0.5,0.95), rnd(2.3,2.9))];
-        let mut bars: Vec<Ranges> = match k % 5 { 0 => vec![beside], 1 => vec![over], 2 => vec![beside, over], 3 => FRAME.to_vec(), _ => { let mut f = FRAME.to_vec(); f.push(beside); f } };
-        if k % 2 == 1 { bars.reverse(); }
-        let voids: &'static [Ranges] = if k % 3 == 0 { &[IN_PRISM, IN_CUBE] } else { &[] };
+        let beside: Ranges = [
+            (rnd(0.3, 0.9), rnd(1.1, 1.9)),
+            (rnd(0.5, 0.95), rnd(1.6, 2.2)),
+            (rnd(0.05, 0.3), rnd(0.35, 0.6)),
+        ];
+        let over: Ranges = [
+            (rnd(0.3, 0.9), rnd(1.1, 1.9)),
+            (rnd(0.05, 0.3), rnd(0.35, 0.6)),
+            (rnd(0.5, 0.95), rnd(2.3, 2.9)),
+        ];
+        let mut bars: Vec<Ranges> = match k % 5 {
+            0 => vec![beside],
+            1 => vec![over],
+            2 => vec![beside, over],
+            3 => FRAME.to_vec(),
+            _ => {
+                let mut f = FRAME.to_vec();
+                f.push(beside);
+                f
+            }
+        };
+        if k % 2 == 1 {
+            bars.reverse();
+        }
+        let voids: &'static [Ranges] = if k % 3 == 0 {
+            &[IN_PRISM, IN_CUBE]
+        } else {
+            &[]
+        };
         let bars: &'static [Ranges] = Vec::leak(bars);
-        let joined = Joined { label: "probe", bars, voids };
+        let joined = Joined {
+            label: "probe",
+            bars,
+            voids,
+        };
         let Ok(body) = std::panic::catch_unwind(|| joined.body()) else {
-            *tally.entry("no operand".into()).or_default() += 1; continue;
+            *tally.entry("no operand".into()).or_default() += 1;
+            continue;
         };
         for m in 0..6 {
-            let nrm = if m == 0 { [1.0, 0.0, 0.0] } else if m == 1 { [-1.0, 0.0, 0.0] } else if m == 2 { [0.0,1.0,0.0] } else {
-                unit([rnd(-1.0,1.0), rnd(-1.0,1.0), rnd(-1.0,1.0)]) };
-            let at = Point3::new(1.0,1.0,1.0);
-            let plane = split_plane(at, Vec3::new(nrm[0],nrm[1],nrm[2]), t());
-            let c = nrm[0]+nrm[1]+nrm[2];
+            let nrm = if m == 0 {
+                [1.0, 0.0, 0.0]
+            } else if m == 1 {
+                [-1.0, 0.0, 0.0]
+            } else if m == 2 {
+                [0.0, 1.0, 0.0]
+            } else {
+                unit([rnd(-1.0, 1.0), rnd(-1.0, 1.0), rnd(-1.0, 1.0)])
+            };
+            let at = Point3::new(1.0, 1.0, 1.0);
+            let plane = split_plane(at, Vec3::new(nrm[0], nrm[1], nrm[2]), t());
+            let c = nrm[0] + nrm[1] + nrm[2];
             let kind = format!("{} m{}", k % 5, m.min(3));
             match split(&body, &plane, t()) {
-                Err(e) => { let d = format!("{e:?}"); let d: String = d.chars().take(70).collect();
+                Err(e) => {
+                    let d = format!("{e:?}");
+                    let d: String = d.chars().take(70).collect();
                     println!("REFUSED {k} {nrm:?} {d}");
-                    *tally.entry(format!("{kind} refused {d}")).or_default() += 1; }
+                    *tally.entry(format!("{kind} refused {d}")).or_default() += 1;
+                }
                 Ok(r) => {
                     for (part, cut) in [(&r.above, (nrm.map(|x| -x), -c)), (&r.below, (nrm, c))] {
-                        let SplitPart::Body(b) = part else { println!("WRONG empty {k}"); continue };
+                        let SplitPart::Body(b) = part else {
+                            println!("WRONG empty {k}");
+                            continue;
+                        };
                         let want = joined.volume_within(&[cut]);
                         let v = topo::test_support::pinned_volume("s", b, t()).volume;
-                        let ok = (v-want).abs() < 1e-8*want + 100.0*t().eps() && validate_geometric(b,t()).is_ok() && validate_pseudomanifold(b,b.records(),t()).is_ok();
-                        if !ok { println!("WRONG {k} {bars:?} {nrm:?} {v} {want}"); }
-                        *tally.entry(format!("{kind} {}", if ok {"ok"} else {"WRONG"})).or_default() += 1;
+                        let ok = (v - want).abs() < 1e-8 * want + 100.0 * t().eps()
+                            && validate_geometric(b, t()).is_ok()
+                            && validate_pseudomanifold(b, b.records(), t()).is_ok();
+                        if !ok {
+                            println!("WRONG {k} {bars:?} {nrm:?} {v} {want}");
+                        }
+                        *tally
+                            .entry(format!("{kind} {}", if ok { "ok" } else { "WRONG" }))
+                            .or_default() += 1;
                     }
                 }
             }
