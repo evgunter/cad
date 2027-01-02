@@ -478,8 +478,8 @@ fn an_edit_read_back_draws_in_the_font_written_at_its_seat() {
 /// one of its faces still says the same letter there.
 #[test]
 fn a_split_carries_a_text_and_the_names_of_its_letters() {
-    let (doc, profile, extrude) = raised("split", "104", 0.001);
-    let doc = fixture::place(doc, extrude).0;
+    let (doc, profile, extrude) = raised("split", "X", 0.001);
+    let doc = fixture::place(rewritten(&doc, "104").doc, extrude).0;
     let out = fixture::split_world(
         &doc,
         &[profile, extrude].into(),
@@ -490,6 +490,7 @@ fn a_split_carries_a_text_and_the_names_of_its_letters() {
     .expect("the split is accepted");
     let (was, now) = (ids(&doc), ids(&out.part));
     assert_eq!(now.len(), 3);
+    assert_ne!(was, now, "the part's characters are its own");
     let want: Vec<_> = was.iter().map(|id| out.char_map[id]).collect();
     assert_eq!(now, want);
     let renamed: BTreeSet<StableName> = (names(&doc, extrude).iter())
@@ -720,41 +721,6 @@ fn a_letter_is_never_served_for_another() {
     let (other, _, extrude) = raised_in_outlines("H");
     let unit = HEIGHT / 700.0;
     near(volume(&other, extrude), 400.0 * 700.0 * unit * unit * 0.001);
-}
-
-/// The same, of a name that a node holds: a shell opened at one glyph of a
-/// letter is not the one opened at another, nor at another outline of it.
-#[test]
-fn a_node_that_holds_a_letters_name_is_told_by_its_glyph_and_its_outline() {
-    for chars in ["e\u{301}", "i"] {
-        let (doc, _, extrude) = raised_in_outlines(chars);
-        let tops: Vec<StableName> = (names(&doc, extrude).into_iter())
-            .filter(|name| matches!(name.path[..], [RoleSeg::Cap(CapEnd::End, _)]))
-            .collect();
-        let [one, other] = &tops[..] else {
-            panic!("{chars} has two tops: {tops:?}")
-        };
-        let open = |name: &StableName| fixture::flat(vec![name.clone()]);
-        let (doc, shell) = insert(doc, Node::shell(extrude, len(0.0002), open(one)));
-        let prior = fixture::run(&doc, &EvalOptions::default());
-        let Node::Shell { open: reopened, .. } =
-            Node::<ProfileProgram<Formula>, Formula>::shell(extrude, len(0.0002), open(other))
-        else {
-            panic!("a shell")
-        };
-        let edit = DocEdit::SetShellOpen {
-            node: shell,
-            open: reopened,
-            fresh: Vec::new(),
-        };
-        let edited = step(&doc, &edit).doc;
-        let served = fixture::run_with_prior(&edited, &prior);
-        let served: BTreeSet<_> = (table(&served, shell).iter())
-            .map(|(name, _)| name.clone())
-            .collect();
-        assert_eq!(served, names(&edited, shell), "{chars}");
-        assert_ne!(served, names(&doc, shell), "{chars}");
-    }
 }
 
 /// Two programs whose texts stand by other anchors are not equal.

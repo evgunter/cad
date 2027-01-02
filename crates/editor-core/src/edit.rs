@@ -1694,7 +1694,12 @@ fn rewrite_text<P: crate::program::ProfilePayload>(
     if !own || doc.var(held).and_then(|held| held.def().text()).is_none() {
         return Ok(None);
     }
-    let def = lower_decl(doc, &Lowering::none(), &var, &VarDecl::Text((**text).clone()))?;
+    let def = lower_decl(
+        doc,
+        &Lowering::none(),
+        &var,
+        &VarDecl::Text((**text).clone()),
+    )?;
     doc.vars_mut().insert(held, Var::written(def));
     Ok(Some(held))
 }

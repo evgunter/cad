@@ -13221,6 +13221,57 @@ mod name_feed_tests {
         assert_eq!(keys.len(), 2 * regions.len());
     }
 
+    /// **Each part of a letter's name is in its key**, for its wall, its
+    /// corner and its cap: every character, the glyph and the contour.
+    #[test]
+    fn a_letters_name_is_in_its_key() {
+        use crate::{CharId, LetterRef, ProfileEdgeRef, ProfileVertexRef, RegionRef};
+        let step = crate::node::StepId::new(0, 3);
+        let letter = |chars: &[u64], glyph, contour| LetterRef {
+            chars: chars
+                .iter()
+                .map(|&n| CharId(crate::MintId::new(0, n)))
+                .collect(),
+            glyph,
+            contour,
+        };
+        let letters = [
+            letter(&[1], 0, 0),
+            letter(&[2], 0, 0),
+            letter(&[1, 2], 0, 0),
+            letter(&[1], 1, 0),
+            letter(&[1], 0, 1),
+        ];
+        let segs = |letter: &LetterRef| {
+            let (letter, segment) = (letter.clone(), 0);
+            let wall = ProfileEdgeRef::Letter {
+                step,
+                letter: letter.clone(),
+                segment,
+            };
+            let corner = ProfileVertexRef::Letter {
+                step,
+                letter: letter.clone(),
+                segment,
+            };
+            [
+                RoleSeg::Lateral(wall.into()),
+                RoleSeg::LateralEdge(corner),
+                RoleSeg::Cap(CapEnd::End, RegionRef::Letter { step, letter }),
+            ]
+        };
+        let keys: std::collections::BTreeSet<ContentKey> = (letters.iter())
+            .flat_map(segs)
+            .map(|seg| {
+                key(&StableName {
+                    path: vec![seg],
+                    ..leaf(1)
+                })
+            })
+            .collect();
+        assert_eq!(keys.len(), 3 * letters.len());
+    }
+
     /// `name` one level deeper, held in turn by each shape a segment
     /// holds a name in, beside payload the feed writes around it.
     fn wrap(name: StableName, level: usize) -> StableName {
