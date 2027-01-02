@@ -2085,13 +2085,18 @@ impl Within<'_, '_> {
         // not answer either, what the chart said of the bounds stands; and so
         // does the one bound that the file states outer, which only another
         // found to be outer contradicts.
-        if matches!(surface, Surface::Cone(_)) && inferred.as_ref().is_err_and(|e| !e.decided()) {
+        if let Some(along) = chart::AlongTheAxis::of(surface)
+            && inferred.as_ref().is_err_and(|e| !e.decided())
+        {
             let taken = |id, e: &EdgeSpec| self.taken(id, e, vertices);
-            let fine: Vec<chart::Ring> = bounds
-                .iter()
-                .map(|b| sampled(&b.uses, edges, PER_EDGE_ALONG_THE_AXIS, taken))
-                .collect::<Result<_, _>>()?;
-            match chart::outer_along_the_axis(surface, &fine, self.budget()) {
+            let fine = |along: Option<&chart::AlongTheAxis>| -> Result<Vec<_>, _> {
+                let ring = |b: &BoundSpec| {
+                    sampled(&b.uses, edges, (PER_EDGE_ALONG_THE_AXIS, along), taken)
+                };
+                bounds.iter().map(ring).collect()
+            };
+            let (rings, seen) = (fine(None)?, fine(Some(&along))?);
+            match chart::outer_along_the_axis(surface, (&rings, &seen), self.budget()) {
                 Err(refusal) if stated.len() == 1 || !refusal.decided() => {}
                 read => inferred = read,
             }
@@ -2804,7 +2809,7 @@ pub(crate) fn ring_samples(
     /// steps stay well inside the chart unwrapper's quarter-period
     /// window (τ/16 there), so a wrap is detected as a wrap.
     const PER_EDGE: usize = 16;
-    sampled(uses, edges, PER_EDGE, |_, e| (e.t0, e.t1))
+    sampled(uses, edges, (PER_EDGE, None), |_, e| (e.t0, e.t1))
 }
 
 /// Samples per edge of a cone's bound seen along its axis
@@ -2813,11 +2818,12 @@ pub(crate) fn ring_samples(
 const PER_EDGE_ALONG_THE_AXIS: usize = 256;
 
 /// [`ring_samples`] at `per_edge` to an edge, each over its `span`, and more
-/// where a side between two does not follow a spline ([`chart::Ring::followed`]).
+/// where a side between two does not follow a spline ([`chart::Ring::followed`]):
+/// the run itself, or as it is seen `along` a cone's axis.
 fn sampled(
     uses: &[EdgeUse],
     edges: &BTreeMap<u64, EdgeSpec>,
-    per_edge: usize,
+    (per_edge, along): (usize, Option<&chart::AlongTheAxis>),
     span: impl Fn(u64, &EdgeSpec) -> (f64, f64),
 ) -> Result<chart::Ring, StepImportError> {
     /// How many times a side between two samples is halved.
@@ -2835,6 +2841,19 @@ fn sampled(
             what: "internal: an edge use without a resolved edge",
         })?;
         let (t0, t1) = span(use_.edge, spec);
+        // A spline is seen as the spline of its control points so seen.
+        let spline = match (&spec.carrier, along) {
+            (geom::Curve3::Nurbs(n), Some(along)) => {
+                Some(std::sync::Arc::new(n.map_points(|p| along.point(p))))
+            }
+            (geom::Curve3::Nurbs(n), None) => Some(std::sync::Arc::clone(n)),
+            _ => None,
+        };
+        let eval = |t: f64| match (&spline, along) {
+            (Some(spline), _) => spline.eval(t),
+            (None, Some(along)) => along.point(spec.carrier.eval(t)),
+            (None, None) => spec.carrier.eval(t),
+        };
         let at = |k: usize| {
             #[allow(clippy::cast_precision_loss)]
             let f = k as f64 / per_edge as f64;
@@ -2847,11 +2866,12 @@ fn sampled(
             // The sides still to walk, the next one last.
             let mut sides = vec![(at(k), at(k + 1), 0)];
             while let Some((a, b, halved)) = sides.pop() {
-                let from = spec.carrier.eval(a);
-                let chord = from.distance(spec.carrier.eval(b));
-                let arc = match &spec.carrier {
-                    geom::Curve3::Nurbs(n) => n.length_upper_bound(a, b),
-                    geom::Curve3::Periodic(n) => n.length_upper_bound(a, b),
+                let from = eval(a);
+                let chord = from.distance(eval(b));
+                let arc = match (&spline, &spec.carrier) {
+                    (Some(n), _) => n.length_upper_bound(a, b),
+                    // None longer than the run itself is seen.
+                    (None, geom::Curve3::Periodic(n)) => n.length_upper_bound(a, b),
                     // A conic's sixteenth is followed by its side.
                     _ => chord,
                 };

@@ -584,6 +584,35 @@ fn a_ringed_cone_wall_cut_by_its_apex_reads_back() {
     }
 }
 
+/// **A narrow cone cut through its apex, its pocket's sides hyperbolas**,
+/// which a file states as splines and which seen along the axis are a
+/// twentieth of their length: the bounds are told apart where none is stated
+/// outer. A file states a hyperbola to ε.
+#[test]
+fn a_ringed_narrow_cone_wall_with_hyperbola_sides_reads_back() {
+    // As small as the kernel cuts it at the run's ε: on a larger one the spline
+    // has more spans, and a length read span by span is nearer its own.
+    let high = if tol().eps() < 1e-7 { 0.1 } else { 20.0 };
+    let base = high * 3.0_f64.to_radians().tan();
+    let cone = turned_about_y(&[(0.0, 0.0), (base, 0.0), (0.0, high)], Revolution::Full);
+    let beside = at_rest(&ts::brick((-1.0, 0.0), (-1.0, 1.0), (-1.0, 1.0), tol()));
+    let half = at_rest(&cut(&cone, &beside));
+    let (across, up) = ((0.01 * base, 0.03 * base), (0.1 * high, 0.95 * high));
+    let bar = at_rest(&ts::brick(across, up, (0.01 * base, 1.0), tol()));
+    let native = cut(&half, &bar);
+    let text = exported(&native);
+    for (how, file) in [
+        ("outer unsaid", File::of(&text).unstated()),
+        (
+            "the pocket first",
+            File::of(&text).unstated().reversed_bounds(),
+        ),
+    ] {
+        let read = reads_back_counted(how, &native, &file.text());
+        holds_the_volume(how, &read, &native);
+    }
+}
+
 /// **A pocket whose edges are trimmed out of longer splines** reads as the
 /// pocket does: half a cone cut through its apex, in a file that draws two
 /// sides of the pocket on splines that run past it both ways. Sampled over
