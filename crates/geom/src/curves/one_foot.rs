@@ -503,6 +503,26 @@ fn proved<V: Decide<Value = V>>(
     t: f64,
     hold: Option<(f64, f64)>,
 ) -> FootSearch {
+    p7_old::CALLS.with(|c| c.set(c.get() + 1));
+    match p7_old::mode() {
+        1 => return p7_old::old_proved(reads, q, t, hold),
+        2 => {
+            let ((old, new), _) = detached(|| (p7_old::old_proved(reads, q, t, hold), proved_new(reads, q, t, hold)));
+            let (o, n) = (format!("{old:?}"), format!("{new:?}"));
+            p7_old::say(&if o == n { "same\n".into() } else { format!("DIFF t={t:e} hold={hold:?} {} OLD {o} NEW {n}\n", V::NAME) });
+        }
+        _ => {}
+    }
+    proved_new(reads, q, t, hold)
+}
+
+/// The search under review.
+fn proved_new<V: Decide<Value = V>>(
+    reads: &Reads<'_, V>,
+    q: Point3<V>,
+    t: f64,
+    hold: Option<(f64, f64)>,
+) -> FootSearch {
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
     let residual = |t: f64| residual_at(reads, q, t);
     let at_end = |which: HeldEnd, place: f64| {
@@ -548,17 +568,20 @@ fn proved<V: Decide<Value = V>>(
     // `t` leaves room for, down while it is still proved, or up until it is.
     let bracket_about = |t: f64| {
         let first = first_widening(foot_equation(q, (reads.jet)(t)), t);
+        let first = match p7_old::mutant() { 1 => 0, 2 => BRACKET_TRIES - 1, 3 => (first + 3).min(BRACKET_TRIES - 1), 4 => first / 2, _ => first };
         let Some(mut narrowest) = bracket_at(t, first) else {
-            if end_open(t) {
+            if p7_old::mutant() != 5 && (p7_old::mutant() == 6 && hold.is_some_and(|(lo, hi)| t == lo || t == hi) || end_open(t)) {
                 return None;
             }
+            if p7_old::mutant() == 7 { return None; }
             return (first + 1..BRACKET_TRIES).find_map(|w| bracket_at(t, w));
         };
-        for narrower in (0..first).rev() {
+        for narrower in (0..first).rev().take(match p7_old::mutant() { 8 => 0, 9 => 1, _ => 99 }) {
             let Some(proved) = bracket_at(t, narrower) else {
                 break;
             };
-            splice_superseded(core::mem::replace(&mut narrowest, proved).1);
+            let wide = core::mem::replace(&mut narrowest, proved).1;
+            if p7_old::mutant() == 10 { splice(wide) } else { splice_superseded(wide) }
         }
         Some(narrowest)
     };
@@ -605,8 +628,8 @@ fn first_widening<V: Decide>((along, fall): (V, V), t: f64) -> usize {
     let far = along
         .structure_ends()
         .map(geom_core::Ends::pair)
-        .map_or(f64::NAN, |(lo, hi)| lo.abs().max(hi.abs()));
-    let root = far / mid(fall).abs();
+        .map_or(f64::NAN, |(lo, hi)| if p7_old::mutant() == 12 { lo.abs().min(hi.abs()) } else { lo.abs().max(hi.abs()) });
+    let root = far / if p7_old::mutant() == 11 { mid(fall) } else { mid(fall).abs() };
     if root.is_nan() {
         return 0;
     }
@@ -1245,3 +1268,7 @@ fn the_named_mutant_is_a_site() {
         "ONE_FOOT_MUTANT names no site: {MUTANT:?}"
     );
 }
+
+#[cfg(test)]
+mod p7_probe;
+mod p7_old;
