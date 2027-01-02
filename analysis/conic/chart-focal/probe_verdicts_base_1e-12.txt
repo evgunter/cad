@@ -1,0 +1,40 @@
+FOCAL far=0e0 delta=1e-1 a=4.214e0: certified env=6.5700e-16 res=9.0366e-16
+FOCAL far=0e0 delta=1e-2 a=4.207e1: certified env=1.0512e-14 res=3.6168e-15
+FOCAL far=0e0 delta=1e-3 a=4.207e2: certified env=6.7502e-14 res=3.2229e-14
+FOCAL far=0e0 delta=1e-4 a=4.207e3: certified env=6.0396e-13 res=4.8216e-13
+FOCAL far=0e0 delta=1e-5 a=4.207e4: Escalated { check: MapResidual, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(4.496212224606853e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some(
+FOCAL far=0e0 delta=1e-6 a=4.207e5: Escalated { check: MapResidual, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(9.993693708069572e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some(
+FOCAL far=0e0 delta=1e-7 a=4.207e6: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=0e0 delta=1e-8 a=4.207e7: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=0e0 delta=1e-9 a=4.207e8: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=0e0 delta=1e-10 a=4.207e9: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e3 delta=1e-1 a=4.214e0: certified env=6.6566e-14 res=1.1369e-13
+FOCAL far=1e3 delta=1e-2 a=4.207e1: certified env=8.0543e-14 res=0.0000e0
+FOCAL far=1e3 delta=1e-3 a=4.207e2: certified env=6.6332e-14 res=5.6843e-14
+FOCAL far=1e3 delta=1e-4 a=4.207e3: certified env=5.6843e-13 res=4.2916e-13
+FOCAL far=1e3 delta=1e-5 a=4.207e4: Escalated { check: MapResidual, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(4.455958468785414e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some(
+FOCAL far=1e3 delta=1e-6 a=4.207e5: Escalated { check: MapResidual, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(9.99539435739883e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("
+FOCAL far=1e3 delta=1e-7 a=4.207e6: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e3 delta=1e-8 a=4.207e7: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e3 delta=1e-9 a=4.207e8: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e3 delta=1e-10 a=4.207e9: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e6 delta=1e-1 a=4.214e0: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e6 delta=1e-2 a=4.207e1: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e6 delta=1e-3 a=4.207e2: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e6 delta=1e-4 a=4.207e3: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e6 delta=1e-5 a=4.207e4: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e6 delta=1e-6 a=4.207e5: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e6 delta=1e-7 a=4.207e6: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e6 delta=1e-8 a=4.207e7: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e6 delta=1e-9 a=4.207e8: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e6 delta=1e-10 a=4.207e9: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e9 delta=1e-1 a=4.214e0: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e9 delta=1e-2 a=4.207e1: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e9 delta=1e-3 a=4.207e2: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e9 delta=1e-4 a=4.207e3: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e9 delta=1e-5 a=4.207e4: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e9 delta=1e-6 a=4.207e5: image-refused Incidence(IncidenceRefusal(Decided { chart: Cone, carrier: Ellipse, why: "the conic's points are not on the cone (its distance from the cone at a sample is past
+FOCAL far=1e9 delta=1e-7 a=4.207e6: ResidualExceeded { check: MapResidual, sample: 3 }
+FOCAL far=1e9 delta=1e-8 a=4.207e7: ResidualExceeded { check: Envelope, sample: 0 }
+FOCAL far=1e9 delta=1e-9 a=4.207e8: ResidualExceeded { check: MapResidual, sample: 0 }
+FOCAL far=1e9 delta=1e-10 a=4.207e9: ResidualExceeded { check: MapResidual, sample: 0 }
