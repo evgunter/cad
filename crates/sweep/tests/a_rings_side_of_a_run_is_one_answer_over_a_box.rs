@@ -195,7 +195,9 @@ fn a_ring_beside_a_seam_is_tied_and_keeps_what_its_paths_left_open() {
     let zero = Band::linear(Tol::witness()).unwrap().zero();
     let tied = topo::RingPathRead::RingTied.erased();
     let aslant = [0.95, 0.07, 0.03];
-    for ring in [aslant, [0.2, 0.0006, 0.0003]] {
+    // A cap as narrow as stands clear of the ball at this tolerance.
+    let narrow = 3e-4 * (Tol::witness().eps() / 1e-9).sqrt().max(1.0);
+    for ring in [aslant, [0.2, 2.0 * narrow, narrow]] {
         for share in [-0.9, -0.45, 0.0, 0.05, 0.45, 0.9] {
             let log = a_capped_ball_cut_by_its_seam(ring, share * zero);
             let said = log.verdicts.iter().find(|v| v.predicate == tied);
