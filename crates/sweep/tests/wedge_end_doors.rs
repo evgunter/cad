@@ -222,9 +222,9 @@ fn a_split_tangent_to_a_rounded_shoulder_cuts_at_a_seam() {
                 ends.iter().all(on_the_ruling),
                 "{side}: a tangent edge off the ruling, {ends:?}"
             );
-            // The section plane against a cylinder is jet-determinate
-            // (κ_rel = 1/r), so the must-carry rule demands the
-            // intrinsic description over the seam's CURRENT pair.
+            // The seam is a ruling of the cylinder and a line of the
+            // section plane, a row of both charts, and states it over
+            // its CURRENT pair.
             let e = piece.get_edge(edge).unwrap();
             let face_surface = |he| {
                 let face = piece.face_of_half_edge(he).unwrap();
@@ -237,12 +237,14 @@ fn a_split_tangent_to_a_rounded_shoulder_cuts_at_a_seam() {
                 .and_then(|g| g.certified())
                 .expect("the seam is described")
                 .description();
-            let geom_brep::EdgeDescription::TangentIntersection { pair, .. } = *description else {
-                panic!("{side}: the seam stores {description:?}, not its intrinsic tangency");
-            };
+            assert!(
+                description.shared_row().is_some(),
+                "{side}: the seam stores {description:?}, not its faces' row"
+            );
             assert_eq!(
-                pair, faces,
-                "{side}: the seam's tangency names its two faces"
+                description.pair(),
+                Some(faces),
+                "{side}: the seam's row names its two faces"
             );
             seams += 1;
         }
@@ -299,8 +301,8 @@ fn a_split_tangent_to_a_rounded_shoulder_swaps_with_its_normal() {
 /// sagitta at the faces' extent (`topo::wedge_reach`): the wall's
 /// quarter arc and the section's width reach past the radius, so the
 /// arm is the radius and the sagitta `1/2` at every depth. Every depth
-/// stores the intrinsic tangency, both pieces tier-3 valid with their
-/// closed-form volumes; the depths are the ones that put a sagitta
+/// determines the locus and stores the row that the wall and the section
+/// share, both pieces tier-3 valid with their closed-form volumes; the depths are the ones that put a sagitta
 /// levered at the ruling's own length under, in and over the band
 /// (multiples of `√(2ε)`, 2% either side of each boundary).
 #[test]
@@ -366,12 +368,10 @@ fn a_split_tangent_to_a_thin_shoulder_describes_its_ruling_by_the_rule() {
                     .expect("the seam is described")
                     .description();
                 assert!(
-                    matches!(
-                        description,
-                        geom_brep::EdgeDescription::TangentIntersection { pair: named, .. }
-                            if *named == geom_brep::SurfacePair::new(pair[0], pair[1])
-                    ),
-                    "{label}: {side}'s seam is the wall's and the section's tangency, got \
+                    description.shared_row().is_some()
+                        && description.pair()
+                            == Some(geom_brep::SurfacePair::new(pair[0], pair[1])),
+                    "{label}: {side}'s seam is the wall's and the section's row, got \
                      {description:?}"
                 );
                 seams += 1;
@@ -383,14 +383,15 @@ fn a_split_tangent_to_a_thin_shoulder_describes_its_ruling_by_the_rule() {
 
 /// **A cut across a tangent seam describes each piece by the rule over
 /// the piece.** The `y < 1` piece of the shoulder cut at its seam (the
-/// unit cylinder's ruling `x = 0, y = 1`, `κ_rel = 1`, stored as the
-/// intrinsic tangency) is cut again by `z = 1 − d` (both normals) and
-/// `z = d`, so the seam splits into a long piece and one of length `d`.
-/// The rule levers each piece's sagitta at its faces' extent
+/// unit cylinder's ruling `x = 0, y = 1`, `κ_rel = 1`) is cut again by
+/// `z = 1 − d` (both normals) and `z = d`, so the seam splits into a long
+/// piece and one of length `d`. A seam stored as its faces' row leaves two
+/// pieces of the row ([`seam_forms`]). Of one stated as their tangency,
+/// the rule levers each piece's sagitta at its faces' extent
 /// (`topo::wedge_reach`), and the short piece's wall and section still
 /// run the shoulder's width, past the radius: both pieces keep the
-/// intrinsic tangency, tier-3 valid with their closed-form volumes, at
-/// the lengths that put a sagitta levered at the piece's own length
+/// tangency. Either way they are tier-3 valid with their closed-form
+/// volumes, at the lengths that put a sagitta levered at the piece's own length
 /// under, in and over the band (multiples of `√(2ε)`, 1% either side
 /// of each boundary).
 #[test]
@@ -406,88 +407,133 @@ fn a_cut_across_a_tangent_seam_describes_each_piece_by_the_rule() {
     else {
         panic!("material on the wall's side of the seam")
     };
-    let wall = wall;
-    for c in [
-        0.25,
-        0.5,
-        0.99,
-        1.01,
-        1.5,
-        0.99 * root_k,
-        1.01 * root_k,
-        4.0,
-        8.0,
-    ] {
-        let d = c * unit;
-        for (z, up) in [(1.0 - d, 1.0), (1.0 - d, -1.0), (d, 1.0), (d, -1.0)] {
-            let label = format!("d = {c}·√(2ε) = {d:e}, z = {z}, normal {up}·z");
-            let plane = topo::test_support::split_plane(
-                Point3::new(0.0, 0.0, z),
-                Vec3::new(0.0, 0.0, up),
-                tol(),
-            );
-            let result = topo::split(&wall, &plane, tol());
-            let halves = result.unwrap_or_else(|e| panic!("{label}: the seam cuts, got {e:?}"));
-            // The plane's normal side holds `z > cut` for `+z`.
-            let heights = if up > 0.0 { [1.0 - z, z] } else { [z, 1.0 - z] };
-            for (height, part) in heights.into_iter().zip([&halves.above, &halves.below]) {
-                let piece = part
-                    .body()
-                    .unwrap_or_else(|| panic!("{label}: both sides hold material"));
-                assert_eq!(
-                    topo::validate_geometric(piece, tol()),
-                    Ok(()),
-                    "{label}: the {height:e} piece is tier-3 valid"
+    for (form, wall) in seam_forms(&wall) {
+        for c in [
+            0.25,
+            0.5,
+            0.99,
+            1.01,
+            1.5,
+            0.99 * root_k,
+            1.01 * root_k,
+            4.0,
+            8.0,
+        ] {
+            let d = c * unit;
+            for (z, up) in [(1.0 - d, 1.0), (1.0 - d, -1.0), (d, 1.0), (d, -1.0)] {
+                let label = format!("{form}, d = {c}·√(2ε) = {d:e}, z = {z}, normal {up}·z");
+                let plane = topo::test_support::split_plane(
+                    Point3::new(0.0, 0.0, z),
+                    Vec3::new(0.0, 0.0, up),
+                    tol(),
                 );
-                let volume =
-                    topo::test_support::pinned_volume("the measured body", piece, tol()).volume;
-                assert!(
-                    (volume - area * height).abs() <= 1e-9 * area * height,
-                    "{label}: the {height:e} piece holds {volume:e}, want {:e}",
-                    area * height
-                );
-                let point = |v| *piece.get_point(piece.get_vertex(v).unwrap().point).unwrap();
-                let surface_of = |he| {
-                    let face = piece.face_of_half_edge(he).unwrap();
-                    piece.get_face(face).unwrap().surface
-                };
-                let on_the_ruling = |p: Point3<f64>| p.x.abs() <= eps && (p.y - 1.0).abs() <= eps;
-                let seams: Vec<_> = piece
-                    .edges()
-                    .filter(|(ek, e)| {
-                        let (start, end) = piece.edge_vertices(*ek).unwrap();
-                        on_the_ruling(point(start))
-                            && on_the_ruling(point(end))
-                            && [e.he_plus, e.he_minus].into_iter().any(|he| {
-                                piece.get_surface(surface_of(he)).unwrap().kind()
-                                    == geom::SurfaceKind::Cylinder
-                            })
-                    })
-                    .map(|(_, e)| e.clone())
-                    .collect();
-                let [seam] = &seams[..] else {
-                    panic!(
-                        "{label}: the {height:e} piece has one seam, got {}",
-                        seams.len()
-                    )
-                };
-                let curve = piece
-                    .get_curve_geom(seam.curve)
-                    .and_then(|g| g.certified())
-                    .expect("the seam is described");
-                let faces = [surface_of(seam.he_plus), surface_of(seam.he_minus)];
-                assert!(
-                    matches!(
-                        curve.description(),
-                        geom_brep::EdgeDescription::TangentIntersection { pair, .. }
-                            if *pair == geom_brep::SurfacePair::new(faces[0], faces[1])
-                    ),
-                    "{label}: the {height:e} piece keeps the tangency of its faces, got {:?}",
-                    curve.description()
-                );
+                let result = topo::split(&wall, &plane, tol());
+                let halves = result.unwrap_or_else(|e| panic!("{label}: the seam cuts, got {e:?}"));
+                // The plane's normal side holds `z > cut` for `+z`.
+                let heights = if up > 0.0 { [1.0 - z, z] } else { [z, 1.0 - z] };
+                for (height, part) in heights.into_iter().zip([&halves.above, &halves.below]) {
+                    let piece = part
+                        .body()
+                        .unwrap_or_else(|| panic!("{label}: both sides hold material"));
+                    assert_eq!(
+                        topo::validate_geometric(piece, tol()),
+                        Ok(()),
+                        "{label}: the {height:e} piece is tier-3 valid"
+                    );
+                    let volume =
+                        topo::test_support::pinned_volume("the measured body", piece, tol()).volume;
+                    assert!(
+                        (volume - area * height).abs() <= 1e-9 * area * height,
+                        "{label}: the {height:e} piece holds {volume:e}, want {:e}",
+                        area * height
+                    );
+                    let point = |v| *piece.get_point(piece.get_vertex(v).unwrap().point).unwrap();
+                    let surface_of = |he| {
+                        let face = piece.face_of_half_edge(he).unwrap();
+                        piece.get_face(face).unwrap().surface
+                    };
+                    let on_the_ruling =
+                        |p: Point3<f64>| p.x.abs() <= eps && (p.y - 1.0).abs() <= eps;
+                    let seams: Vec<_> = piece
+                        .edges()
+                        .filter(|(ek, e)| {
+                            let (start, end) = piece.edge_vertices(*ek).unwrap();
+                            on_the_ruling(point(start))
+                                && on_the_ruling(point(end))
+                                && [e.he_plus, e.he_minus].into_iter().any(|he| {
+                                    piece.get_surface(surface_of(he)).unwrap().kind()
+                                        == geom::SurfaceKind::Cylinder
+                                })
+                        })
+                        .map(|(_, e)| e.clone())
+                        .collect();
+                    let [seam] = &seams[..] else {
+                        panic!(
+                            "{label}: the {height:e} piece has one seam, got {}",
+                            seams.len()
+                        )
+                    };
+                    let curve = piece
+                        .get_curve_geom(seam.curve)
+                        .and_then(|g| g.certified())
+                        .expect("the seam is described");
+                    let description = curve.description();
+                    let faces = [surface_of(seam.he_plus), surface_of(seam.he_minus)];
+                    assert_eq!(
+                        (arm_of(description), description.pair()),
+                        (form, Some(geom_brep::SurfacePair::new(faces[0], faces[1]))),
+                        "{label}: the {height:e} piece keeps what the seam states, over its faces"
+                    );
+                }
             }
         }
     }
+}
+
+/// How a description states its edge: a row that two charts share apart
+/// from any other `Intersection`.
+fn arm_of(description: &geom_brep::EdgeDescription<f64>) -> &'static str {
+    match description {
+        geom_brep::EdgeDescription::OnPair { .. } => "OnPair",
+        geom_brep::EdgeDescription::Chart(_) => "Chart",
+        row @ geom_brep::EdgeDescription::Intersection { .. } if row.shared_row().is_some() => {
+            "SharedRow"
+        }
+        geom_brep::EdgeDescription::Intersection { .. } => "Intersection",
+        geom_brep::EdgeDescription::TangentIntersection { .. } => "TangentIntersection",
+        geom_brep::EdgeDescription::Scaffold(_) => "Scaffold",
+    }
+}
+
+/// The shoulder's wall piece with its seam in the two forms that stand at
+/// rest, by [`arm_of`]: the row that its faces share, as the cut stores it,
+/// and their tangency, stated by hand.
+fn seam_forms(wall: &topo::AtRestBody<f64>) -> [(&'static str, topo::AtRestBody<f64>); 2] {
+    let seam = shoulder_seam_edge(wall);
+    let row = wall
+        .get_curve_geom(wall.get_edge(seam).unwrap().curve)
+        .and_then(topo::CurveGeom::certified)
+        .unwrap();
+    assert_eq!(
+        arm_of(row.description()),
+        "SharedRow",
+        "as the cut stores it"
+    );
+    let tangency = row.restated_as(geom_brep::EdgeDescriptionSpec::TangentIntersection {
+        pair: row.description().pair().expect("the row names its pair"),
+        witness: row.mid_point(),
+    });
+    let mut restated = topo::Body::clone(wall);
+    restated
+        .set_edge_curve(seam, tangency, tol())
+        .expect("the tangency certifies");
+    [
+        ("SharedRow", wall.clone()),
+        (
+            "TangentIntersection",
+            finished("the wall, its seam a tangency", restated, tol()),
+        ),
+    ]
 }
 
 /// The shoulder seam a piece holds: its description's arm, and the kinds
@@ -511,19 +557,15 @@ fn shoulder_seam(piece: &Body<f64>) -> (&'static str, Vec<geom::SurfaceKind>) {
         .get_curve_geom(seam.curve)
         .and_then(|g| g.certified())
         .expect("the seam is described");
-    let (arm, mut kinds) = match curve.description() {
-        geom_brep::EdgeDescription::OnPair { pair } => ("OnPair", pair.keys().map(kind).to_vec()),
-        geom_brep::EdgeDescription::Chart(chart) => ("Chart", vec![kind(chart.surface)]),
-        geom_brep::EdgeDescription::Intersection { pair, .. } => {
-            ("Intersection", pair.keys().map(kind).to_vec())
-        }
-        geom_brep::EdgeDescription::TangentIntersection { pair, .. } => {
-            ("TangentIntersection", pair.keys().map(kind).to_vec())
-        }
-        geom_brep::EdgeDescription::Scaffold(_) => ("Scaffold", Vec::new()),
+    let description = curve.description();
+    let mut kinds = match description {
+        geom_brep::EdgeDescription::Chart(chart) => vec![kind(chart.surface)],
+        other => other
+            .pair()
+            .map_or_else(Vec::new, |pair| pair.keys().map(kind).to_vec()),
     };
     kinds.sort_by_key(|k| format!("{k:?}"));
-    (arm, kinds)
+    (arm_of(description), kinds)
 }
 
 /// **One locus, one description, whichever door made it.** The thin
@@ -532,7 +574,7 @@ fn shoulder_seam(piece: &Body<f64>) -> (&'static str, Vec<geom::SurfaceKind>) {
 /// seam (a cut at `z = d`, `d = ½√(2ε)`) are the same geometric locus —
 /// a short ruling of the unit cylinder against its tangent plane,
 /// between faces that run past the radius — and both store it as the
-/// tangency of those two surfaces.
+/// row that those two surfaces share.
 #[test]
 fn the_shoulder_seam_stores_one_description_through_the_chord_and_split_edge() {
     let short = 0.5 * (2.0 * tol().eps()).sqrt();
@@ -550,18 +592,18 @@ fn the_shoulder_seam_stores_one_description_through_the_chord_and_split_edge() {
     let pieces = topo::split(&wall, &plane, tol()).expect("the seam cuts short");
     let by_split_edge = pieces.below.body().expect("the short piece");
     let want = (
-        "TangentIntersection",
+        "SharedRow",
         vec![geom::SurfaceKind::Cylinder, geom::SurfaceKind::Plane],
     );
     assert_eq!(
         shoulder_seam(chord.above.body().expect("material above")),
         want,
-        "the chord's seam is the tangency"
+        "the chord's seam is the row"
     );
     assert_eq!(
         shoulder_seam(by_split_edge),
         want,
-        "split_edge's short piece is the same tangency"
+        "split_edge's short piece is the same row"
     );
 }
 
@@ -585,11 +627,12 @@ fn cap_at(piece: &Body<f64>, height: f64) -> topo::FaceKey {
     cap
 }
 
-/// **An offset that lengthens the seam keeps the tangency.** The thin
-/// shoulder's chord seam (`h = ½√(2ε)`) is the intrinsic tangency, its
-/// wedge levered at the faces' extent; it is re-anchored when either
-/// cap moves out by `d = c·√(2ε)`, the seam then `h + d` long, and the
-/// body is valid at rest with the seam still the tangency.
+/// **An offset that lengthens the seam keeps what it states.** The thin
+/// shoulder's chord seam (`h = ½√(2ε)`) is its faces' row, or their
+/// tangency stated by hand, its wedge levered at the faces' extent
+/// ([`seam_forms`]); it is re-anchored when either cap moves out by
+/// `d = c·√(2ε)`, the seam then `h + d` long, and the body is valid at
+/// rest with the seam stated as it was.
 #[test]
 fn an_offset_cap_re_asks_the_shoulder_pair_over_its_new_length() {
     let h = 0.5 * (2.0 * tol().eps()).sqrt();
@@ -599,50 +642,47 @@ fn an_offset_cap_re_asks_the_shoulder_pair_over_its_new_length() {
         .body()
         .expect("material on the wall's side")
         .clone();
-    assert_eq!(
-        shoulder_seam(&wall).0,
-        "TangentIntersection",
-        "the short seam is the tangency"
-    );
     // Lengthened to `(½ + c)·√(2ε)`, past the band's `√K` at K = 10 at
     // every ε row (an absolute `d` of a millimetre is in band at 1e-6).
-    for height in [0.0, h] {
-        for d in [4.0, 16.0].map(|c| c * (2.0 * tol().eps()).sqrt()) {
-            let label = format!("the cap at z = {height:e} moved out by {d:e}");
-            let mut body = topo::Body::clone(&wall);
-            topo::replace_faces_offset(
-                &mut body,
-                &[cap_at(&wall, height)],
-                d,
-                tol(),
-                geom_core::WorkAllowance::ONE,
-            )
-            .unwrap_or_else(|e| panic!("{label}: the offset builds, got {e:?}"));
-            assert_eq!(
-                topo::test_support::validate_completed(&body, tol()),
-                Ok(()),
-                "{label}: the body is valid at rest"
-            );
-            assert_eq!(
-                shoulder_seam(&body),
-                (
-                    "TangentIntersection",
-                    vec![geom::SurfaceKind::Cylinder, geom::SurfaceKind::Plane]
-                ),
-                "{label}: the lengthened seam is the determinate tangency"
-            );
+    for (form, wall) in seam_forms(&wall) {
+        for height in [0.0, h] {
+            for d in [4.0, 16.0].map(|c| c * (2.0 * tol().eps()).sqrt()) {
+                let label = format!("{form}, the cap at z = {height:e} moved out by {d:e}");
+                let mut body = topo::Body::clone(&wall);
+                topo::replace_faces_offset(
+                    &mut body,
+                    &[cap_at(&wall, height)],
+                    d,
+                    tol(),
+                    geom_core::WorkAllowance::ONE,
+                )
+                .unwrap_or_else(|e| panic!("{label}: the offset builds, got {e:?}"));
+                assert_eq!(
+                    topo::test_support::validate_completed(&body, tol()),
+                    Ok(()),
+                    "{label}: the body is valid at rest"
+                );
+                assert_eq!(
+                    shoulder_seam(&body),
+                    (
+                        form,
+                        vec![geom::SurfaceKind::Cylinder, geom::SurfaceKind::Plane]
+                    ),
+                    "{label}: the lengthened seam states what it did"
+                );
+            }
         }
     }
 }
 
-/// **A join of the seam's pieces keeps the tangency.** The wall piece
-/// of a shoulder `7·√(2ε)` deep carries its seam as the intrinsic
-/// tangency; `split_edge` cuts two pieces `d = c·√(2ε)` long off its
-/// start, each still the tangency (its faces run past the radius, the
-/// wedge's arm), and the join takes the seam back to one tangency,
-/// valid at rest.
+/// **A join of the seam's pieces keeps what they state.** The wall piece
+/// of a shoulder `7·√(2ε)` deep carries its seam as its faces' row, or as
+/// their tangency stated by hand ([`seam_forms`]); `split_edge` cuts two
+/// pieces `d = c·√(2ε)` long off its start, each stated as the seam was
+/// (its faces run past the radius, the wedge's arm), and the join takes
+/// the seam back to one edge so stated, valid at rest.
 #[test]
-fn a_join_of_the_seams_pieces_keeps_the_tangency() {
+fn a_join_of_the_seams_pieces_keeps_what_they_state() {
     let unit = (2.0 * tol().eps()).sqrt();
     let ruling = |piece: &Body<f64>| -> Vec<EdgeKey> {
         let eps = tol().eps();
@@ -660,49 +700,51 @@ fn a_join_of_the_seams_pieces_keeps_the_tangency() {
     let description = |piece: &Body<f64>, e: EdgeKey| {
         let curve = piece.get_edge(e).unwrap().curve;
         let c = piece.get_curve_geom(curve).unwrap().certified().unwrap();
-        (format!("{:?}", c.description()), c.params())
+        (arm_of(c.description()), c.params())
     };
-    for c in [0.4, 0.9] {
-        let d = c * unit;
-        let label = format!("d = {c}·√(2ε)");
-        let mut body = topo::split(&shoulder(7.0 * unit), &shoulder_cut(), tol())
-            .expect("the shoulder cuts at its seam")
-            .above
-            .body()
-            .expect("material on the wall's side")
-            .clone()
-            .into_body();
-        let [seam] = ruling(&body)[..] else {
-            panic!("{label}: one seam")
-        };
-        let cut = |body: &mut Body<f64>, e: EdgeKey, len: f64| {
-            let (_, (t0, t1)) = description(body, e);
-            body.split_edge(e, t0 + (t1 - t0) * (d / len), tol())
-                .unwrap_or_else(|err| panic!("{label}: the seam splits, got {err:?}"))
-                .new_edge
-        };
-        let rest = cut(&mut body, seam, 7.0 * unit);
-        cut(&mut body, rest, 7.0 * unit - d);
-        let tangent = |body: &Body<f64>| {
-            ruling(body)
-                .into_iter()
-                .map(|e| description(body, e).0.starts_with("TangentIntersection"))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            tangent(&body),
-            [true; 3],
-            "{label}: every piece is the tangency"
-        );
-        let band = geom_core::Band::linear(tol()).unwrap();
-        body.join_edges(band, tol())
-            .unwrap_or_else(|e| panic!("{label}: the pieces join, got {e:?}"));
-        assert_eq!(
-            topo::validate_geometric(&body, tol()),
-            Ok(()),
-            "{label}: valid at rest"
-        );
-        assert_eq!(tangent(&body), [true], "{label}: one tangency seam");
+    let wall = topo::split(&shoulder(7.0 * unit), &shoulder_cut(), tol())
+        .expect("the shoulder cuts at its seam")
+        .above
+        .body()
+        .expect("material on the wall's side")
+        .clone();
+    for (form, wall) in seam_forms(&wall) {
+        for c in [0.4, 0.9] {
+            let d = c * unit;
+            let label = format!("{form}, d = {c}·√(2ε)");
+            let mut body = wall.clone().into_body();
+            let [seam] = ruling(&body)[..] else {
+                panic!("{label}: one seam")
+            };
+            let cut = |body: &mut Body<f64>, e: EdgeKey, len: f64| {
+                let (_, (t0, t1)) = description(body, e);
+                body.split_edge(e, t0 + (t1 - t0) * (d / len), tol())
+                    .unwrap_or_else(|err| panic!("{label}: the seam splits, got {err:?}"))
+                    .new_edge
+            };
+            let rest = cut(&mut body, seam, 7.0 * unit);
+            cut(&mut body, rest, 7.0 * unit - d);
+            let arms = |body: &Body<f64>| {
+                ruling(body)
+                    .into_iter()
+                    .map(|e| description(body, e).0)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                arms(&body),
+                [form; 3],
+                "{label}: every piece states the seam's"
+            );
+            let band = geom_core::Band::linear(tol()).unwrap();
+            body.join_edges(band, tol())
+                .unwrap_or_else(|e| panic!("{label}: the pieces join, got {e:?}"));
+            assert_eq!(
+                topo::validate_geometric(&body, tol()),
+                Ok(()),
+                "{label}: valid at rest"
+            );
+            assert_eq!(arms(&body), [form], "{label}: one seam, stated as it was");
+        }
     }
 }
 
@@ -1323,8 +1365,8 @@ fn a_nested_aligned_touch_answers_every_op() {
 
 /// **A thin shoulder's seam is clean at its build ε.** The wall piece
 /// of a shoulder `c·√(2ε)` deep (`c ≤ 1`, where a sagitta levered at the
-/// ruling's own length would be zero-side) stores its seam as the
-/// tangency of faces that run past the radius, and tier 3 reads the
+/// ruling's own length would be zero-side) stores its seam as the row of
+/// faces that run past the radius, and tier 3 reads the
 /// body at the ε it was built at.
 #[test]
 fn a_thin_shoulders_seam_is_clean_at_its_build_eps() {
@@ -1339,8 +1381,8 @@ fn a_thin_shoulders_seam_is_clean_at_its_build_eps() {
             .into_body();
         assert_eq!(
             shoulder_seam(&wall).0,
-            "TangentIntersection",
-            "c = {c}: the seam is the tangency"
+            "SharedRow",
+            "c = {c}: the seam is its faces' row"
         );
         assert_eq!(
             topo::validate_geometric(&wall, tol()),
@@ -1371,7 +1413,7 @@ fn shoulder_seam_edge(piece: &Body<f64>) -> EdgeKey {
 
 /// **A conventional form stated over a determinate tangency is a
 /// defect** (the third review's witness). The shoulder `3√K·√(2ε)` deep
-/// stores its seam as the intrinsic tangency; restated by hand as the
+/// stores its seam as its faces' row; restated by hand as the
 /// pair, or as a derived image in the plane's chart
 /// (`Body::set_edge_curve`, which certifies incidence alone), tier 3
 /// reads the rule determinate and refuses `TangentNotIntrinsic`: the
@@ -1385,17 +1427,14 @@ fn a_conventional_form_stated_over_a_determinate_tangency_is_a_defect() {
         .body()
         .expect("material on the wall's side")
         .clone();
-    assert_eq!(shoulder_seam(&wall).0, "TangentIntersection");
+    assert_eq!(shoulder_seam(&wall).0, "SharedRow");
     let seam = shoulder_seam_edge(&wall);
     let curve = wall
         .get_curve_geom(wall.get_edge(seam).unwrap().curve)
         .and_then(topo::CurveGeom::certified)
         .unwrap()
         .clone();
-    let pair = curve
-        .description()
-        .pair()
-        .expect("the tangency names its pair");
+    let pair = curve.description().pair().expect("the row names its pair");
     let plane = pair
         .keys()
         .into_iter()

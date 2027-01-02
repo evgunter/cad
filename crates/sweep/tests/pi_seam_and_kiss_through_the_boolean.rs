@@ -7,7 +7,7 @@
 //!   the same radius on its top cap): the two walls meet G1 along the
 //!   rim circle, wedge π. The boolean verifies the walls' seam by its
 //!   witness, and the union BUILDS in both orders: the tube and the
-//!   half ball, the rim minted `TangentIntersection` — the same body as
+//!   half ball, the rim stored as the two walls' row — the same body as
 //!   the capsule revolved from one profile with its joint authored.
 //!   `∖` and `∩` part the two at the rim: the tube, the half ball, and
 //!   empty.
@@ -191,16 +191,16 @@ fn tube_and_half_ball_volume() -> f64 {
     PI * R * R * H + 2.0 / 3.0 * PI * R.powi(3)
 }
 
-/// The edges of `b` described `TangentIntersection`.
-fn tangent_intersections(b: &Body<f64>) -> Vec<topo::EdgeKey> {
+/// The edges of `b` between two walls that touch along it, each stated as
+/// the row that the walls' charts share.
+fn touching_rows(b: &Body<f64>) -> Vec<topo::EdgeKey> {
+    let marks = topo::contact_marks(b, Tol::witness()).expect("marks derive at rest");
     b.edges()
-        .filter(|(_, e)| {
-            matches!(
-                b.get_curve_geom(e.curve)
+        .filter(|(k, e)| {
+            marks.get(*k) == Some(&topo::ContactMark::Tangent)
+                && b.get_curve_geom(e.curve)
                     .and_then(|g| g.certified())
-                    .map(|c| c.description()),
-                Some(geom_brep::EdgeDescription::TangentIntersection { .. })
-            )
+                    .is_some_and(|c| c.description().shared_row().is_some())
         })
         .map(|(k, _)| k)
         .collect()
@@ -215,8 +215,8 @@ fn tangent_intersections(b: &Body<f64>) -> Vec<topo::EdgeKey> {
 /// inside the tube's carrier.
 ///
 /// The body is the tube and the half ball, exactly: the two discs
-/// removed as interior, the rim minted once as two `TangentIntersection`
-/// semicircles, and nothing else of either operand touched. It is the
+/// removed as interior, the rim minted once as two
+/// semicircles, each the walls' row, and nothing else of either operand touched. It is the
 /// same body, census and volume, as the capsule revolved from ONE
 /// profile with its joint authored
 /// ([`a_g1_joint_authored_inside_one_profile_is_the_seams_union`]).
@@ -242,7 +242,7 @@ fn the_sphere_capped_tube_builds_as_a_seam() {
             "{label}: two walls, one sphere face, the floor disc"
         );
         assert_eq!(records, [0; 6], "{label}: no contact survives a union");
-        let rims = tangent_intersections(&body);
+        let rims = touching_rows(&body);
         assert_eq!(
             rims.len(),
             2,

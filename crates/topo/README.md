@@ -424,9 +424,10 @@ Its material fills half a turn. It belongs to the result and not to the
 operands, since one tangent pair can leave a seam under a union, a knife
 edge under a cut, and nothing at all. Where what a `Junction` needs holds, the
 pair is one. The seam keeps the rim's own description:
-the row that both walls share, where it is a row of two analytic walls'
-charts or a side of two spline walls'; `TangentIntersection` where `κ_rel` is clear of zero along it; and
-otherwise the pair of surfaces. A row's curve is known in advance, so no
+the row that both walls share, where it is a side of two spline walls'
+charts; where `κ_rel` is clear of zero along it, the row of two analytic
+walls' charts, or `TangentIntersection` where it is no row; and otherwise
+the pair of surfaces. A row's curve is known in advance, so no
 second order is asked of it: its certificate holds each wall's side to the
 edge, at the edge's own parameter, and reads the touch along the whole of it.
 A side that runs along the edge at another speed refuses there. *Not yet*: a

@@ -238,7 +238,7 @@ listed above was re-worded in this row's PR to follow that reading.
 ### Item 4, M9-3 join emission: done for line loci, moved for circles
 
 - **Line loci are built.** A wedge-2π rim builds through the union with
-  no declaration: `m9_3_zip::kissing_rounds_rim_unions_and_carries_the_tangent_intersection`
+  no declaration: `m9_3_zip::kissing_rounds_rim_unions_and_carries_its_walls_row`
   produces one fused rim edge, `TangentIntersection`, marked `Tangent`,
   tier-3 valid, with additive volume. C7 records the wedge-0 junction
   along a line locus as built through the ON-edge lane.

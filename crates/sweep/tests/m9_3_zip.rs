@@ -128,10 +128,9 @@ fn two_peg_plate_union_is_exactly_additive() {
 // kissing externally along one ruling, opposite outward normals there
 // (the parallel-cylinder witness lane), mated by a planar Rest with
 // the wall pairs Tangent. The rim survives the zip
-// as the wedge-2π kiss, a slit interior to material, and carries the
-// INTRINSIC
-// `TangentIntersection` description (the D6 smooth ladder's mint —
-// the jet is determinate: κ_rel = 1/r + 1/r definite).
+// as the wedge-2π kiss, a slit interior to material, and states the row
+// that the two walls' charts share (the jet is determinate:
+// κ_rel = 1/r + 1/r definite).
 // -------------------------------------------------------------------
 
 /// Sketch frame: sketch x → world z, sketch y → world x, extrusion
@@ -182,7 +181,7 @@ fn quarter_round_above() -> AtRestBody<f64> {
 }
 
 #[test]
-fn kissing_rounds_rim_unions_and_carries_the_tangent_intersection() {
+fn kissing_rounds_rim_unions_and_carries_its_walls_row() {
     let a = quarter_round_below();
     let b = quarter_round_above();
     let va = mass_properties(
@@ -234,9 +233,9 @@ fn kissing_rounds_rim_unions_and_carries_the_tangent_intersection() {
     );
 
     // The rim: the seam edges between the two cylinder walls — the
-    // wedge-2π kiss — carry the INTRINSIC tangency
-    // description on their line carrier (D6's smooth ladder; U2's
-    // taxonomy, no new variant).
+    // wedge-2π kiss — state the row that the two walls' charts share on
+    // their line carrier. That says where the edge lies; that the walls
+    // touch along it is read, below.
     let face_kind = |he| {
         body.get_half_edge(he)
             .and_then(|h| body.get_loop(h.parent_loop))
@@ -253,11 +252,8 @@ fn kissing_rounds_rim_unions_and_carries_the_tangent_intersection() {
         {
             rim_edges.push(k);
             assert!(
-                matches!(
-                    c.description(),
-                    geom_brep::EdgeDescription::TangentIntersection { .. }
-                ),
-                "the kissing rim is intrinsically described: {:?}",
+                c.description().shared_row().is_some(),
+                "the kissing rim is its walls' row: {:?}",
                 c.description()
             );
         }

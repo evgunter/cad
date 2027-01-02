@@ -1,14 +1,15 @@
 //! **A tangency piece beside a pair piece of one seam joins, and the
 //! joined edge stores what the must-carry rule reads over it**
-//! (`topo::boolean::edge_join`, the carrier arm). The seam is the
-//! rounded shoulder's tangent ruling (the unit cylinder against its
-//! tangent plane, `wedge_end_doors`' fixture), cut in two by
-//! `split_edge`; one piece is restated by hand as the pair, the
-//! description `split_edge` stores on a piece whose own span reads the
-//! rule under-determined. The two are one curve through their vertex,
-//! so the join makes them one edge, asks the rule over the whole
-//! ruling, and stores the tangency it demands, valid at rest: the
-//! hand-stated pair was a defect before the join, and is gone after it.
+//! (`topo::boolean::edge_join`, the carrier arm). The seam is the rounded shoulder's tangent ruling (the
+//! unit cylinder against its tangent plane, `wedge_end_doors`' fixture),
+//! which the cut stores as the row that the two share. It is restated by
+//! hand as their tangency and cut in two by `split_edge`; one piece is
+//! restated as the pair, the description `split_edge` stores on a piece
+//! whose own span reads the rule under-determined. The two are one curve
+//! through their vertex, so the join makes them one edge, asks the rule
+//! over the whole ruling, and stores the tangency it demands, valid at
+//! rest: the hand-stated pair was a defect before the join, and is gone
+//! after it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -84,6 +85,9 @@ fn arm(body: &Body<f64>, e: EdgeKey) -> &'static str {
     match curve(body, e).description() {
         geom_brep::EdgeDescription::TangentIntersection { .. } => "TangentIntersection",
         geom_brep::EdgeDescription::OnPair { .. } => "OnPair",
+        d @ geom_brep::EdgeDescription::Intersection { .. } if d.shared_row().is_some() => {
+            "SharedRow"
+        }
         geom_brep::EdgeDescription::Intersection { .. } => "Intersection",
         geom_brep::EdgeDescription::Chart(_) => "Chart",
         geom_brep::EdgeDescription::Scaffold(_) => "Scaffold",
@@ -97,21 +101,21 @@ fn a_tangency_piece_beside_a_pair_piece_joins_into_the_tangency() {
     let [seam] = ruling(&body)[..] else {
         panic!("one seam on the ruling")
     };
-    assert_eq!(
-        arm(&body, seam),
-        "TangentIntersection",
-        "the seam is the tangency"
-    );
-    let (t0, t1) = curve(&body, seam).params();
+    let row = curve(&body, seam);
+    assert_eq!(arm(&body, seam), "SharedRow", "the seam is its walls' row");
+    let pair = row.description().pair().expect("the row names its pair");
+    let (t0, t1) = row.params();
+    let tangency = row.restated_as(geom_brep::EdgeDescriptionSpec::TangentIntersection {
+        pair,
+        witness: row.mid_point(),
+    });
+    body.set_edge_curve(seam, tangency, tol())
+        .expect("the tangency certifies");
     let piece = body
         .split_edge(seam, t0 + (t1 - t0) * 0.3, tol())
         .expect("the seam splits")
         .new_edge;
     let stated = curve(&body, piece);
-    let pair = stated
-        .description()
-        .pair()
-        .expect("the piece names its pair");
     body.set_edge_curve(piece, stated.restated_on_pair(pair), tol())
         .expect("the pair certifies by incidence");
     let mut arms: Vec<_> = ruling(&body).into_iter().map(|e| arm(&body, e)).collect();

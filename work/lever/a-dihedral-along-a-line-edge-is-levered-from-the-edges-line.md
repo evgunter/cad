@@ -80,6 +80,11 @@ tangency's certificate did not hold: the split's section and the Boolean's
 smooth seam. Both state the row that the two charts share, as the sweeps do.
 PR 7619's text lands with it, as one text with PR 7948's.
 
+A blend still writes its contact edge as a `TangentIntersection`
+(`crates/sweep/src/blend/surgery.rs`), and a split, a join or an offset of an
+edge keeps what the edge states. A blend touches its support by construction,
+so its certificate reads no angle, and no refusal was found there.
+
 **Left:** the readers that need a class or a side for their own decision lever
 it at the farther face's reach, or at the wall's own, and not at the narrower
 face's run from the edge's line:

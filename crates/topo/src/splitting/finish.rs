@@ -3927,6 +3927,39 @@ mod smooth_arm_rows {
         }
     }
 
+    /// **A section edge whose pairing is undecided is stated as its walls'
+    /// row where its faces run on**: the lean of
+    /// [`a_refused_pairing_ends_as_the_pairing_decision`]'s 30° row, on a
+    /// neighbour of radius 1. That radius levers the pairing, and the faces'
+    /// whole reach, which is longer, levers whether they run on. Red if a
+    /// wedge that its stations leave undecided is refused without asking
+    /// whether the edge is a row.
+    #[test]
+    fn an_undecided_pairing_over_faces_that_run_on_is_a_row() {
+        let SectionEdge {
+            mut body,
+            face,
+            edge,
+            s_other,
+            mid,
+            along,
+            ..
+        } = section_edge();
+        let (sin, cos) = 30.0_f64.to_radians().sin_cos();
+        let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
+        *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
+            frame: geom::Frame::new(mid - lean, along, lean),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let band = Band::new(0.75, 0.9).unwrap();
+        super::describe_section_boundary(&mut body, face, band, tol())
+            .unwrap_or_else(|e| panic!("the faces run on: {e:?}"));
+        let curve = body.get_edge(edge).unwrap().curve;
+        let curve = body.get_curve_geom(curve).unwrap().certified().unwrap();
+        let row = curve.description().shared_row();
+        assert!(row.is_some(), "stated as {:?}", curve.description());
+    }
+
     /// **A tangency that no longer determines its locus is restated.**
     /// The edge first stores a certified `TangentIntersection` over its
     /// current pair (the neighbour a cylinder ALONG the edge, κ_rel =

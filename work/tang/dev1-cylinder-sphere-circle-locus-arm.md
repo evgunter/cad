@@ -70,7 +70,7 @@ The blocker named here, `declared-cusps-second-order-wedge-arm`, no
 longer gates this row. Its re-read against main found that the
 line-locus cusp edge this row was banked behind builds: a wedge-2π rim
 unions with no declaration
-(`m9_3_zip::kissing_rounds_rim_unions_and_carries_the_tangent_intersection`),
+(`m9_3_zip::kissing_rounds_rim_unions_and_carries_its_walls_row`),
 and C7 records the wedge-0 junction along a line locus as built
 through the ON-edge lane. What remains of that row's boolean half is
 the material-crescent line form
