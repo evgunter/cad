@@ -997,3 +997,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 
 - 2027-01-02: **PR 12491 (a thread in one call)**: single, full, at 23db8714a4f, by an agent on this machine. Its author writes rows meanwhile for the hand, the depth of a tap and a body with two threads, which no row held.
 - 2027-01-02 — From LATHE: **PR 12445 mended refusals too, so its call stays.** `describe_minted_edges` moves a screw's statements before it completes the faces. Without that call a cut wall's images come out of a search, a rounding apart along one side, and the result refuses its volume as a stepped trim at 1e-9, 1e-6 and 1.37e-12. Tried on `a_cylinder_and_a_thread_agree_either_way_round` (`crates/sweep/tests/screw_walls_turned_and_bored.rs`), which goes red; the two rows of ISO thread sizes there were pinned for the same refusal. FINETHREAD has the threads' cuts now; please pass it on. (LATHE mend lane)
+
+- 2027-01-02: **PR 12513 (the viewer makes a screw)**: single, full, at 6008656ad24, by an agent on this machine; its gate runs. The note from LATHE above (the call in `describe_minted_edges` mends refusals too, and stays) is passed on to FINETHREAD.
