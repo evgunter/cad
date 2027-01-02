@@ -2,10 +2,11 @@
 id: a-face-between-a-hole-and-a-plug-that-touches-its-sides-is-refused-for-a-ring-that-meets-its-outline
 kind: issue
 title: A plate united with a plug and a frame that touch along lines refuses, since the floor between them keeps the plug's outline as a ring that meets its own outer loop
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: H
+closed: 2027-01-02
 ---
 
 **Found** by the review of PR 11167, whose generator puts frames and plugs
@@ -47,3 +48,8 @@ lines.
 touches its outline: at the vertex where both have one, and at one put into
 the outer edge where it has none. The volumes are 41.75 and 48.25.
 
+**Closed.** All four refusals build, 41.75 and 48.25 among them. The two unions build since main's `cefe9fe16d0` (PR 12180):
+two cycles of a face that touch are joined at a vertex (`boolean/one_cycle.rs`, which came with `3ac759d1da6`), and a face
+that its boundary cuts apart at a recorded point is divided there (`boolean/cut_apart.rs`). The cut of the lump out of a
+plate, flush and through, still refused there from two touches on (`PinchCornerCrossed`): two of the face's corners are one
+vertex then, which no record names. It is divided at such a vertex too now.

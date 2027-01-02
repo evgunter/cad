@@ -5280,7 +5280,7 @@ fn normal_read<T: Real>(
 ///
 /// `None` where the strut lies on one hole; `Some` of the Euler
 /// operators' refusals.
-fn close_strut<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn close_strut<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     outer: crate::entity::LoopKey,
     made: crate::euler::MevCreated,
@@ -5294,17 +5294,7 @@ fn close_strut<T: Decide + crate::props::AtRestPolicy>(
         if lp != outer {
             return Err(None);
         }
-        let ring = body
-            .kemr_minting(made.he_plus, made.he_minus, tol)
-            .map_err(|e| Some(e.into()))?
-            .ring;
-        // The piece is the face's own region on its own chart, not a hole
-        // of it promoted: it keeps the face's side.
-        let piece = body
-            .mfkrh_piece_minting(ring, tol)
-            .map_err(|e| Some(e.into()))?
-            .face;
-        return Ok(Some(piece));
+        return divide_across(body, made, tol).map(Some).map_err(Some);
     }
     let (ring, he) = if lp == outer {
         (lm, made.he_minus)
@@ -5315,6 +5305,23 @@ fn close_strut<T: Decide + crate::props::AtRestPolicy>(
         .map_err(|e| Some(e.into()))?;
     body.kef_minting(he, tol).map_err(|e| Some(e.into()))?;
     Ok(None)
+}
+
+/// **Divides a face across the strut `made`, both of whose halves are on one of its
+/// loops**, and returns the piece: the cycle that `he_plus` parts off. It is the
+/// face's own region on its own chart, not a hole of it promoted, so it keeps the
+/// face's side.
+///
+/// # Errors
+///
+/// The Euler operators' refusals.
+pub(super) fn divide_across<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    made: crate::euler::MevCreated,
+    tol: Tol,
+) -> Result<FaceKey, BooleanError> {
+    let ring = body.kemr_minting(made.he_plus, made.he_minus, tol)?.ring;
+    Ok(body.mfkrh_piece_minting(ring, tol)?.face)
 }
 
 /// Whether a record puts `v` inside an edge.
