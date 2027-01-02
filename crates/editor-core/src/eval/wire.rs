@@ -1722,7 +1722,7 @@ fn value_as<'v, T: topo::AtRestPolicy + Decide>(
 ///
 /// [`NodeErrorKind::WrongOperand`] for a member that holds no body.
 pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
-    family: RecipeNodeId,
+    family: &super::FamilyResult<T>,
     member: &super::NodeValue<T>,
     port: u8,
 ) -> Result<super::FamilyPlace<T>, NodeErrorKind> {
@@ -1751,16 +1751,16 @@ pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
             carry: member.carry.clone(),
             names: names(),
         }),
-        // A port past a one-body member's one is a split's.
-        (_, Some(_)) => Err(wrong_operand(member, family, super::family::SPLIT)),
-        _ => Err(wrong_operand(member, family, super::family::BODY)),
+        // An axis or a space beside the member's body.
+        (_, Some(_)) => Err(not_of_bodies(family)),
+        _ => Err(wrong_operand(member, family.node, super::family::BODY)),
     }
 }
 
-/// **The refusal of a family that is not of bodies**, read by place
-/// alone ([`super::FamilyResult::bodies_of_family`]): a family of splits,
-/// of measures or of anything else, whose members are not one body each,
-/// in the family's own word.
+/// **The refusal of a family that is not of bodies**, in the family's
+/// own word: one read by place alone whose members are not one body each
+/// ([`super::FamilyResult::bodies_of_family`]), or one read at a port
+/// where its members hold an axis or a space ([`member_port`]).
 pub(super) fn not_of_bodies<T: topo::AtRestPolicy + Decide>(
     family: &super::FamilyResult<T>,
 ) -> NodeErrorKind {
@@ -1785,7 +1785,7 @@ pub(super) fn gather_bodies<T: topo::AtRestPolicy + Decide>(
         .members
         .iter()
         .map(|(at, member)| {
-            member_port(family.node, member, port).map(|place| super::FamilyPlace {
+            member_port(family, member, port).map(|place| super::FamilyPlace {
                 at: at.clone(),
                 ..place
             })
@@ -2243,8 +2243,8 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
 }
 
 /// **The line a revolve or a screw turns about**, in its section's
-/// coordinates: the one reading a revolve's body ([`wire_revolve`]), its
-/// `axis` output ([`pose`]) and a screw's body ([`wire_screw`]) share. A
+/// coordinates: the one reading a revolve's body ([`wire_revolve`]), a
+/// screw's ([`wire_screw`]) and either's `axis` output ([`pose`]) share. A
 /// line along a piece is the piece's own start and ray, as its profile's
 /// finished outline drew them, read in `results`, the view of the seat the line is read at; an axis moved is through the
 /// point its slides reach, `vals` holding its numbers, along the axis
@@ -4934,10 +4934,11 @@ fn selection_table<T: topo::AtRestPolicy + Decide>(
     let Some((family, at)) = member else {
         return Ok(read_table(value_as(results, at, super::family::BODY)?));
     };
-    let (_, own) = results.member(*family, at)?;
+    let held = results.holder(*family, at)?;
+    let (_, own) = member_at(*family, &held.members, at)?;
     // The member's own names at the port the selection reads: a split's
     // half's own, at its half's port.
-    let place = member_port(*family, own, port)?;
+    let place = member_port(held, own, port)?;
     if place.body.is_none() {
         return Err(NodeErrorKind::EmptyOperand { input: *family });
     }
