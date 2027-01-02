@@ -303,8 +303,8 @@ fn distributed_plate() -> ProfileDoc {
         slide: editor_core::straight(),
     });
     // Each hole joins the plate's space where it is drawn.
-    let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
-    let hole_b = r.against(plate, hole_b, &editor_core::Frame::IDENTITY);
+    let hole_a = r.against(plate, hole_a, &geom_core::RigidMotion::identity());
+    let hole_b = r.against(plate, hole_b, &geom_core::RigidMotion::identity());
     let ev = evaluate::<f64>(
         &r.doc,
         None,
@@ -600,6 +600,13 @@ fn every_registered_assertion_holds_over_the_certified_leaves_within_budget() {
                         entry.name,
                         node.0,
                         report.render()
+                    ),
+                    AssertionVerdict::Releases(_) | AssertionVerdict::LeastDraft(_) => assert_eq!(
+                        verdict.holds(),
+                        Some(true),
+                        "{}: claim node {} over a certified leaf: {verdict:?}",
+                        entry.name,
+                        node.0
                     ),
                 }
             }
@@ -922,6 +929,13 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// profile's record came to hold each pair of segments' answer
 /// (`profile::Gate::SegmentsMeet`) in place of the readings that settled it.
 ///
+/// All four keys moved, and not the filter (`dropped=1` held on both), when
+/// the certificate of a line in two planes came to ask incidence alone: of
+/// each such edge, 36 on the neck and 12 on `plain_distance`, its seven
+/// stations' `geom_brep::WedgeRead::Arm` and `geom_brep::WedgeRead::Wedge`
+/// and its one `geom_brep::ContactRead::Crossing` left the vector, and no
+/// other row moved.
+///
 /// All four keys hold a profile's joint rows ahead of its pair rows, since
 /// the form of a nearly round ellipse arc is chosen between the two
 /// (`profile::validate`, step 2b). The key hashes the rows in order, and
@@ -931,6 +945,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// All four keys moved, and not the filter (`dropped=1` held on both), when an
 /// edge that is a crease as a whole came to record that and its sign, and none
 /// of its stations (C7): the stations' rows left the vector.
+///
+/// `min_clearance_neck`'s full key moved, and not the filter
+/// (`dropped=1` held, its certifying key and `plain_distance` unmoved),
+/// when a cap's name came to say its region (`Cap(end, region)`): its
+/// mint and its rows spell one. With the region left out of the mint's
+/// preimage, the key is the one held before.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();

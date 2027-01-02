@@ -19,9 +19,9 @@ is a reason to re-measure, not a blocker by name.
    and what it costs, over the tour, `demos/wild` and the suites. It
    lands when it refuses no valid body and its price is under the CI
    bar, which the census of 18 Nov says needs the carry.
-2. `the-f64-cavity-gate-refuses-thirty-two-valid-shells` (P0, E) is
-   parked: on main it refuses two valid shells (EMBEDCHART's shallow
-   dome, EMBEDWALK's near-pinched torus, both P0 on their slates).
+2. `the-f64-cavity-gate-refuses-thirty-two-valid-shells` (P0) is
+   SHELL's since 2026-12-29 (`work/shell/`), which measures it on main
+   and lands the switch.
 
 The assembly row (P1) and its probe findings are BYPIECE's
 (`work/bypiece/`); only its pin 4 reads lane C.

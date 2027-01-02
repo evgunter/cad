@@ -9,7 +9,7 @@ cost: M
 ---
 
 Found while answering stop 14 of
-`work/splice/a-loft-cut-in-two-does-not-unite-again.md`.
+`work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`.
 
 ## What
 

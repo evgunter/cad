@@ -1,11 +1,13 @@
 ---
 id: a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face
 kind: issue
-title: "A torus cut by a plane off its axis refuses its two halves' union: the cut edge, left between two faces of the one torus, is not carried as smooth"
-status: open
+title: A torus cut by a plane through its hole refuses its two halves' union at a curved pierce
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P0
 cost: M
+branch: splice/torus-halves
 ---
 
 Found by the lane on `a-ball-cut-by-a-rod-combines-with-neither-again`,
@@ -57,7 +59,9 @@ same union, a circle about the torus's axis, is asked first and passes.
 
 ## Done when
 
-The union is the torus, `4π²`, in both orders at 1e-6, 1e-9 and 1e-12.
+The union of the halves cut at `x = 0.5` is the torus, `4π²`, in both orders at
+1e-6, 1e-9 and 1.37e-12, with a row. The other cuts are done or held elsewhere:
+the last section says which.
 
 ## Read 2026-12-26 (nothing run)
 
@@ -68,3 +72,82 @@ Does main answer one surface twice yet? By reading this checkout, no. In
 (`crates/geom-brep/src/dihedral.rs`) has no such early answer either. So the
 halves' union likely still stops where the row says. The keys are in scope at
 that call, before the pair is sorted.
+
+## The halves unite at 1e-6 and 1e-9, and the volume is right (2026-12-27, CIW)
+
+On main `837651b23bd` the cut at `x = 1.5` builds in both orders, each body with
+6 vertices, 12 edges and 6 faces. The volume against `4π²` (runs 52069133430 and
+52069119993):
+
+| ε | order | volume − 4π² | pad |
+|---|---|---|---|
+| 1e-6 | near ∪ far | −4.9e-9 | 1.5e-5 |
+| 1e-6 | far ∪ near | −1.4e-14 | 1.5e-5 |
+| 1e-9 | near ∪ far | −6.3e-13 | 1.9e-8 |
+| 1e-9 | far ∪ near | −2.1e-14 | 1.9e-8 |
+
+So the refusal that `a_torus_cut_by_a_plane_answers_the_brick_again` expects of
+the union is out of date at those two ε, and the test is red there: in the
+nightly of 2026-12-27 (52062352842), and before it at `cf29078e6ca` at 1e-9 (run
+52034651374). At 1.37e-12 it passes, so the union still refuses there, at the
+corner that the table above gives.
+
+**Not read:** the merge that changed it, and the cuts at `x = 2.3` and `0.5`.
+PR 10966, which gives the answer named above, is still open, so it is not what
+changed it.
+
+**Left:** the test's expected refusal becomes the whole torus at 1e-6 and 1e-9,
+and the union at 1.37e-12.
+
+## Read again 2026-12-29: the cut through the hole is what is left
+
+Run at `0d822e6b72e`, which has PR 10966, in both orders at 1e-6, 1e-9 and
+1.37e-12.
+
+| cut | answer |
+|---|---|
+| 1.2, 1.5, 1.7, 2, 2.6 | the torus at every ε, held by `a_torus_cut_in_two_unites_again` |
+| 2.3 | the torus at 1e-6 and 1e-9; at 1.37e-12 `SectorSide`, which is `two-copies-of-one-cut-edge-are-measured-as-sector-bounds` |
+| 0.5 | `CurvedPierceUnsupported` at every ε, in both orders |
+
+At `x = 0.5` the plane passes through the torus's hole, and both parts build
+(4 vertices, 6 edges, 4 faces each, tier 3 clean). The union's refusal names an
+edge of the first operand against a face of the first operand. The stop at
+`ConicBendRead::Bend` that near with far had is gone. Which reading refuses is
+not traced.
+
+## Closed 2026-12-29 (`splice/torus-halves`)
+
+**Two readings refused the cut at `x = 0.5`, one behind the other.** Through the
+hole the section is two exact ovals (`Spiric`), and the two halves state each in
+opposite frames.
+
+1. `reduce::interior` asks where a half's oval meets the other half's wall's
+   boundary, which holds the copy. `curve_pair::meet` read one curve on two
+   splines and on two conics and not on two spirics, so the walk ran out of
+   pieces, and that is `CurvedPierceUnsupported`.
+2. `describe_edges` then asked how the walls meet along the oval, and
+   `contact_held` had no answer along a spiric (`SeamUnspanned`).
+
+Two spirics whose stored values bound them within the zero all round are now one
+curve (`curve_pair::one_spiric`), and one smooth sheet on both sides of a spiric
+or a periodic edge touches itself.
+
+The union is the torus at 0.2, 0.5, 0.8 and 0.99, and on planes tilted against
+the axis that leave open cuts. `a_torus_cut_in_two_unites_again` holds 0.5 and
+2.3, and a pipe cut through its bend.
+
+The union at 0.5 builds at `Interval` as well: `contact_held` takes one record on
+both sides for one surface, and no longer asks that each of its stored values be
+a point, which a turned torus's are not.
+
+**What the closing does not cover.** "At the three ε, in both orders" is met for
+the union. The united torus **cut again on the same plane refuses** at `x = 0.5`,
+at every ε: an oval that is no edge of the brick's cut meets a plane face
+(`PlanarCrossing`), which `spiric-operand-edges-reopen-with-their-first-producer`
+(REACHHOLD) holds. At 1.37e-12 the united torus less one of its halves refuses at
+the other cuts (`CutOnRay`):
+`a-boolean-or-split-corner-turns-on-a-splines-fitted-slope` (SPLITDOOR). And a
+plane so steep that it leaves a closed fitted loop refuses the union itself:
+`a-closed-spline-edge-of-both-solids-is-copied-by-no-joiner` (SECTARMS),
+`coincident-spline-copies-on-two-nets-walk-to-the-piece-budget` (NEARCOPY).

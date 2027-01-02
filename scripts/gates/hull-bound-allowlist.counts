@@ -16,7 +16,17 @@
 #     positive sign.
 #   the edge on its plane: the greatest magnitude of its height over the
 #     least weight, bounded from above; a zero.
-crates/geom-brep/src/contact.rs 5
+#   a chart that comes to a point at an end: the length of its normal's
+#     coefficient there over the edge's least speed and the least product of the
+#     two rows' weights, bounded from above; a zero.
+#   which way the faces leave: how far a chart's next row lies from the edge, the
+#     root of its normal's least squared length over the edge's greatest speed and
+#     the greatest product of the two rows' weights, and the cosine, the least signed coefficient
+#     over the root of the greatest squared lengths; each bounded from below, and
+#     a positive sign. Over several pieces, the least of theirs.
+#   two outward normals' product: the least coefficient over the greatest
+#     norms, bounded from below; a positive sign.
+crates/geom-brep/src/contact.rs 8
 # edge_wedge.rs: a crease's parting as its one reader decided it
 # (`contact::most_parted`), a crossing's bound from below, signed by its
 # convexity; the sign that it was decided to have.

@@ -25,7 +25,7 @@ use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, Coord, Dimension, DocEdit, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, Mate, MateFault, Node, NodeErrorKind,
     NodeStanding, OnFace, Operand, OperandSlot, Orientation, Placed, PoseValue, ProfileDoc,
-    RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis, ValuePayload, VarName, draw_on_face,
+    RecipeNodeId, SignedAxis, StableName, TargetAxis, ValuePayload, VarName, draw_on_face,
 };
 use geom_core::{RigidMotion, Tol};
 
@@ -83,8 +83,11 @@ fn block(w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
-    fname(node, RoleSeg::Cap(end))
+fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
+    fname(
+        node,
+        editor_core::test_support::cap_role(doc, node, end, geom_core::Tol::witness()),
+    )
 }
 
 /// A disc of radius `r` about the profile's origin.
@@ -192,9 +195,9 @@ fn xyz(v: geom_core::Vec3<f64>) -> [f64; 3] {
 fn bits(f: &RigidMotion<f64>) -> Vec<u64> {
     let o = f.origin();
     [
-        xyz(f.u().get()),
-        xyz(f.v().get()),
-        xyz(f.w().get()),
+        xyz(f.linear().c0),
+        xyz(f.linear().c1),
+        xyz(f.linear().c2),
         [o.x, o.y, o.z],
     ]
     .concat()
@@ -252,7 +255,12 @@ fn on_by(orient: Option<Orientation>, spin: Formula, slides: [f64; 2]) -> OnFace
 #[test]
 fn a_bottom_caps_chart_is_the_identity_least_turn_and_a_boss_stands_outward() {
     let (doc, body) = block(2.0, 1.0);
-    let (doc, profile) = drawn(&doc, body, cap(body, CapEnd::Start), OnFace::nearest());
+    let (doc, profile) = drawn(
+        &doc,
+        body,
+        cap(&doc, body, CapEnd::Start),
+        OnFace::nearest(),
+    );
     let want = oriented(SignedAxis::PlusX, SignedAxis::MinusZ);
     match written(&doc, profile) {
         PoseDef::FaceChart { orient, .. } => {
@@ -261,9 +269,9 @@ fn a_bottom_caps_chart_is_the_identity_least_turn_and_a_boss_stands_outward() {
         other => panic!("a face's chart, not {other:?}"),
     }
     let f = chart(&doc, profile).expect("the bottom cap charts");
-    assert_eq!(xyz(f.u().get()), [1.0, 0.0, 0.0], "x is the space's x");
-    assert_eq!(xyz(f.v().get()), [0.0, -1.0, 0.0], "y is the space's −y");
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, -1.0], "z is the outward −z");
+    assert_eq!(xyz(f.linear().c0), [1.0, 0.0, 0.0], "x is the space's x");
+    assert_eq!(xyz(f.linear().c1), [0.0, -1.0, 0.0], "y is the space's −y");
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, -1.0], "z is the outward −z");
     let o = f.origin();
     assert_eq!([o.x, o.y, o.z], [0.0, 0.0, 0.0], "at the space's origin");
 
@@ -300,15 +308,15 @@ fn a_bottom_caps_chart_is_the_identity_least_turn_and_a_boss_stands_outward() {
 #[test]
 fn a_top_caps_chart_is_the_space_at_the_cap_and_a_boss_stands_above() {
     let (doc, body) = block(2.0, 1.0);
-    let (doc, profile) = drawn(&doc, body, cap(body, CapEnd::End), OnFace::nearest());
+    let (doc, profile) = drawn(&doc, body, cap(&doc, body, CapEnd::End), OnFace::nearest());
     match written(&doc, profile) {
         PoseDef::FaceChart { orient, .. } => assert_eq!(orient, Orientation::IDENTITY),
         other => panic!("a face's chart, not {other:?}"),
     }
     let f = chart(&doc, profile).expect("the top cap charts");
-    assert_eq!(xyz(f.u().get()), [1.0, 0.0, 0.0]);
-    assert_eq!(xyz(f.v().get()), [0.0, 1.0, 0.0]);
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, 1.0]);
+    assert_eq!(xyz(f.linear().c0), [1.0, 0.0, 0.0]);
+    assert_eq!(xyz(f.linear().c1), [0.0, 1.0, 0.0]);
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, 1.0]);
     let o = f.origin();
     assert_eq!(
         [o.x, o.y, o.z],
@@ -355,12 +363,12 @@ fn tilted_by(spins: [f64; 3], slides: [f64; 3]) -> (ProfileDoc, RecipeNodeId, Re
 #[test]
 fn a_tilted_faces_chart_stands_on_the_face_along_its_outward_normal() {
     let (doc, body, copy) = tilted();
-    let top = cap(body, CapEnd::End);
+    let top = cap(&doc, body, CapEnd::End);
     let (doc, profile) = drawn(&doc, copy, top.clone(), on(None, 0.0, [0.0, 0.0]));
     let f = chart(&doc, profile).expect("the tilted cap charts");
     let (doc, split) = split_at(doc, copy, top);
     let (n, offset) = tool_plane(&doc, &eval(&doc), split);
-    for (k, (a, b)) in xyz(f.w().get()).into_iter().zip(n).enumerate() {
+    for (k, (a, b)) in xyz(f.linear().c2).into_iter().zip(n).enumerate() {
         assert!((a - b).abs() < 1e-12, "z[{k}] = {a} is the normal's {b}");
     }
     let o = f.origin();
@@ -381,7 +389,7 @@ fn the_pole_refuses_naming_the_orientation_to_write() {
     let (doc, profile) = drawn(
         &doc,
         body,
-        cap(body, CapEnd::Start),
+        cap(&doc, body, CapEnd::Start),
         on(Some(Orientation::IDENTITY), 0.0, [0.0, 0.0]),
     );
     let refused = chart(&doc, profile);
@@ -408,11 +416,11 @@ fn the_pole_refuses_naming_the_orientation_to_write() {
     let (doc, mended) = drawn(
         &doc,
         body,
-        cap(body, CapEnd::Start),
+        cap(&doc, body, CapEnd::Start),
         on(Some(write), 0.0, [0.0, 0.0]),
     );
     let f = chart(&doc, mended).expect("the recourse charts");
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, -1.0]);
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, -1.0]);
 }
 
 /// **A re-dimension that keeps the face's plane leaves the chart bit for
@@ -424,7 +432,7 @@ fn a_redimension_that_keeps_the_plane_leaves_the_chart_bit_equal() {
     let (doc, profile) = drawn(
         &doc,
         body,
-        cap(body, CapEnd::Start),
+        cap(&doc, body, CapEnd::Start),
         on(None, 0.3, [0.2, -0.1]),
     );
     let before = chart(&doc, profile).expect("the cap charts");
@@ -492,7 +500,7 @@ fn placed_twin(
     );
     let (doc, placement) =
         fixture::insert(doc, fixture::stood(BodyRead::plain(Operand::from(source))));
-    let own = |end| fixture::plane(Operand::select(source, vec![cap(source, end)]));
+    let own = |end| fixture::plane(Operand::select(source, vec![cap(&doc, source, end)]));
     let (on, sense) = if depth > 0.0 {
         (own(CapEnd::Start), editor_core::MateSense::Opposed)
     } else {
@@ -521,7 +529,10 @@ fn placed_twin(
     if let Some(fault) = poses.fault(placement) {
         return Err(fault.clone());
     }
-    Ok(poses.relative_map(placement).expect("the twin's motion"))
+    Ok(poses
+        .relative(placement)
+        .expect("the twin's motion")
+        .to_affine())
 }
 
 /// Every bit of an affine map: its linear part's columns, then its
@@ -545,7 +556,7 @@ fn affine_bits(a: &geom_core::Affine3<f64>) -> Vec<u64> {
 /// solves to.
 fn chart_and_placement(spin: Formula) -> (Vec<u64>, Vec<u64>) {
     let (doc, body, copy) = tilted();
-    let top = cap(body, CapEnd::End);
+    let top = cap(&doc, body, CapEnd::End);
     let slides = [0.25, -0.15];
     let (doc, profile) = drawn(&doc, copy, top.clone(), on_by(None, spin.clone(), slides));
     let PoseDef::FaceChart { orient, .. } = written(&doc, profile) else {
@@ -593,7 +604,7 @@ fn the_chart_is_the_placements_for_a_spin_written_as_a_fraction_of_a_turn() {
 /// document, the block's copy, the cap, and the orientation.
 fn near_the_pole(tilt: f64, height: f64) -> (ProfileDoc, RecipeNodeId, StableName, Orientation) {
     let (doc, body, copy) = tilted_by([tilt, 0.0, 0.0], [0.0, 0.0, height - 1.0]);
-    let top = cap(body, CapEnd::End);
+    let top = cap(&doc, body, CapEnd::End);
     (
         doc,
         copy,
@@ -1110,12 +1121,12 @@ fn traced_and_twin(
 ) {
     let backwards = oriented(SignedAxis::PlusX, SignedAxis::MinusZ);
     let (doc, body, copy) = tilted_by([tilt, 0.0, 0.0], [at, 0.0, 99.0]);
-    let top = cap(body, CapEnd::End);
+    let top = cap(&doc, body, CapEnd::End);
     let mut drawn_on = on(Some(backwards), 0.0, slides);
     if traced {
         drawn_on.traced = vec![Operand::select(
             BodyRead::plain(Operand::from(copy)),
-            vec![cap(body, CapEnd::Start)],
+            vec![cap(&doc, body, CapEnd::Start)],
         )];
     }
     let (drawn_doc, profile) = drawn_loop(&doc, copy, top.clone(), drawn_on, disc(radius));
@@ -1294,7 +1305,7 @@ fn a_moved_face_chart_refuses_in_a_frame_seat() {
             &doc,
             Some(&ev),
             BodyRead::plain(Operand::from(body)),
-            cap(body, end),
+            cap(&doc, body, end),
             &OnFace::nearest(),
             Tol::witness(),
         )
@@ -1358,7 +1369,7 @@ fn a_tilted_face_through_its_spaces_origin_charts_at_zero_slides() {
     let (doc, profile) = drawn(
         &doc,
         copy,
-        cap(body, CapEnd::Start),
+        cap(&doc, body, CapEnd::Start),
         on(None, 0.0, [0.0, 0.0]),
     );
     let f = chart(&doc, profile).unwrap_or_else(|e| panic!("the cap charts: {e:?}"));
@@ -1391,7 +1402,7 @@ fn a_tilted_face_through_its_spaces_origin_charts_at_zero_slides() {
 #[test]
 fn a_face_chart_read_outside_a_frame_seat_refuses() {
     let (doc, body) = block(2.0, 1.0);
-    let (doc, profile) = drawn(&doc, body, cap(body, CapEnd::End), OnFace::nearest());
+    let (doc, profile) = drawn(&doc, body, cap(&doc, body, CapEnd::End), OnFace::nearest());
     let Some(Node::Profile(program)) = doc.node(profile) else {
         panic!("a profile")
     };
@@ -1426,7 +1437,7 @@ fn a_face_chart_read_outside_a_frame_seat_refuses() {
 #[test]
 fn an_unswept_profile_on_a_face_has_its_frame() {
     let (doc, body) = block(2.0, 1.0);
-    let (doc, profile) = drawn(&doc, body, cap(body, CapEnd::End), OnFace::nearest());
+    let (doc, profile) = drawn(&doc, body, cap(&doc, body, CapEnd::End), OnFace::nearest());
     let f = chart(&doc, profile).unwrap_or_else(|e| panic!("the profile charts: {e:?}"));
     let o = f.origin();
     assert_eq!([o.x, o.y, o.z], [0.0, 0.0, 1.0], "on the cap");
@@ -1467,7 +1478,7 @@ fn split_at(doc: ProfileDoc, body: RecipeNodeId, face: StableName) -> (ProfileDo
 #[test]
 fn a_negative_depth_is_a_pockets_tool_under_the_face() {
     let (doc, body) = block(2.0, 1.0);
-    let (doc, profile) = drawn(&doc, body, cap(body, CapEnd::End), OnFace::nearest());
+    let (doc, profile) = drawn(&doc, body, cap(&doc, body, CapEnd::End), OnFace::nearest());
     let (doc, tool) = fixture::insert(
         doc,
         Node::Extrude {
@@ -1476,8 +1487,8 @@ fn a_negative_depth_is_a_pockets_tool_under_the_face() {
             slide: editor_core::straight(),
         },
     );
-    let (doc, at_start) = split_at(doc, tool, cap(tool, CapEnd::Start));
-    let (doc, at_end) = split_at(doc, tool, cap(tool, CapEnd::End));
+    let (doc, at_start) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::Start));
+    let (doc, at_end) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::End));
     let (doc, pocket) = fixture::insert(
         doc,
         Node::Subtract {
@@ -1561,7 +1572,7 @@ fn a_leaning_pockets_tool_is_carried_over_its_whole_lift() {
 #[test]
 fn a_zero_depth_refuses() {
     let (doc, body) = block(2.0, 1.0);
-    let (doc, profile) = drawn(&doc, body, cap(body, CapEnd::End), OnFace::nearest());
+    let (doc, profile) = drawn(&doc, body, cap(&doc, body, CapEnd::End), OnFace::nearest());
     let (doc, flat) = fixture::insert(
         doc,
         Node::Extrude {
@@ -1595,7 +1606,12 @@ fn a_zero_depth_refuses() {
 #[test]
 fn a_pocket_on_a_bottom_cap_lies_inside_the_body() {
     let (doc, body) = block(2.0, 1.0);
-    let (doc, profile) = drawn(&doc, body, cap(body, CapEnd::Start), OnFace::nearest());
+    let (doc, profile) = drawn(
+        &doc,
+        body,
+        cap(&doc, body, CapEnd::Start),
+        OnFace::nearest(),
+    );
     let (doc, tool) = fixture::insert(
         doc,
         Node::Extrude {
@@ -1604,8 +1620,8 @@ fn a_pocket_on_a_bottom_cap_lies_inside_the_body() {
             slide: editor_core::straight(),
         },
     );
-    let (doc, at_start) = split_at(doc, tool, cap(tool, CapEnd::Start));
-    let (doc, at_end) = split_at(doc, tool, cap(tool, CapEnd::End));
+    let (doc, at_start) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::Start));
+    let (doc, at_end) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::End));
     let (doc, pocket) = fixture::insert(
         doc,
         Node::Subtract {
@@ -1654,10 +1670,15 @@ fn a_sweep_lifted_past_the_box_refuses_at_its_lift() {
     let (doc, copy) = editor_core::test_support::in_world(
         doc,
         body,
-        &editor_core::Frame::translation([0.0, 0.0, 700.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 700.0]),
         Tol::witness(),
     );
-    let (doc, profile) = drawn(&doc, copy, cap(body, CapEnd::Start), OnFace::nearest());
+    let (doc, profile) = drawn(
+        &doc,
+        copy,
+        cap(&doc, body, CapEnd::Start),
+        OnFace::nearest(),
+    );
     let (doc, tool) = fixture::insert(
         doc,
         Node::Extrude {

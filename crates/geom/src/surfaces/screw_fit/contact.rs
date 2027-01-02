@@ -43,13 +43,15 @@ pub struct StrutCrossing {
 }
 
 /// How a wall crosses a plane along any of its rows, over the whole row
-/// ([`ScrewNet::along_row`]).
+/// ([`ScrewNet::along_row`]), or a cylinder along a column of it
+/// ([`ScrewNet::along_column`]).
 #[derive(Clone, Copy, Debug)]
-pub struct RowCrossing {
-    /// `(n_wall × n)·S_u`: its sign is the crossing's.
+pub struct IsoCrossing {
+    /// `(n_wall × n)` along the row, `S_u`, or along the column, `S_s`: its
+    /// sign is the crossing's.
     pub turned: Interval,
     /// A bound from below of the sine between the normals, in magnitude: over
-    /// every point of the row, and at the point of it where it is greatest.
+    /// every point of the edge, and at the point of it where it is greatest.
     pub sine_inf: (f64, f64),
 }
 
@@ -204,12 +206,47 @@ impl ScrewNet {
         certified_hi(sine)
     }
 
+    /// **The crossing of the wall with a cylinder about its axis along a
+    /// column** `u`, over the whole column, where its sine is one all along,
+    /// `n` the cylinder's normal, outward. `apart` is above how far the two
+    /// axes stand apart over the wall's heights. `None` where a number that
+    /// it needs is not finite, or `u` is off the chart.
+    #[must_use]
+    pub fn along_column(&self, u: f64, apart: f64) -> Option<IsoCrossing> {
+        let (q, d) = self.section_at(u)?;
+        let turn = self.turn();
+        let (s_u, s_s) = (self.along_section(&turn, d), self.along_screw(&turn, q));
+        let far = (q.0.powi(2) + q.1.powi(2)).sqrt();
+        // The point is `apart` from where the radius is read, and the other
+        // axis leans by twice that over the rise at the most.
+        let twice = point(apart) * Interval::integer(2);
+        let lean = certified_hi(twice / far + twice / self.of.rise.abs() + point(self.skew));
+        let n = grown(Vec3::new(q.0 / far, q.1 / far, Interval::zero()), lean);
+        let wall = s_u.cross(s_s);
+        let turned = wall.cross(n).dot(s_s);
+        let sine = least_sine(turned, [wall, n, s_s]);
+        turned.ends().map(|_| IsoCrossing {
+            turned,
+            sine_inf: (sine, sine),
+        })
+    }
+
+    /// The section and its derivative at `u`.
+    pub(super) fn section_at(&self, u: f64) -> Option<End> {
+        let (p, knots) = (DEGREE, self.knots());
+        let k = (p..knots.len() - p - 1).find(|&k| knots[k] <= u && u <= knots[k + 1])?;
+        let mid = point(bracket_mid((knots[k], knots[k + 1])));
+        let c = piece_series(&points(&knots), k, &self.section[k - p..=k], mid);
+        let x = point(u) - mid;
+        Some((at(&c, x), at(&derived(&c), x)))
+    }
+
     /// **The crossing of the wall with a plane of normal `n` along any of
     /// its rows**, over the whole row, the same for every row, and wide
     /// where `n` is not along the axis.
     /// `None` where a number that it needs is not finite.
     #[must_use]
-    pub fn along_row(&self, n: Vec3<Interval>) -> Option<RowCrossing> {
+    pub fn along_row(&self, n: Vec3<Interval>) -> Option<IsoCrossing> {
         let frame = &self.of.screw.frame;
         let axial = n.dot(frame.axis());
         // What of `n` lies across the axis turns with the row, so every
@@ -233,7 +270,7 @@ impl ScrewNet {
                 },
             ));
         }
-        out.map(|[(lo, hi), sine_inf]| RowCrossing {
+        out.map(|[(lo, hi), sine_inf]| IsoCrossing {
             turned: Interval::from_bounds(lo, hi),
             sine_inf,
         })

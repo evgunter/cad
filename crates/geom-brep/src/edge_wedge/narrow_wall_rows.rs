@@ -17,7 +17,8 @@ fn band() -> Band {
 /// how high it stands, a coefficient each along the edge.
 #[derive(Clone, Debug)]
 struct Wall {
-    knots: Vec<f64>,
+    /// Its knots along the edge but for the clamped ends.
+    inner: Vec<f64>,
     degree: usize,
     out: Vec<f64>,
     up: Vec<f64>,
@@ -27,43 +28,45 @@ struct Wall {
 /// How a wall's chart runs from the edge to its far side.
 #[derive(Clone, Debug)]
 struct Across {
-    knots: Vec<f64>,
+    /// Its knots but for the clamped ends.
+    inner: Vec<f64>,
     degree: usize,
     /// How far each row of the net stands of the whole way.
     at: Vec<f64>,
-    /// How far each stands out from the straight way, over it.
-    bulge: Vec<f64>,
 }
 
 impl Across {
     /// Straight, in one even step.
     fn ruled() -> Self {
         Self {
-            knots: vec![0.0, 0.0, 1.0, 1.0],
+            inner: Vec::new(),
             degree: 1,
             at: vec![0.0, 1.0],
-            bulge: vec![0.0; 2],
         }
     }
 
     /// `degree` across, its inner knots `inner` and its rows between the
     /// first and the last at `at`.
-    fn of(degree: usize, inner: &[f64], at: &[f64], bulge: f64) -> Self {
-        let mut knots = vec![0.0; degree + 1];
-        knots.extend(inner);
-        knots.extend(vec![1.0; degree + 1]);
+    fn of(degree: usize, inner: &[f64], at: &[f64]) -> Self {
         let mut rows = vec![0.0];
         rows.extend(at);
         rows.push(1.0);
-        assert_eq!(rows.len(), knots.len() - degree - 1, "a row a control");
-        let stands = |&s: &f64| bulge * s * (1.0 - s);
+        assert_eq!(rows.len(), inner.len() + degree + 1, "a row a control");
         Self {
-            knots,
+            inner: inner.to_vec(),
             degree,
-            bulge: rows.iter().map(stands).collect(),
             at: rows,
         }
     }
+}
+
+/// The knots `inner` with their ends clamped at `degree`.
+fn clamped(inner: &[f64], degree: usize) -> Vec<f64> {
+    let end = |at: f64| core::iter::repeat_n(at, degree + 1);
+    end(0.0)
+        .chain(inner.iter().copied())
+        .chain(end(1.0))
+        .collect()
 }
 
 impl Wall {
@@ -79,10 +82,8 @@ impl Wall {
             };
             (0..=degree).map(at).collect()
         };
-        let mut knots = vec![0.0; degree + 1];
-        knots.extend(vec![1.0; degree + 1]);
         Self {
-            knots,
+            inner: Vec::new(),
             degree,
             out: row(out),
             up: row(up),
@@ -95,21 +96,25 @@ impl Wall {
             Knots::from(KnotVector::clamped(v, d).unwrap()).fixture_at(T::from_f64)
         };
         let n = self.degree;
-        let greville = |i: usize| self.knots[i + 1..=i + n].iter().sum::<f64>() / n as f64;
+        let along = clamped(&self.inner, n);
+        let greville = |i: usize| along[i + 1..=i + n].iter().sum::<f64>() / n as f64;
         let point =
             |x: f64, y: f64, z: f64| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
         let control: Vec<_> = (0..self.out.len())
             .flat_map(|i| {
                 let x = greville(i);
-                let rows = self.across.at.iter().zip(&self.across.bulge);
-                rows.map(move |(&s, &b)| point(x, s * self.out[i], (s + b) * self.up[i]))
+                let rows = self.across.at.iter();
+                rows.map(move |&s| point(x, s * self.out[i], s * self.up[i]))
                     .collect::<Vec<_>>()
             })
             .collect();
         let weights = vec![T::one(); control.len()];
         let (along, across) = (
-            knots(self.knots.clone(), n),
-            knots(self.across.knots.clone(), self.across.degree),
+            knots(along, n),
+            knots(
+                clamped(&self.across.inner, self.across.degree),
+                self.across.degree,
+            ),
         );
         let chart = geom::NurbsSurface::new(along, across, control, weights).unwrap();
         Surface::Nurbs(std::sync::Arc::new(chart))
@@ -119,7 +124,8 @@ impl Wall {
 /// What the edge between `wall` and the floor reads, the floor `z = 0` or
 /// the wall of the same widths that lies on it, folded over it or run on
 /// from it: the class, and of a crease whether its folds open.
-fn said<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
+fn said<T: geom_core::Certifies>(
+    lane: crate::NurbsLane<T>,
     wall: &Wall,
     floor_is_spline: bool,
     folded: bool,
@@ -165,7 +171,7 @@ fn said<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
         one,
     )
     .on_charts(Some(held(&surface)), floor_is_spline.then(|| held(&floor)))
-    .bounded_by(Some(crate::NurbsLane::certified()));
+    .bounded_by(Some(lane));
     let lever = geom_core::test_support::fixture_lever(T::from_f64(reach));
     let reach = crate::ReachBounds::exact(lever);
     match edge_wedge_over(&walk, reach, band()) {
@@ -187,8 +193,20 @@ fn said<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
 
 /// [`said`] at both scalars, which have to agree.
 fn both(wall: &Wall, floor_is_spline: bool, folded: bool, reach: f64) -> String {
-    let point = said::<f64>(wall, floor_is_spline, folded, reach);
-    let bracketed = said::<Interval>(wall, floor_is_spline, folded, reach);
+    let point = said::<f64>(
+        crate::NurbsLane::certified(),
+        wall,
+        floor_is_spline,
+        folded,
+        reach,
+    );
+    let bracketed = said::<Interval>(
+        crate::NurbsLane::certified(),
+        wall,
+        floor_is_spline,
+        folded,
+        reach,
+    );
     assert_eq!(point, bracketed, "{wall:?}, reach {reach}");
     point
 }
@@ -200,11 +218,21 @@ fn both(wall: &Wall, floor_is_spline: bool, folded: bool, reach: f64) -> String 
 /// distance of `4/27·δ³` at the most. At `δ = 0.1` and `0.01` that is `10⁵`
 /// and 148 of ε, and the edge turns. Below them it is 9.5, 1.2 and 0.02 of
 /// ε, at angles far past it: the edge is undecided, and is no crease. The
-/// same on the plane, folded over it, and run on from a spline wall. Red
-/// where a piece's crossing is read over the norms of its whole first cut,
-/// which take the wall to be as wide at the corner as at its start.
+/// same on the plane, folded over it, and run on from a spline wall, and
+/// however the chart runs across the wall: with its net's second row a
+/// millionth of the way out, the wall still ends where it did.
+///
+/// Red where a piece's crossing is read over the norms of its whole first
+/// cut, which take the wall to be as wide at the corner as at its start, and
+/// where the wall is taken to run no farther than its net's second row.
 #[test]
 fn a_lean_beside_the_corner_a_wall_narrows_to_is_found() {
+    let acrosses = [
+        Across::ruled(),
+        Across::of(2, &[], &[1e-6]),
+        Across::of(1, &[1e-3], &[1e-6]),
+        Across::of(3, &[0.5], &[1e-6, 0.3, 0.9]),
+    ];
     for (d, reads) in [
         (0.1, "turns"),
         (0.01, "turns"),
@@ -212,16 +240,18 @@ fn a_lean_beside_the_corner_a_wall_narrows_to_is_found() {
         (2e-3, "undecided"),
         (5e-4, "undecided"),
     ] {
-        let wall = Wall {
-            knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        let wall = |across: &Across| Wall {
+            inner: Vec::new(),
             degree: 3,
             out: vec![1.0, 1.0 / 3.0, 0.0, 0.0],
             up: vec![1.0 - d, -d / 3.0, 0.0, 0.0],
-            across: Across::ruled(),
+            across: across.clone(),
         };
         for (floor_is_spline, folded) in [(false, false), (false, true), (true, false)] {
-            let got = both(&wall, floor_is_spline, folded, 1.0);
-            assert_eq!(got, reads, "{d}, {floor_is_spline}, {folded}");
+            for across in &acrosses {
+                let got = both(&wall(across), floor_is_spline, folded, 1.0);
+                assert_eq!(got, reads, "{d}, {floor_is_spline}, {folded}, {across:?}");
+            }
         }
     }
 }

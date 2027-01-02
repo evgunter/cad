@@ -74,6 +74,24 @@ pub fn literal_field_text(row: &crate::props::SlotRow, notation: crate::props::N
 /// second spelling of them.
 pub use editor_core::test_support::{ang, every_body, len, len2, scl, straight_path};
 
+/// **A display frame as a row compares it**, bit for bit: a rigid motion
+/// carries no `PartialEq`, and a probe's frame is compared by its bits.
+#[must_use]
+pub fn held_frame(
+    frame: Option<impl core::borrow::Borrow<pncad::geom_core::RigidMotion<f64>>>,
+) -> Option<crate::session::ProbeFrame> {
+    frame.map(|frame| (*frame.borrow()).into())
+}
+
+/// What a shell opens: `names` of the body `of`, flat.
+pub fn flat(
+    of: pncad::document::RecipeNodeId,
+    names: Vec<pncad::prelude::StableName>,
+) -> pncad::document::ShellOpen<Formula> {
+    let open = pncad::topo::test_support::flat(names);
+    pncad::document::ShellOpen::authored(of, open)
+}
+
 /// A length literal that remembers it was WRITTEN in millimetres —
 /// `len` lowers canonically and carries no notation, which is what a
 /// row about the unit a literal keeps cannot use.
@@ -336,7 +354,7 @@ pub fn against_in(
     doc: &Doc<ProfileProgram>,
     target: pncad::document::Operand,
     body: pncad::document::Operand,
-    at: &pncad::document::Frame,
+    at: &pncad::geom_core::RigidMotion<f64>,
     opts: &EvalOptions,
     tol: Tol,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
@@ -424,7 +442,7 @@ fn retargeted(
         DocEdit::SetParam {
             node: placement,
             slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
-            value: pncad::document::SlotValue::Read(pncad::document::Operand::Var(space)),
+            value: pncad::document::Operand::Var(space).into(),
             fresh: Vec::new(),
         },
     ];
@@ -472,7 +490,7 @@ fn written(
 pub fn pin(
     doc: &Doc<ProfileProgram>,
     placement: RecipeNodeId,
-    pose: &pncad::document::Frame,
+    pose: &pncad::geom_core::RigidMotion<f64>,
     _opts: &EvalOptions,
     tol: Tol,
 ) -> Doc<ProfileProgram> {
@@ -611,10 +629,10 @@ pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Re
         tol,
     );
     let doc = labelled(&doc, tube, "HollowTube 2");
-    let on_the_end = pncad::document::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [BEND, 0.0, 0.0],
-    };
+    let on_the_end = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [BEND, 0.0, 0.0],
+    );
     let (doc, copy) = against_in(
         &doc,
         elbow.into(),
@@ -753,10 +771,7 @@ pub fn boss_on_block(label: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeI
     );
     // Both bodies are the world (A10), block first.
     let (doc, _) = placed(&doc, block, tol);
-    let on_top = pncad::document::Frame {
-        translation: [0.0, 0.0, depth],
-        ..pncad::document::Frame::IDENTITY
-    };
+    let on_top = editor_core::test_support::shift([0.0, 0.0, depth]);
     let boss_read = pncad::document::Operand::from(boss);
     let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(&on_top));
     let (doc, _) = inserted(

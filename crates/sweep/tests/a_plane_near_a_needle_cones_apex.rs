@@ -30,8 +30,8 @@ use geom_brep::curve_pair::MeetFault;
 use geom_brep::roots::Unsettled;
 use geom_core::{Point3, Tol, Vec3};
 use topo::JoinError;
-use topo::splitting::{PlaneSide, SplitError, SplitFinishError, split};
-use topo::{CensusUnsupportedCause, ContactRecords, ValidationError};
+use topo::splitting::{SplitError, SplitFinishError, split};
+use topo::{CensusUnsupportedCause, ContactRecords, PlaneSide, ValidationError};
 
 /// The pose's plane, and the tip's volume above it (the apex's side).
 fn pose(deg: f64, k: f64, tilt: f64, spin: f64, tol: Tol) -> (topo::SplitPlane<f64>, f64) {

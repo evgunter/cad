@@ -430,10 +430,10 @@ fn sphere(radius: f64) -> Surface<f64> {
 }
 
 fn cone(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn torus(major_radius: f64, minor_radius: f64) -> Surface<f64> {
@@ -512,16 +512,16 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
         ),
         (
             "cone, NaN apex",
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, f64::NAN, 0.0),
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             K::Cone,
-            D::Apex,
+            D::Origin,
             Verdict::Poisoned,
         ),
         (
@@ -579,10 +579,10 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
         ),
         (
             "cone, zero axis",
-            Surface::Cone {
-                frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             K::Cone,
             D::Axis,
             Verdict::Poisoned,
@@ -997,11 +997,11 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             vec![],
         ),
         (
-            // A zero vector has no direction: squared, it is poison.
+            // A zero vector has no direction, and reads as poison.
             "line, zero dir squared",
             Curve3::Line(geom::Line {
                 origin: o,
-                dir: geom_core::UnitVec3::squared(zero),
+                dir: geom_core::UnitVec3::along(zero),
             }),
             vec![D::Dir],
         ),
@@ -1009,7 +1009,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             "line, NaN origin and infinite dir squared",
             Curve3::line(
                 Point3::new(nan, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(inf, 0.0, 0.0)),
+                geom_core::UnitVec3::along(Vec3::new(inf, 0.0, 0.0)),
             ),
             vec![D::Origin, D::Dir],
         ),
@@ -1269,7 +1269,7 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
 /// unit circle over `[0, τ + past]`, described in the split face's chart
 /// and minted at a band coarse enough to read its headroom to a full
 /// turn as zero (a state no door produces).
-fn pillow_with_an_arc_past_a_turn(
+pub(crate) fn pillow_with_an_arc_past_a_turn(
     tol: Tol,
     past: f64,
 ) -> (crate::Body<f64>, crate::construction::MefCreated) {
@@ -1278,7 +1278,7 @@ fn pillow_with_an_arc_past_a_turn(
 
 /// The chart a planted arc's description names.
 #[derive(Clone, Copy)]
-enum ArcChart {
+pub(crate) enum ArcChart {
     /// The split face's own.
     Face,
     /// The split face's, as a wrap edge: a wrap needs a periodic chart,
@@ -1293,7 +1293,7 @@ enum ArcChart {
 }
 
 /// [`pillow_with_an_arc_past_a_turn`], its description in `named`.
-fn pillow_with_an_arc_past_a_turn_in(
+pub(crate) fn pillow_with_an_arc_past_a_turn_in(
     tol: Tol,
     past: f64,
     named: ArcChart,
@@ -1348,7 +1348,7 @@ fn pillow_with_an_arc_past_a_turn_in(
 }
 
 /// `re_mint` panics as a kernel bug naming `site`.
-fn panics_as_a_kernel_bug_at(site: KernelSite, re_mint: impl FnOnce()) {
+pub(crate) fn panics_as_a_kernel_bug_at(site: KernelSite, re_mint: impl FnOnce()) {
     let message = test_utils::panic_capture::caught(std::panic::AssertUnwindSafe(re_mint))
         .unwrap_or_else(|| panic!("{site}: the re-mint returned rather than panicking"));
     assert!(
@@ -1381,7 +1381,7 @@ fn a_grafted_arc_past_a_turn_is_a_kernel_bug() {
     let mut dst = src.clone();
     let solid = dst.solids().next().unwrap().0;
     panics_as_a_kernel_bug_at(KernelSite::Graft, || {
-        let _ = crate::boolean::combine::graft_solid(&mut dst, solid, &src, tol);
+        let _ = crate::graft::graft_solid(&mut dst, solid, &src, tol);
     });
 }
 
@@ -1423,7 +1423,7 @@ fn a_re_based_arc_past_a_turn_is_a_kernel_bug() {
 }
 
 /// The pillow's face that is not `split`'s.
-fn other_face(
+pub(crate) fn other_face(
     body: &crate::Body<f64>,
     split: &crate::construction::MefCreated,
 ) -> crate::entity::FaceKey {
@@ -1437,7 +1437,7 @@ fn other_face(
 /// The planted pillow with its other face's plane turned about the
 /// x axis, so the arc's midpoint (on that axis) reads a transverse
 /// dihedral.
-fn tilted_pillow_with_an_arc_past_a_turn(
+pub(crate) fn tilted_pillow_with_an_arc_past_a_turn(
     tol: Tol,
 ) -> (crate::Body<f64>, crate::construction::MefCreated) {
     let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
@@ -1463,68 +1463,7 @@ fn a_seam_described_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let (mut body, split) = tilted_pillow_with_an_arc_past_a_turn(tol);
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamIntersection, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
-    });
-}
-
-/// **A split's section boundary description restates a stored curved
-/// carrier** (`[failure]`): it panics at the description's call site.
-#[test]
-fn a_section_boundary_on_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = tilted_pillow_with_an_arc_past_a_turn(tol);
-    let band = geom_core::Band::linear(tol).unwrap();
-    panics_as_a_kernel_bug_at(KernelSite::SectionIntersection, || {
-        let _ =
-            crate::splitting::finish::describe_section_boundary(&mut body, split.face, band, tol);
-    });
-}
-
-/// **A split's section re-chart restates the edges it strands**
-/// (`[failure]`): a stored arc past a full turn among them panics at the
-/// re-chart's call site.
-#[test]
-fn a_section_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
-    let other = other_face(&body, &split);
-    let onto = body.get_face(other).unwrap().surface;
-    let charts = vec![crate::attach::Rechart::shared(
-        onto,
-        split.face,
-        geom_brep::FaceSense::ALONG,
-    )];
-    let stranded = body.stranded_by(&charts).unwrap();
-    let restated =
-        crate::splitting::finish::section_plane_restatements(&body, split.face, &stranded);
-    assert!(
-        restated.iter().any(|(e, _)| *e == split.edge),
-        "the re-chart strands the planted arc: {restated:?}"
-    );
-    panics_as_a_kernel_bug_at(KernelSite::SectionRechart, || {
-        let _ = crate::splitting::finish::rechart_section(&mut body, charts, &restated, tol);
-    });
-}
-
-/// **A shell's rim re-chart re-keys stored edges** (`[failure]`): a
-/// stored arc past a full turn on the loop panics at the re-chart's
-/// call site.
-#[test]
-fn a_rim_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
-    let other = other_face(&body, &split);
-    let dead = body.get_face(split.face).unwrap().surface;
-    let live = body.get_face(other).unwrap().surface;
-    let outer = body.get_face(split.face).unwrap().outer;
-    panics_as_a_kernel_bug_at(KernelSite::RimRechart, || {
-        let _ = crate::shell::rechart_rekeyed(
-            &mut body,
-            (split.face, outer),
-            (dead, live),
-            geom_brep::FaceSense::ALONG,
-            tol,
-        );
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
@@ -1626,7 +1565,7 @@ fn a_seam_tangency_on_an_arc_past_a_turn_is_a_kernel_bug() {
     };
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamTangency, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
@@ -1641,24 +1580,7 @@ fn a_stale_seam_on_an_arc_past_a_turn_is_a_kernel_bug() {
         pillow_with_an_arc_past_a_turn_in(tol, 10.0 * tol.k() * tol.eps(), ArcChart::Unworn);
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamAtRest, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
-    });
-}
-
-/// **A smooth section boundary edge restates its stored carrier**
-/// (`[failure]`): the pillow's flush faces under-determine the arc,
-/// described in a chart neither wears, so the must-carry rule's
-/// conventional description is written on the stored arc, and panics at
-/// that arm's call site.
-#[test]
-fn a_smooth_section_boundary_on_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) =
-        pillow_with_an_arc_past_a_turn_in(tol, 10.0 * tol.k() * tol.eps(), ArcChart::Unworn);
-    let band = geom_core::Band::linear(tol).unwrap();
-    panics_as_a_kernel_bug_at(KernelSite::SectionSmooth, || {
-        let _ =
-            crate::splitting::finish::describe_section_boundary(&mut body, split.face, band, tol);
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
@@ -1730,35 +1652,69 @@ fn offset_plane_at_rest_fails_planar_residuals() {
     assert_eq!(off_plane, 2, "both pillow vertices reported: {errs:?}");
 }
 
+/// **Two copies of one plane, their edges stated as the pair's line**: the
+/// certificate asks only that the line lies on both, so both edges stand,
+/// and that the two faces are one is check 12's to say, of the faces.
 #[test]
-fn sliver_dihedral_at_rest_is_rejected() {
+fn two_copies_of_one_plane_are_refused_as_mergeable_and_not_at_their_edge() {
     let tol = Tol::witness();
-    // Tilt one face's plane by the run-scaled sliver angle 3ε: both
-    // MappedCurve attachments were legal (conventional descriptions
-    // carry no dihedral requirement), but at rest the wedge is
-    // indeterminate — the material wedge-angle predicate escalates.
+    let (mut body, _) = coplanar_pillow(tol);
+    let edges: Vec<_> = body.edges().map(|(edge, _)| edge).collect();
+    for edge in edges {
+        let [a, b] =
+            crate::edge_faces(&body, edge).map(|face| body.get_face(face).unwrap().surface);
+        assert_ne!(a, b, "two records of the plane");
+        let mut spec =
+            EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        spec.description = geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(a, b),
+            selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
+        };
+        body.set_edge_curve(edge, spec, tol)
+            .expect("it lies on both");
+    }
+    assert_pillow_rests(&body, tol);
+}
+
+/// [`coplanar_pillow`] with the split face's plane tilted by the
+/// run-scaled sliver angle 3ε about its chords, facing the way the seed's
+/// does (`turn` = 1) or against it (−1). The chart descriptions carry no
+/// dihedral requirement, so the edges stay legal as they were stored.
+fn tilted_pillow(turn: f64, tol: Tol) -> Body<f64> {
     let (mut body, split) = coplanar_pillow(tol);
-    let eps = tol.eps();
-    let theta = 3.0 * eps;
+    let theta = 3.0 * tol.eps();
     let surface_key = body.get_face(split.face).unwrap().surface;
     *body.surface_mut(surface_key).unwrap() = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, theta.sin(), theta.cos()),
+            Vec3::new(0.0, turn * theta.sin(), turn * theta.cos()),
             Vec3::unit_x(),
         ),
     };
-    let errs = validate_geometric(&body, tol).unwrap_err();
-    assert!(
-        errs.iter().any(|e| matches!(
+    body
+}
+
+/// Whether tier 3 finds a sliver wedge in `body`.
+fn finds_a_sliver_wedge(body: &Body<f64>, tol: Tol) -> bool {
+    validate_geometric(body, tol).unwrap_err().iter().any(|e| {
+        matches!(
             e,
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::Dihedral,
                 ..
             }
-        )),
-        "{errs:?}"
-    );
+        )
+    })
+}
+
+/// **An angle in the band refuses where the faces stand over each other**,
+/// their normals opposed, and is asked for nothing where the normals agree
+/// and the faces run on to opposite sides of the edge (DESIGN `[edges]`).
+#[test]
+fn a_sliver_wedge_is_rejected_where_the_normals_oppose() {
+    let tol = Tol::witness();
+    assert!(finds_a_sliver_wedge(&tilted_pillow(-1.0, tol), tol));
+    assert!(!finds_a_sliver_wedge(&tilted_pillow(1.0, tol), tol));
 }
 
 #[test]
@@ -1777,8 +1733,8 @@ fn dangling_description_is_a_tier1_error() {
         pair: geom_brep::SurfacePair::new(s_seed, s_plus),
         selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
     };
-    // NB: coincident planes would fail transversality — so tilt the
-    // split face definitively first (a legal corner), then upgrade.
+    // Tilt the split face off the seed's plane first (a legal corner), so
+    // that the two planes determine the line, then upgrade.
     *body.surface_mut(s_plus).unwrap() = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
     };
@@ -2158,6 +2114,216 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
     }
 }
 
+/// A unit cube, its vertical edge `x = y = 1` carried as a segment spline
+/// standing `a` and `b` of the band out of the edge's two planes all along,
+/// its ends within ε of their vertices; and that edge. A segment is its own
+/// hull, so limb 2's bound is the distance.
+fn cube_with_an_edge_stood_off(
+    (a, b): (f64, f64),
+    tol: Tol,
+) -> (Body<f64>, crate::entity::EdgeKey) {
+    let unit = (0.0, 1.0);
+    let mut body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let on = |q: Point3<f64>| q.x == 1.0 && q.y == 1.0;
+    let (edge, p0, p1) = body
+        .edges()
+        .find_map(|(k, _)| {
+            let (v0, v1) = body.edge_vertices(k)?;
+            (on(at(v0)) && on(at(v1))).then(|| (k, at(v0), at(v1)))
+        })
+        .expect("the vertical edge");
+    let sides = crate::readback::edge_sides(&body, edge).unwrap();
+    let out = Vec3::new(a * tol.eps(), b * tol.eps(), 0.0);
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let net = geom::NurbsCurve3::new(knots, vec![p0 + out, p1 + out], vec![1.0; 2]).unwrap();
+    let spec = EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(sides.plus.surface, sides.minus.surface),
+            selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, 0.5) + out),
+        },
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(net))),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol).unwrap();
+    (body, edge)
+}
+
+/// **An edge whose image on one face lies past the band off the other keeps
+/// no fact, though each distance is within it**
+/// ([`crate::Tier3Facts::on_surface`]): the spline edge of
+/// [`cube_with_an_edge_stood_off`]. Its image on either plane is its
+/// projection, one distance off the carrier, and the carrier stands the other
+/// off the other plane. Each is within ε, so tier 3 passes the cube; the fact
+/// is kept on both faces where the sum is within ε, and on neither where it
+/// is past it. Red if the two are not summed, or if either is counted as the
+/// band.
+#[test]
+fn an_edge_is_kept_on_a_surface_by_the_sum_of_two_distances() {
+    let tol = Tol::witness();
+    for (a, b, kept) in [
+        (0.55, 0.55, false),
+        (0.9, 0.2, false),
+        (0.2, 0.9, false),
+        (0.45, 0.45, true),
+        (0.9, 0.05, true),
+        (0.0, 0.95, true),
+    ] {
+        let (body, edge) = cube_with_an_edge_stood_off((a, b), tol);
+        let sides = crate::readback::edge_sides(&body, edge).unwrap();
+        let of = crate::geometric(&body, tol).expect("each distance is within the band");
+        for side in [sides.plus, sides.minus] {
+            let on = of.facts().on_surface(side.face).any(|(e, _)| e == edge);
+            assert_eq!(on, kept, "{a} and {b} of the band, {:?}", side.face);
+        }
+    }
+}
+
+/// **The image is asked on the surface of the face that keeps the fact**
+/// ([`crate::Tier3Facts::on_surface`]): the half disc's top arc as a spline
+/// 0.05 of the band out of the wall and 0.6 of it above the top, its row on
+/// the wall slipped a fifth of the band round the axis. As bounded, the row's
+/// image is then 0.53 off the carrier and the carrier 0.66 off the top and 0.08
+/// off the wall. So the row's image is 1.19 off the top, and the projection onto
+/// the top 0.74 off the wall: the wall keeps the edge and the top does not. Red
+/// if the carrier's distance is read from the surface that the image is on: the
+/// top's sum is then 0.61.
+#[test]
+fn an_edges_image_is_asked_on_the_surface_that_keeps_it() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let eps = tol.eps();
+    let mut body = half_disc(1.0, 1.0, (0.0, 0.0, 0.0), false, tol);
+    let (edge, sides, wall_first) = body
+        .edges()
+        .find_map(|(k, _)| {
+            let sides = crate::readback::edge_sides(&body, k).ok()?;
+            let kind = |f| body.face(f)?.surface().ok();
+            let is_wall = |f| matches!(kind(f), Some(Surface::Cylinder { .. }));
+            let is_top =
+                |f| matches!(kind(f), Some(Surface::Plane { frame }) if frame.origin().z == 1.0);
+            let (a, b) = (sides.plus.face, sides.minus.face);
+            (is_wall(a) && is_top(b) || is_wall(b) && is_top(a)).then(|| (k, sides, is_wall(a)))
+        })
+        .expect("the top arc");
+    let (wall, top) = if wall_first {
+        (sides.plus, sides.minus)
+    } else {
+        (sides.minus, sides.plus)
+    };
+    let (v0, _) = body.edge_vertices(edge).unwrap();
+    let from = *body.get_point(body.get_vertex(v0).unwrap().point).unwrap();
+    // Half round from the edge's start, by `+y`.
+    let way = if from.x > 0.0 { 1.0 } else { -1.0 };
+    // A half circle as one rational cubic: the ends, and over each the corner
+    // of the box two radii high.
+    let arc = |out: f64, up: f64, slip: f64| {
+        let (sin, cos) = slip.sin_cos();
+        let at = |(x, y): (f64, f64)| {
+            let (x, y) = ((1.0 + out) * x * way, (1.0 + out) * y);
+            Point3::new(x * cos - y * sin, x * sin + y * cos, 1.0 + up)
+        };
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let net = geom::NurbsCurve3::new(
+            KnotVector::clamped(knots, 3).unwrap(),
+            [(1.0, 0.0), (1.0, 2.0), (-1.0, 2.0), (-1.0, 0.0)]
+                .map(at)
+                .to_vec(),
+            vec![1.0, 1.0 / 3.0, 1.0 / 3.0, 1.0],
+        )
+        .unwrap();
+        geom::Curve3::Nurbs(std::sync::Arc::new(net))
+    };
+    let carrier = arc(0.05 * eps, 0.6 * eps, 0.0);
+    let spec = EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(wall.surface, top.surface),
+            selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
+        },
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    let on = body.face(wall.face).unwrap().surface().unwrap().clone();
+    let slipped = arc(0.05 * eps, 0.6 * eps, 0.2 * eps);
+    let row = geom_brep::chart_pcurve_over(&slipped, 0.0, 1.0, &on, band).unwrap();
+    let geom_brep::Pcurve::Projected(image) = row else {
+        panic!("a spline's image on a cylinder is projected")
+    };
+    let lane = Some(geom_brep::FittedLane::certified());
+    let cache =
+        geom_brep::PcurveCache::certify_projected(*image, 0.0, 1.0, &carrier, &on, band, lane)
+            .expect("the slipped row is within the band");
+    body.attach_pcurve(wall.half_edge, cache);
+    let of = crate::geometric(&body, tol).expect("each distance is within the band");
+    let keeps = |face| of.facts().on_surface(face).any(|(e, _)| e == edge);
+    assert!(
+        keeps(wall.face),
+        "the projection onto the top, off the wall"
+    );
+    assert!(!keeps(top.face), "the wall's row, off the top");
+}
+
+/// **The edges on each face's surface go with the body**
+/// ([`crate::Tier3Facts::on_surface`]): a cube whose spline edge keeps the
+/// fact ([`cube_with_an_edge_stood_off`]), as built, mirrored, turned, and
+/// gathered beside its moved mirror image. On every face what is kept is what
+/// tier 3 derives on that body, and the spline edge is kept on both of its
+/// own. Red if a graft, the gathering of two, a turn or a mirror drops an edge
+/// from its surface.
+#[test]
+fn the_edges_on_each_surface_go_with_the_body() {
+    use crate::FinishedBody as _;
+    let tol = Tol::witness();
+    let (cube, _) = cube_with_an_edge_stood_off((0.3, 0.3), tol);
+    let cube = crate::test_support::finished("the cube", cube, tol);
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror =
+        crate::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = cube.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = cube
+        .moved_by(&crate::Isometry::Proper(turn), tol)
+        .expect("the turned cube");
+    let mut both = crate::Assembled::<f64>::new();
+    both.graft_finished(&cube, None, tol).expect("the cube");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    assert!(both.carries_its_arrivals(), "the gathering carries");
+    let both = crate::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, cubes) in [
+        ("as built", &cube, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let derived = crate::geometric(body, tol).expect("the body passes tier 3");
+        let mut splines = 0;
+        for (face, _) in body.faces() {
+            let on = |f: &crate::Tier3Facts<f64>| {
+                let mut on: Vec<_> = f.on_surface(face).map(|(e, _)| e).collect();
+                on.sort_unstable();
+                on
+            };
+            let kept = on(body.geometric().facts());
+            assert_eq!(kept, on(derived.facts()), "{what}, {face:?}");
+            splines += kept
+                .iter()
+                .filter_map(|&e| body.edge(e)?.certified())
+                .filter(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+                .count();
+        }
+        assert_eq!(splines, 2 * cubes, "{what}: the spline edge on both faces");
+    }
+}
+
 /// **Row: a horn whose arcs curve alike within the band refuses typed,
 /// naming its vertex.** The cusp prism with its outer arc's radius
 /// `1/(1 − κ)`, `κ = 1e-2`, and its inner arc cut short where the arcs'
@@ -2338,7 +2504,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::SecondOrder,
                 cause: Indeterminate {
-                    predicate: Some(read),
+                    predicate: read,
                     ..
                 },
                 ..
@@ -2541,7 +2707,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
+                && e.diag().predicate == geom_brep::WedgeRead::SecondOrder.erased()
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2553,7 +2719,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                 ValidationError::SliverDihedral {
                     check: crate::validate::WedgeCheck::SecondOrder,
                     cause: Indeterminate {
-                        predicate: Some(read),
+                        predicate: read,
                         ..
                     },
                     ..
@@ -2574,14 +2740,10 @@ fn the_pseudomanifold_gate_judges_a_cusp_as_tier_3_does() {
     let tol = Tol::witness();
     let p = cusp_prism(tol);
     assert_eq!(
-        crate::validate::validate_pseudomanifold(
-            &p.body,
-            &crate::boolean::ContactRecords::default(),
-            tol
-        ),
+        crate::validate::validate_pseudomanifold(&p.body, &crate::ContactRecords::default(), tol),
         Ok(())
     );
-    let records: crate::boolean::ContactRecords = [crate::Cited::new(
+    let records: crate::ContactRecords = [crate::Cited::new(
         crate::Contact::new(
             &p.body,
             crate::Cell::Face(p.face_side[0]),
@@ -2987,7 +3149,13 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
 /// A cube of side `s` at `origin`, into `body` as its own solid —
 /// mirrored in x when `inside_out`, which is the orientation flip
 /// `review_m2_pr7` pins as invisible to tiers 1 and 2.
-fn cube_solid(body: &mut Body<f64>, origin: (f64, f64, f64), s: f64, inside_out: bool, tol: Tol) {
+pub(crate) fn cube_solid(
+    body: &mut Body<f64>,
+    origin: (f64, f64, f64),
+    s: f64,
+    inside_out: bool,
+    tol: Tol,
+) {
     let (ox, oy, oz) = origin;
     crate::test_support_fixtures::cube_into(
         body,
@@ -3000,7 +3168,7 @@ fn cube_solid(body: &mut Body<f64>, origin: (f64, f64, f64), s: f64, inside_out:
 }
 
 /// The solid keys of `body`, in arena order.
-fn solids_of(body: &Body<f64>) -> Vec<crate::entity::SolidKey> {
+pub(crate) fn solids_of(body: &Body<f64>) -> Vec<crate::entity::SolidKey> {
     body.solids().map(|(k, _)| k).collect()
 }
 
@@ -3584,11 +3752,10 @@ fn volume_role_of(body: &Body<f64>, tol: Tol) -> crate::ShellRole {
 /// (`geom_core::tolerance::stored_extent_bound`; at the least ε the
 /// session box, past the 5 km these rows anchor at): if so, `body` is
 /// pinned to its refusal there, at its planes' stored origins and nothing
-/// else, and the row's reading is not reached at that anchor. A plane's origin
-/// is only where it stands, so the refusal is of a representation: the
-/// anchor unit, which holds a plane's origin at its point nearest the
-/// box's centre, turns these rows back to building (the floor unit's
-/// count, class N2).
+/// else, and the row's reading is not reached at that anchor. The refusal
+/// is right: these planes are put that far out by hand, and a carrier
+/// stays where it was put (the geom-core README, "Where a carrier is
+/// held").
 fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bool {
     let bound = geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k());
     if far <= bound {
@@ -3599,10 +3766,10 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
         matches!(&got, Err(found) if !found.is_empty() && found.iter().all(|e| matches!(
             e,
             ValidationError::PastRoundingReach { past, .. }
-                if past.what == geom::StoredPoint::PlaneOrigin
+                if past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::PlaneOrigin)
         ))),
         "{what}, anchored {far} m away: past the scaled box {bound:e}, refused at its planes' \
-         origins alone until the anchor unit lands: {got:?}"
+         origins alone: {got:?}"
     );
     true
 }
@@ -3624,7 +3791,7 @@ fn a_face_alone_past_the_scaled_box_is_refused_by_the_gate() {
             && found.iter().all(|e| matches!(
                 e,
                 ValidationError::PastRoundingReach { edge: None, past, .. }
-                    if past.what == geom::StoredPoint::PlaneOrigin
+                    if past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::PlaneOrigin)
             )),
         "six faces, by their planes' origins: {found:?}"
     );
@@ -3922,23 +4089,21 @@ pub(crate) fn half_disc(
 }
 
 /// **Reviewer probes (CONTACTHOLD census review): a line edge crossing
-/// or touching a coplanar conic rim never validates clean.** The
-/// census's edge passes never read a line × conic event
-/// (`census-edge-pass-reads-no-line-conic-crossing`, closed on the
-/// measurement that every verdict on such a configuration refuses).
-/// These rows are that measurement as a guard: each goes red the day
-/// one of these seats validates clean, which is the day the missing
-/// event costs soundness rather than vocabulary. The half-disc post is
+/// or touching a coplanar conic rim validates clean only where a seat on
+/// record holds the crossing.** Pass 5′ reads each such event, and a rim that
+/// crosses an edge is held by the seat of the two faces it bounds; a touch,
+/// and a crossing with no seat on record, refuse. The half-disc post is
 /// `half_disc(0.25, 0.5, (0.3, 0.2, 0.0))`: its cap is the half of the
 /// circle `|(x, y) - (0.3, 0.2)| = 0.25` on `+y`, at `z = 0.5`, so its
 /// rim's apex is `(0.3, 0.45, 0.5)`.
 mod line_conic_review {
     use super::*;
+    use crate::Cell;
     use crate::FaceKey;
-    use crate::boolean::{Cell, Contact, ContactRecords};
     use crate::test_support_fixtures::{
         FaceGeometry, describe_as_intersections, prism_ops, prism_z,
     };
+    use crate::{Contact, ContactRecords};
 
     const APEX: (f64, f64, f64) = (0.3, 0.45, 0.5);
 
@@ -3985,17 +4150,20 @@ mod line_conic_review {
 
     fn validate(body: &Body<f64>, records: &ContactRecords) -> Vec<ValidationError> {
         crate::validate::validate_pseudomanifold(body, records, Tol::witness())
-            .expect_err("a line × conic seat never validates clean")
+            .expect_err("a line × conic meeting that no seat holds never validates clean")
     }
 
-    /// The row's own seat: the shelf's `y = 0.30` underside edge crosses
-    /// the cap's rim twice, coplanar. Bare, the seat is a hard finding;
-    /// with the (cap, underside) patch, the round wall is, against the side
-    /// of the shelf that its rim crosses.
+    /// The seat: the shelf's `y = 0.30` underside edge crosses the cap's rim
+    /// twice, coplanar. Bare, the seat is a hard finding. With the (cap,
+    /// underside) patch it is clean: the shelf rests on the cap, which holds
+    /// both crossings, and its plane lies between the round wall and the side
+    /// of the shelf that the rim crosses. A shelf sunk into the post is not,
+    /// with that record or without.
     #[test]
-    fn a_shelf_edge_crossing_the_rim_in_plane_never_validates_clean() {
+    fn a_shelf_edge_crossing_the_rim_in_plane_is_clean_with_its_seat_on_record_alone() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
-        let bare = validate(&body, &ContactRecords::default());
+        let none = ContactRecords::default();
+        let bare = validate(&body, &none);
         assert!(
             bare.iter().any(|e| matches!(
                 e,
@@ -4007,28 +4175,19 @@ mod line_conic_review {
             )),
             "the shelf rests on the cap: {bare:?}"
         );
-        // The record answers for the seat, and the round wall stays below the
-        // shelf's underside; the shelf's side it meets where its rim crosses.
-        let recorded = validate(&body, &patch(cap, under));
-        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
-        assert!(
-            recorded.iter().any(|e| matches!(
-                e,
-                ValidationError::CensusUndecidable {
-                    a: crate::EntityId::Face(a),
-                    b: crate::EntityId::Face(b),
-                    ..
-                } if round(*a) != round(*b) && ![*a, *b].contains(&under)
-            )),
-            "the wall against the shelf stays hard: {recorded:?}"
-        );
+        crate::validate::validate_pseudomanifold(&body, &patch(cap, under), Tol::witness())
+            .expect("the seat on record holds what the two share");
+        let sunk = 0.5 - 30.0 * Tol::witness().eps();
+        let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (sunk, 0.54));
+        for records in [none, patch(cap, under)] {
+            validate(&body, &records);
+        }
     }
 
     /// The tangent case: the box's `y = 0.45` underside edge touches the
-    /// rim at its apex only, coplanar, so no cell lies in the cap and no
-    /// pass reads the touch. It refuses all the same (measured: the
-    /// backstop's `CurvedWithinReach` on the wall and the cap against the
-    /// box's faces; with the patch, Door 2's `NonPlanarTrim` as well).
+    /// rim at its apex only, coplanar, so no cell lies in the cap. It refuses:
+    /// the backstop's `CurvedWithinReach` on the wall against the box's faces,
+    /// and, with the patch, the record, since the two share no area.
     #[test]
     fn a_shelf_edge_tangent_to_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (APEX.1, 0.75), (0.5, 0.54));
@@ -4273,7 +4432,7 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
         .expect("the block is a solid of its own");
     let errors = crate::census::census_and_certify(
         &body,
-        &crate::boolean::ContactRecords::default(),
+        &crate::ContactRecords::default(),
         band,
         tol,
         None,
@@ -4292,7 +4451,8 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
 /// outer wall along the cusp's line (x = 0, y = 0), the normals opposed.
 mod a_tangent_record_off_the_cusp {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::ContactRecords;
 
     /// **A face–face record on two carriers needs the faces to meet.**
     /// The brick stands 4 m above the prism along the tangent line, so
