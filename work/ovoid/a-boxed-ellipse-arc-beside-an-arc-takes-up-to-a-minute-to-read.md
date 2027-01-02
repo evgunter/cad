@@ -97,9 +97,23 @@ cure would have to find.
 | | all joints | the slowest | verdicts, places, records |
 |---|---|---|---|
 | today | 297 s | 11.7 s | |
-| bisections | 227 s | 11.2 s | 23 joints' numbers move, by 2e-4 at most; no answer, refusal or reading changes its kind |
+| bisections | 227 s | 11.2 s | 28 joints' numbers move, as below; no answer, refusal or reading changes its kind |
 | refused turn | 233 s | 8.9 s | identical, byte for byte |
 | both | 185 s | 6.9 s | as the bisections' |
+
+**What moves under the bisections.** Each new bracket holds the old one and is at most 1.4% wider (the
+742 brackets of these joints, each closed both ways and compared). The numbers read from them:
+
+- The largest move is 1.8e-4 m. It is one end of a refusal's margin (`EdgePairPose::CoplanarSubSide`)
+  that straddles zero by far more than the band either way. Most moved enclosures hold the old one and
+  are at most 1% wider.
+- Four do not hold the old one: a root's parameter, by 6.4e-13, and three distances between two
+  meetings (`MeetRead::Same`), by up to 2.1e-13 m. A root is reported as the end of its bracket whose
+  residual is nearer zero (`placed_between`), and a touch as its bracket's middle. Each is one place in
+  the bracket and no enclosure of every member's root, before as now, so another bracket gives another
+  place.
+- `MeetRead::Same` is decided against the band's far edge, so a decision does read a moved number, here
+  moved by 2e-4 of ε. In these joints no moved end changes its side of ±ε or of the escalation width.
 
 Ten sketches with ellipse arcs, at `f64`, `Interval` and `Sym<Interval>`, stored and over a box, free
 and guided, leave 84 records and 282 readings that are identical under either and under both.

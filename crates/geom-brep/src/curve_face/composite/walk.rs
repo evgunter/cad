@@ -137,7 +137,7 @@ use crate::curve_face::cross::{Along, EveryCandidate, Held, Walked};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::half_angle::Bisected;
 use crate::pcurve_cache::spline_incidence::{Control, refined};
-use crate::piece::Side;
+use crate::piece::{Ends, Side};
 use crate::roots::{Unsettled, touch_or_tangency};
 use crate::shares::Shares;
 use geom_core::ladder::{Answering, Rung, climb};
@@ -1894,7 +1894,7 @@ fn closed<T: Decide>(
         Ok(Some(s)) => Side::of(Ok(s), start),
         Err(diag) => Side::of(Err(diag.erased()), start),
     };
-    let bisected = Bisected::closed(&read, (lo, hi), speed);
+    let bisected = Bisected::closed(&read, (lo, hi), Ends::Closed, speed);
     let (a, b) = bisected.ends();
     let closing = match kept {
         // The bracket kept the span end where no point beside it read
