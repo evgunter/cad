@@ -302,7 +302,6 @@ geom_core::decisions! {
         RayConeNappe,
         /// Which way a ray crosses a cone.
         RayConeIncidence,
-        /// Which way a ray crosses a torus.
         /// Which side of a torus a ray is on where its distance off the
         /// tube turns.
         RayTorusTurn,
@@ -4749,6 +4748,8 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
             let escalate = |diag| RayFault::InBand(PointInSolidError::Escalated { face, diag });
             let first = roots.len();
             let line = ray.line();
+            // A cone's and a spline's are offered with a slack, and by their own
+            // arms.
             let through: Vec<Crossing<T>> = match *geo {
                 FaceGeo::Cylinder {
                     axis: wall, radius, ..
@@ -4821,7 +4822,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         ConeRoots::Miss => missed.push(face),
                         ConeRoots::Apex(t) => push(t, T::zero(), Stretch::whole()),
                     }
-                    Vec::new()
+                    return Ok(());
                 }
                 FaceGeo::SpherePatch { globe, .. } => {
                     match globe.roots(ray.line(), band).map_err(escalate)? {
@@ -4871,7 +4872,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                             ordinal: roots.len() - first,
                         });
                     }
-                    Vec::new()
+                    return Ok(());
                 }
                 FaceGeo::Plane(..)
                 | FaceGeo::Sphere { .. }

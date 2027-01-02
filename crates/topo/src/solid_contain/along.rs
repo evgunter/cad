@@ -21,7 +21,8 @@
 //! beside one in band, or beside its opposite, shows nothing.
 //!
 //! What makes `δ` a rounding is the door that places the root on its carrier
-//! (`geom_brep::curve_face::line_quadric`), whatever the sine. *Not yet:* a
+//! (`geom_brep::curve_face::line_quadric`), whatever the sine; the row
+//! `every_root_but_a_toruss_is_placed_on_its_own_carrier` holds it. *Not yet:* a
 //! torus's root is placed off it by more than the band at a thin tube or a
 //! large ring
 //! (`work/oneround/a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing.md`).

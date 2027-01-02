@@ -294,6 +294,9 @@ struct Tally {
     otherwise: [usize; 2],
     /// Of those, the ones that refuse.
     refused: [usize; 2],
+    /// Members that read a side by a ray that says nothing over the box, and
+    /// leaves nothing open there.
+    unsaid: [usize; 2],
     /// The first refusals, to read.
     shown: Vec<String>,
 }
@@ -310,6 +313,9 @@ fn posed<T: Decide>(body: Body<T>, without: bool) -> Body<T> {
     if without { body.reverted() } else { body }
 }
 
+/// What an aimed ray comes to whose count sums to nothing.
+const NOTHING: &str = "nothing said";
+
 /// Reads one ray, every place first or on demand.
 ///
 /// **A count that sums to nothing says what its reader makes of it.** A
@@ -324,7 +330,7 @@ fn one_way<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Came {
     if !schedule {
-        let nothing = || ("nothing said", String::new());
+        let nothing = || (NOTHING, String::new());
         return came(body, ray, AIMED_ROWS, first, band)?.ok_or_else(nothing);
     }
     came(body, ray, SCHEDULE_ROWS, first, band)?.map_or_else(
@@ -449,7 +455,8 @@ fn halves<const N: usize>(rng: &mut Rng, eps: f64) -> [f64; N] {
 }
 
 /// Reads `ray` at `member`, at `f64`, where the count over the box `over`
-/// answers with nothing open, in either order of reading.
+/// answers with nothing open, in either order of reading; and where it says
+/// nothing with nothing open.
 fn read_members<T: Decide + crate::props::AtRestPolicy>(
     t: &mut Tally,
     over: &Body<T>,
@@ -460,8 +467,17 @@ fn read_members<T: Decide + crate::props::AtRestPolicy>(
     for (k, first) in [false, true].into_iter().enumerate() {
         let frame = Bracket::open();
         let boxed = one_way(over, ray, schedule, first, band);
-        if boxed.is_err() || !frame.finish().escalations.is_empty() {
+        if !frame.finish().escalations.is_empty() {
             continue;
+        }
+        match &boxed {
+            Ok(_) => {}
+            Err((NOTHING, _)) => {
+                let says = |one| one_way(one, ray, schedule, first, band).is_ok();
+                t.unsaid[k] += members.iter().filter(|one| says(one)).count();
+                continue;
+            }
+            Err(_) => continue,
         }
         for member in members {
             t.beside[k] += 1;
@@ -494,6 +510,8 @@ fn a_side_read_over_a_box_is_every_members() {
     let band = Band::linear(tol).unwrap();
     let eps = band.zero();
     let mut rng = fuzz::start("on_demand_boxes");
+    // Members for a ray that says nothing, so that a seed's rays stay.
+    let mut aside = fuzz::Rng::from_seed(0xa51d);
     let (mut l, mut c) = (Tally::default(), Tally::default());
     for round in 0..fuzz::scaled(10) {
         let without = round % 2 == 1;
@@ -511,14 +529,19 @@ fn a_side_read_over_a_box_is_every_members() {
                 let (at, beside) = on_ell(&mut rng, at, turn);
                 let (q, d, _) = aimed(&mut rng, at, beside, eps);
                 let from = core::array::from_fn(|k| q[k] + start * d[k]);
-                let Ok(side) = tally(&mut l, &body, (q, d, start), schedule, band) else {
+                let side = tally(&mut l, &body, (q, d, start), schedule, band);
+                if matches!(side, Err((kind, _)) if kind != NOTHING) {
                     continue;
-                };
+                }
+                let drawn = if side.is_ok() { &mut rng } else { &mut aside };
                 let members: Vec<_> = (0..4)
-                    .map(|_| ell(member(&mut rng, MIDDLE, half), turn, tol))
+                    .map(|_| ell(member(drawn, MIDDLE, half), turn, tol))
                     .map(|one| posed(one, without))
                     .collect();
                 read_members(&mut l, &body, &members, ((q, d, start), schedule), band);
+                let Ok(side) = side else {
+                    continue;
+                };
                 for _ in 0..12 {
                     let (inside, off) = in_ell(member(&mut rng, MIDDLE, half), turn, from);
                     if off > 20.0 * eps {
@@ -539,14 +562,19 @@ fn a_side_read_over_a_box_is_every_members() {
                 let (at, beside) = on_drum(&mut rng, (mr, mh));
                 let (q, d, _) = aimed(&mut rng, at, beside, eps);
                 let from = core::array::from_fn(|k| q[k] + start * d[k]);
-                let Ok(side) = tally(&mut c, &body, (q, d, start), schedule, band) else {
+                let side = tally(&mut c, &body, (q, d, start), schedule, band);
+                if matches!(side, Err((kind, _)) if kind != NOTHING) {
                     continue;
-                };
+                }
+                let drawn = if side.is_ok() { &mut rng } else { &mut aside };
                 let members: Vec<_> = (0..4)
-                    .map(|_| member(&mut rng, middle, half))
+                    .map(|_| member(drawn, middle, half))
                     .map(|[r, h]| posed(cylinder(r, h, tol), without))
                     .collect();
                 read_members(&mut c, &body, &members, ((q, d, start), schedule), band);
+                let Ok(side) = side else {
+                    continue;
+                };
                 for _ in 0..12 {
                     let [mr, mh] = member(&mut rng, middle, half);
                     let (inside, off) = in_drum((mr, mh), from);
@@ -563,11 +591,12 @@ fn a_side_read_over_a_box_is_every_members() {
         assert!(t.judged > 0, "{t:?} {}", fuzz::replay());
         assert_eq!(t.wrong, 0, "{t:?} {}", fuzz::replay());
         // A leaf certifies on a box that leaves nothing open, so no member
-        // beside one may refuse, or answer another side.
+        // beside one may refuse, or answer another side, or any side where the
+        // box's ray says nothing.
         assert!(t.beside[0] > 0, "{t:?} {}", fuzz::replay());
         assert_eq!(
-            (t.otherwise, t.refused),
-            ([0; 2], [0; 2]),
+            (t.otherwise, t.refused, t.unsaid),
+            ([0; 2], [0; 2], [0; 2]),
             "{t:?} {}",
             fuzz::replay()
         );

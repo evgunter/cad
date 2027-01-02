@@ -251,14 +251,14 @@ fn across(rng: &mut Rng, about: Vec3<f64>) -> Vec3<f64> {
 }
 
 /// A carrier of `kind` through `p`, met by `d` there at `sine`; `None` where
-/// it has no such normal. Half of them are of large carriers.
+/// it has no such normal. Its size is drawn from `least` to a kilometre.
 fn carrier(
     rng: &mut Rng,
-    (kind, large): (Kind, bool),
+    (kind, least): (Kind, f64),
     (p, d): (Point3<f64>, Vec3<f64>),
     sine: f64,
 ) -> Option<Carrier> {
-    let radius = rng.log_uniform(if large { 1e2 } else { 1e-1 }, 1e3);
+    let radius = rng.log_uniform(least, 1e3);
     let mut it = Carrier {
         kind,
         about: rng.below(3),
@@ -336,7 +336,12 @@ fn pose(rng: &mut Rng, kinds: [Kind; 2]) -> Option<Pose> {
             _ => rng.log_uniform(1e-6, if far { 1e-4 } else { 1e-1 }),
         } * side(rng);
         let p = q + d.get() * met[k];
-        carrier(rng, (kinds[k], far), (p, d.get()), sine)
+        carrier(
+            rng,
+            (kinds[k], if far { 1e2 } else { 1e-1 }),
+            (p, d.get()),
+            sine,
+        )
     };
     let on = [on(0)?, on(1)?];
     Some(Pose { q, d, on, met })
@@ -482,6 +487,49 @@ fn orders<T: ScalarLanes<Value = T> + AtRestPolicy>(seed: u64, draws: usize) -> 
         }
     }
     tally
+}
+
+/// **Each door places a root on its own carrier, within half the band's zero,
+/// however shallow the meeting**: the premise that an order is read on
+/// ([`super`]). Roots of carriers from a millimetre to a kilometre, met up to
+/// 900 m along at down to a millionth of a sine: the exact side half an ε in
+/// from the root, along the carrier's own normal there, is not the side half
+/// an ε out.
+///
+/// A torus is left out. Its door places a root off it by more than that at a
+/// thin tube, and it joins this row with what mends that
+/// (`work/oneround/a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing.md`).
+#[test]
+fn every_root_but_a_toruss_is_placed_on_its_own_carrier() {
+    let mut rng = Rng::from_seed(0xa113);
+    let mut held = [0; KINDS.len()];
+    for (k, &kind) in KINDS.iter().enumerate().filter(|(_, k)| **k != Kind::Torus) {
+        for _ in 0..600 {
+            let mut place = || rng.range(-1.0, 1.0);
+            let q = Point3::new(place(), place(), place());
+            let d = UnitVec3::along(Vec3::new(place(), place(), place()));
+            let p = q + d.get() * rng.log_uniform(1e-2, 9e2);
+            let sine = rng.log_uniform(1e-6, 0.9) * side(&mut rng);
+            let Some(on) = carrier(&mut rng, (kind, 1e-3), (p, d.get()), sine) else {
+                continue;
+            };
+            let line = geom::Line { origin: q, dir: d };
+            for c in on.crossings(line).into_iter().flatten() {
+                let at = q + d.get() * c.t;
+                let out = geom_brep::implicit_gradient(&on.surface::<f64>(), at).normalize();
+                let off = out * (0.5 * band().zero());
+                let [inner, outer] = [q - off, q + off].map(|q| on.side((q, d.get()), c.t));
+                assert!(
+                    inner == Ordering::Less && outer == Ordering::Greater,
+                    "{on:?} met by {line:?} at {c:?}: {inner:?} in, {outer:?} out"
+                );
+                held[k] += 1;
+            }
+        }
+    }
+    println!("{held:?} roots of {KINDS:?}");
+    let least = held.iter().zip(KINDS).filter(|(_, k)| *k != Kind::Torus);
+    assert!(least.clone().all(|(n, _)| *n > 50), "{held:?}");
 }
 
 /// **An order that is shown is the exact one**: of any two carriers met
