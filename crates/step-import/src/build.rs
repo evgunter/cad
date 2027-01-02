@@ -151,9 +151,10 @@ pub(crate) struct Shell<'a> {
     pub(crate) holders: CurveHolders,
 }
 
-/// **What the edges on each printed curve hold**, keyed by curve entity,
-/// over the edges whose printed carrier is analytic (a promotion's, or a
-/// `LINE` or `CIRCLE` the file states): `spline` where such an edge's
+/// **What the edges on each printed curve hold**, keyed by curve entity
+/// and by the kind the edge's part reads it as (two parts may read one
+/// spline as two kinds), over the edges whose printed carrier is analytic
+/// (a promotion's, or a `LINE` or `CIRCLE` the file states): `spline` where such an edge's
 /// built carrier is a spline the body holds instead (a wall's column,
 /// [`column_match`]), `analytic` where it is ANY analytic carrier —
 /// the printed one, or one the build constructed in its place (a
@@ -162,9 +163,9 @@ pub(crate) struct Shell<'a> {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CurveHolders {
     /// Curves an edge carries as a spline the body holds.
-    pub(crate) spline: std::collections::BTreeSet<u64>,
+    pub(crate) spline: std::collections::BTreeSet<(u64, geom::CurveKind)>,
     /// Curves an edge carries as their analytic curve.
-    pub(crate) analytic: std::collections::BTreeSet<u64>,
+    pub(crate) analytic: std::collections::BTreeSet<(u64, geom::CurveKind)>,
 }
 
 impl CurveHolders {
@@ -377,9 +378,9 @@ pub(crate) fn build<'a>(
             && !matches!(spec.carrier, Curve3::Nurbs(_))
         {
             if matches!(carrier, Curve3::Nurbs(_)) {
-                holders.spline.insert(curve);
+                holders.spline.insert((curve, spec.carrier.kind()));
             } else {
-                holders.analytic.insert(curve);
+                holders.analytic.insert((curve, spec.carrier.kind()));
             }
         }
         // Reported where the built carrier is not the printed one, by
