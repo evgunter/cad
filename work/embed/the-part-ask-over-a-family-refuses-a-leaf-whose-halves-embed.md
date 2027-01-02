@@ -31,3 +31,14 @@ the family's reading alone. What in the reading loses it was not traced.
 `the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier`
 is the same shape on the rest ask, which main does not wire; this is the part ask,
 which it does.
+
+## 2026-12-28: no fact of tier 3 holds this distance (EMBEDGATE)
+
+The shared edge of two faces has the same trouble, and there tier 3 already holds
+the number wanted: the edge's distance from its plane and the face's image of it
+from the edge, both proved zero over the family (`injective`'s `Rests`). Here the
+edge is not shared, so no check of tier 3 reads its distance to the other face.
+What would earn its place is a mean-value form in the box's own parameters: the
+distance at the box's middle, and its derivative over the box times the half
+width. The derivative cancels where the edge and the face move together, which
+the plain enclosure forgets. Not built or measured.

@@ -83,8 +83,7 @@ fn drawn(d: &mut Draw, on: On) -> (Surface<f64>, geom::Curve3<f64>) {
 /// **The turn about the centre is on the side that the surface's outward
 /// normal gives**, `(n × h)·a`, on every kind, both nappes of a cone, both
 /// senses, both ways round and at any point of the conic; and it is never
-/// shorter than the conic's lesser half axis. Red with the turn negated, or
-/// with the sense left out.
+/// shorter than the conic's lesser half axis. Red with the turn negated.
 #[test]
 fn a_closed_conic_turns_as_its_surfaces_normal_says() {
     let mut d = Draw(0x11871);

@@ -88,8 +88,6 @@ pub(crate) struct SectionNumbers {
     /// The half-width of `area`'s certified bracket: the bores' walls
     /// are measured by quadrature.
     pub area_pad: f64,
-    /// The translation the below half took off the section plane.
-    pub below_pull: Vec3<f64>,
 }
 
 /// How far each half is pulled off the section plane, along its
@@ -208,7 +206,6 @@ pub(crate) fn build<S: Scalar>(
             gap,
             area,
             area_pad,
-            below_pull: (-n).map(Scalar::f),
         },
     )
 }
@@ -299,24 +296,11 @@ pub(crate) const SECTION_GAP: f64 = 5.0;
 /// pulled them apart along the section normal — so placing them beside
 /// the whole box is the same act again, where moving the box would put
 /// the part somewhere its own narration does not say it is.
-///
-/// `spring` is the part standing in the box. The section splits it by
-/// the same plane, which passes over it, so it is all on the below
-/// side and travels with the below half.
 pub(crate) fn sectioned_beside(
     boxbody: &pncad::topo::AtRestBody<f64>,
-    spring: &pncad::topo::AtRestBody<f64>,
     tol: Tol,
 ) -> (Vec<SceneBody>, String) {
     let ((moved_above, moved_below), n) = build(boxbody, tol);
-    let spring_cut = split(spring, &section_plane(tol), tol).expect("split of the spring");
-    let (SplitPart::Empty, SplitPart::Body(spring_below)) = (&spring_cut.above, &spring_cut.below)
-    else {
-        panic!("the section plane passes over the spring: all of it is below");
-    };
-    let pull = RigidMotion::translation(n.below_pull).expect("a finite pull");
-    let spring_below = pncad::topo::transform_rigid(spring_below, &pull)
-        .expect("pull the spring with the below half");
     let reading = read_section(boxbody, (n.area, n.area_pad), tol);
     let note = format!(
         "first `topo::split` in the tour, ON a 15-op boolean result; section plane \
@@ -348,8 +332,6 @@ pub(crate) fn sectioned_beside(
         .expect("place the above half beside the box");
     let below = pncad::topo::transform_rigid(&moved_below, &aside)
         .expect("place the below half beside the box");
-    let spring_below = pncad::topo::transform_rigid(&spring_below, &aside)
-        .expect("place the spring beside the box");
     (
         vec![
             // The plane frees the two bored bosses' tops: this half is
@@ -357,11 +339,6 @@ pub(crate) fn sectioned_beside(
             // STEP writer exports without classifying a shell.
             SceneBody::plain("cutaway_above", [0.40, 0.60, 0.72], above),
             SceneBody::plain("cutaway_below", [0.78, 0.60, 0.35], below),
-            SceneBody::plain(
-                "cutaway_spring",
-                crate::projectbox::SPRING_COLOR,
-                spring_below,
-            ),
         ],
         note,
     )
