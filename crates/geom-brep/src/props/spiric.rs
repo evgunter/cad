@@ -370,28 +370,71 @@ fn cos_moment_split(e: &SpiricEdgeQ, pieces: usize) -> (Interval, f64) {
 /// docs), at `pieces` resolution.
 #[must_use]
 pub fn spiric_vector_area(e: &SpiricEdgeQ, pieces: usize) -> RVec3 {
-    vector_area_split(e, pieces).0
+    SpiricArea::of(e, pieces).whole()
 }
 
-/// [`spiric_vector_area`], and the part of its moment `J`'s width a
-/// later round removes: the term carries `J` as `n·r·J`.
-pub(super) fn vector_area_split(e: &SpiricEdgeQ, pieces: usize) -> (RVec3, f64) {
-    let (big, r, d) = (e.major, e.minor, e.offset);
-    let (j, removable) = cos_moment_split(e, pieces);
-    let end = |t: Interval| {
-        let (c, s) = trig_of(t);
-        let f = ((big + r * c).sqr() - d.sqr()).sqrt();
-        (f, s)
-    };
-    let ((f0, s0), (f1, s1)) = (end(e.t0), end(e.t1));
-    let m = cross(&e.axis, &e.normal);
-    let base = [0, 1, 2].map(|k| e.centre[k] + e.normal[k] * d);
-    let chord = [0, 1, 2].map(|k| m[k] * (f1 - f0) + e.axis[k] * (r * (s1 - s0)));
-    let sector = r * (pt(2.0) * j - (f1 * s1 - f0 * s0));
-    let cross = cross(&base, &chord);
-    let half = pt(0.5);
-    let va = [0, 1, 2].map(|k| (cross[k] + e.normal[k] * sector) * half);
-    (if e.forward { va } else { va.map(|x| -x) }, removable)
+/// **One spiric edge's vector-area term, short of its one wide scalar**:
+/// twice the term is `chord + normal·sector`. The moment `J` is in
+/// `sector` alone, so a flux that meets the term through a lever dots the
+/// lever with the normal first ([`SpiricArea::levered`]): a lever in the
+/// spiric's own plane then meets none of `J`'s width, where the sum over
+/// the components of `normal·sector` carries it in each.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct SpiricArea {
+    /// The chord's part, as wide as its ends at every round.
+    chord: RVec3,
+    /// The cutting plane's unit normal.
+    normal: RVec3,
+    /// `r·(2·J − [f·sin t])`, traversal folded in.
+    sector: Interval,
+    /// The part of half of `sector`'s width a later round removes.
+    removable: f64,
+}
+
+impl SpiricArea {
+    /// The term at `pieces` resolution (module docs).
+    pub(super) fn of(e: &SpiricEdgeQ, pieces: usize) -> Self {
+        let (big, r, d) = (e.major, e.minor, e.offset);
+        let (j, removable) = cos_moment_split(e, pieces);
+        let end = |t: Interval| {
+            let (c, s) = trig_of(t);
+            let f = ((big + r * c).sqr() - d.sqr()).sqrt();
+            (f, s)
+        };
+        let ((f0, s0), (f1, s1)) = (end(e.t0), end(e.t1));
+        let m = cross(&e.axis, &e.normal);
+        let base = [0, 1, 2].map(|k| e.centre[k] + e.normal[k] * d);
+        let chord = [0, 1, 2].map(|k| m[k] * (f1 - f0) + e.axis[k] * (r * (s1 - s0)));
+        let sector = r * (pt(2.0) * j - (f1 * s1 - f0 * s0));
+        let chord = cross(&base, &chord);
+        let (chord, sector) = if e.forward {
+            (chord, sector)
+        } else {
+            (chord.map(|x| -x), -sector)
+        };
+        Self {
+            chord,
+            normal: e.normal,
+            sector,
+            removable: r.mag() * removable,
+        }
+    }
+
+    /// The term itself.
+    fn whole(&self) -> RVec3 {
+        let half = pt(0.5);
+        [0, 1, 2].map(|k| (self.chord[k] + self.normal[k] * self.sector) * half)
+    }
+
+    /// **`lever·A⃗` of the term**, and the part of its width a later round
+    /// removes.
+    pub(super) fn levered(&self, lever: &RVec3) -> (Interval, f64) {
+        let along = dot(lever, &self.normal);
+        (
+            (dot(lever, &self.chord) + along * self.sector) * pt(0.5),
+            along.mag() * self.removable,
+        )
+    }
 }
 
 /// **One spiric edge's strip sum `∫ h dω`** over a plane cap's record, at
@@ -523,10 +566,9 @@ enum CapArea {
 }
 
 /// The cap's enclosures at `pieces` resolution, and the part of the
-/// flux's width a later round removes: each spiric's moment `J`, which
-/// the flux reads through the lever as `Σₖ leverₖ·nₖ·r·J` — component by
-/// component, as the interval sum carries `J`'s width, so a lever in the
-/// cap's own plane still carries it — and each rational rim's.
+/// flux's width a later round removes: each spiric's, which meets the
+/// lever along its normal alone ([`SpiricArea::levered`]), and each
+/// rational rim's, which meets it component by component.
 fn face_bounds(
     face: &RimFaceQ,
     cap: CapArea,
@@ -534,15 +576,6 @@ fn face_bounds(
 ) -> Result<(FaceCutBounds, f64), PropsError> {
     let mut va = face.closed_va;
     let mut removable = 0.0_f64;
-    for e in &face.spirics {
-        let (t, rem) = vector_area_split(e, pieces);
-        removable += (0..3)
-            .map(|k| (face.lever[k] * e.normal[k]).mag())
-            .sum::<f64>()
-            * e.minor.mag()
-            * rem;
-        va = [0, 1, 2].map(|k| va[k] + t[k]);
-    }
     for e in &face.rationals {
         let (t, rem) = super::rational_rim::rational_vector_area_split(e, pieces);
         // The flux reads each component through the lever.
@@ -550,6 +583,14 @@ fn face_bounds(
         va = [0, 1, 2].map(|k| va[k] + t[k]);
     }
     let mut flux = dot(&face.lever, &va);
+    for e in &face.spirics {
+        let term = SpiricArea::of(e, pieces);
+        let (levered, rem) = term.levered(&face.lever);
+        flux = flux + levered;
+        removable += rem;
+        let t = term.whole();
+        va = [0, 1, 2].map(|k| va[k] + t[k]);
+    }
     let area = match cap {
         CapArea::Plane(plane) => {
             let nn = dot(&plane.normal, &plane.normal);
@@ -924,48 +965,58 @@ mod tests {
         }
     }
 
-    /// **A lever in the cap's own plane still carries the moment's
-    /// width.** The flux reads `J` through `Σₖ leverₖ·nₖ·r·J`, component
-    /// by component, so with the oval's normal along `(1, −1, 0)` and a
-    /// lever along `(1, 1, 0)` the real product `lever·n` is zero while
-    /// each component carries `J`'s width. The lane's removable part
-    /// must read it component-wise: read as `|lever·n|` it would be
-    /// zero, and the cap would stop at its floor at round 0 with every
-    /// round's width still removable.
+    /// **A lever in the cap's own plane meets none of the moment's
+    /// width, and a lever along its normal meets it once.** With the
+    /// oval's normal along `(1, −1, 0)` and a lever along `(1, 1, 0)`,
+    /// `lever·n` is zero, so the flux is as narrow as its rounding while
+    /// the area still has `J`'s width. Summed component by component, each
+    /// of the two components would carry that width.
     #[test]
-    fn a_lever_in_the_caps_plane_keeps_the_moments_width_removable() {
-        let (_, (c, _)) = cases().swap_remove(5);
+    fn a_lever_in_the_caps_plane_meets_none_of_the_moments_width() {
+        let (_, (c, _)) = cases().swap_remove(3);
         let (mut e, ..) = edge(c);
         let h = pt(core::f64::consts::FRAC_1_SQRT_2);
         e.normal = [h, -h, Interval::zero()];
-        let face = RimFaceQ {
-            rationals: Vec::new(),
-            closed_va: [Interval::zero(); 3],
-            spirics: vec![e],
-            lever: [pt(3.0), pt(3.0), Interval::zero()],
-            perimeter: 1.0,
-        };
-        let mut first = None;
+        // The record is the oval's own plane, so the strip is rounding.
+        let on = [0, 1, 2].map(|k| e.centre[k] + e.normal[k] * e.offset);
         let plane = PlaneCapQ {
             normal: e.normal,
-            offset: Interval::zero(),
+            offset: -dot(&e.normal, &on),
             strip: Interval::zero(),
         };
-        let _ = rim_face_rounds::<f64>(
-            &face,
-            plane,
-            Band::linear(geom_core::Tol::witness()).unwrap(),
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
-            &mut |_, stop| {
-                first.get_or_insert(stop);
-                Ok(true)
-            },
+        let first = |lever: RVec3| {
+            let face = RimFaceQ {
+                rationals: Vec::new(),
+                closed_va: [Interval::zero(); 3],
+                spirics: vec![e],
+                lever,
+                perimeter: 1.0,
+            };
+            let mut first = None;
+            let _ = rim_face_rounds::<f64>(
+                &face,
+                plane,
+                Band::linear(geom_core::Tol::witness()).unwrap(),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                &mut |bounds, stop| {
+                    first.get_or_insert((bounds.flux.width(), bounds.area.width(), stop));
+                    Ok(true)
+                },
+            );
+            first.unwrap()
+        };
+        let (flux, area, _) = first([pt(3.0), pt(3.0), Interval::zero()]);
+        assert!(
+            flux <= 1e-9 * area,
+            "in the plane: the flux is {flux:e} wide, the area {area:e}"
         );
-        assert_eq!(
-            first,
-            Some(LaneStop::Refinable),
-            "round 0's moment width is removable, so the cap is not at its floor"
+        let (flux, area, stop) = first([pt(3.0), pt(-3.0), Interval::zero()]);
+        let lever = 3.0 * core::f64::consts::SQRT_2;
+        assert!(
+            flux <= 1.01 * lever * area,
+            "along the normal: the flux is {flux:e} wide, the area {area:e}"
         );
+        assert_eq!(stop, LaneStop::Refinable, "a later round narrows the flux");
     }
 
     /// Over a whole period the chord and endpoint terms vanish and the

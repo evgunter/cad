@@ -243,7 +243,7 @@ use crate::props::rational_rim::{
     RationalEdgeQ, RationalJets, rational_integrals_each, rational_primitive_each,
     rational_rate_bound, rational_span_pieces, rational_vector_area_each,
 };
-use crate::props::spiric::{SpiricEdgeQ, WallImageQ, spiric_length_bound};
+use crate::props::spiric::{SpiricArea, SpiricEdgeQ, WallImageQ, spiric_length_bound};
 use crate::props::taylor::{
     Integrand, Jet, ORDER, PIECE_TURN, Primitive, W_SPIRIC, composite_each, pieces_where,
     primitive_each, rate_bound_over, trig_jets, trig_of, w_rational,
@@ -2022,14 +2022,9 @@ fn chart_term_at(term: &ChartTermQ, schedules: &[Schedule], round: usize) -> (In
         removable += (0..3).map(|k| term.lever[k].mag() * rem[k]).sum::<f64>();
     }
     for e in &term.spirics {
-        let (va, rem) = crate::props::spiric::vector_area_split(e, round_pieces(round));
-        flux = (0..3).fold(flux, |a, k| a + term.lever[k] * va[k]);
-        // The term carries its moment `J` as `n·r·J`.
-        removable += (0..3)
-            .map(|k| (term.lever[k] * e.normal[k]).mag())
-            .sum::<f64>()
-            * e.minor.mag()
-            * rem;
+        let (levered, rem) = SpiricArea::of(e, round_pieces(round)).levered(&term.lever);
+        flux = flux + levered;
+        removable += rem;
     }
     (flux, removable)
 }
