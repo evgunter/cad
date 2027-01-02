@@ -265,11 +265,12 @@ mod tests {
         };
         // The cone along `axis` whose radius falls by `fall` a unit of it, to
         // its apex.
-        let taper =
-            |apex: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>), fall: f64| Surface::Cone {
-                frame: geom::Frame::new(apex, axis, u),
-                slope: geom::ConeSlope::fixture_half_angle(fall.atan()),
-            };
+        let taper = |apex: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>), fall: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, axis, u),
+                geom::ConeSlope::fixture_half_angle(fall.atan()),
+            ))
+        };
         let thick = taper(Point3::new(0.0, 5.0, 0.0), (y, x), 0.1);
         [
             (
