@@ -275,3 +275,5 @@ PR 11943: R2 (z6) delivered 2027-01-02T03:34Z, NOT-MERGEABLE-AS-IS 3/8/7, 5ad40c
 PR 12425: R1 (t6) delivered 2027-01-02T04:31Z, APPROVE-WITH-FIXES 0/5/8, 99f0041f7b. Sent to the lane at once, with the order to push nothing while R2 reads the frozen head.
 
 PR 12425: R2 (m2) delivered 2027-01-02T04:46Z, APPROVE-WITH-FIXES 0/4/9, 2472a7c8ce. Coding byte 170: A = t6, B = m2.
+
+PR 12425: coded blind; no tally candidate (no MAJOR in either report).
