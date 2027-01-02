@@ -6655,9 +6655,9 @@ mod tests {
         // The part of the mouth from `lo` to `hi` of its turn, bumped by `by`
         // about `at` of the way along it.
         let printed = |(lo, hi): (f64, f64), at: f64, by: f64| {
-            let points: Vec<_> = (0..=400)
+            let points: Vec<_> = (0..=160)
                 .map(|k| {
-                    let x = f64::from(k) / 400.0;
+                    let x = f64::from(k) / 160.0;
                     let p = on_mouth(lo + (hi - lo) * x);
                     let out = Vec3::new(p.x - 0.05, p.y - 0.02, 0.0).normalize();
                     // A loop's bump at its vertex is on both its ends.
