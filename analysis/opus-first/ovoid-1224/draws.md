@@ -337,3 +337,5 @@ PR 12459: R2 (v2) delivered 2027-01-02T19:33Z, APPROVE-WITH-FIXES 0/6/6, 73c9def
 PR 12452: R2 (h8) delivered 2027-01-02T19:46Z, APPROVE-WITH-FIXES 0/5/5, 128f4382a1. Coder byte 189: A=R2, B=R1.
 
 PR 12452: coded blind, no candidate in the tally. Coding, A and B in pr-12452/.
+
+PR 12471: R2 (j7) delivered 2027-01-02T20:26Z, NOT-MERGEABLE 1/5/5, e0f1718123; it found the same defect. Coder byte 56: A=R1, B=R2.
