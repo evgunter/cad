@@ -2,7 +2,8 @@
 id: two-threads-in-one-cut-refuse-each-other
 kind: issue
 title: Two threaded walls refuse each other wherever their boxes overlap, whether or not they meet
-status: dispatched
+status: closed
+closed: 2027-01-02
 opened: 2026-12-26
 priority: P2
 cost: M
@@ -34,3 +35,11 @@ torus on the same terms.
 Two taps side by side, their threads clear of each other and their boxes
 overlapping, are both cut from one plate with no report of a general route,
 and two that meet still refuse.
+
+## Closed
+
+The reading of `a-face-beside-a-thread-refuses-by-the-threads-box` answers it:
+two taps whose boxes overlap are cut from one plate, and so is a part with a
+ball's dimple or a countersink beside the tap
+(`crates/sweep/tests/a_part_beside_a_thread.rs`). Two threads whose crests'
+cylinders overlap still refuse, whether or not the threads themselves meet.

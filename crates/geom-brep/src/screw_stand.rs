@@ -22,15 +22,16 @@
 //! this reading serves: the Boolean refuses it before it reads an edge
 //! (`topo`'s operand gate).
 
+use geom::cover::Cover;
 use geom::surfaces::screw::SweptByScrew;
 use geom::surfaces::screw_fit::{ColumnsUnshown, ScrewNet};
-use geom::{Curve3, NurbsSurface, Surface};
+use geom::{Curve3, Line, NurbsSurface, Surface};
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::lift::InclusionTarget;
 use geom_core::period::Period;
 use geom_core::{
-    Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SpanLocate as _,
+    Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SpanLocate as _, UnitVec3,
 };
 
 use crate::curve_pair::Span;
@@ -171,6 +172,33 @@ pub fn screw_reach<T: Decide>(wall: &Surface<T>) -> Option<T> {
     // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — a certified
     // bound on the whole wall, a length
     Some(T::from_f64(approx.screw_net()?.radii()?.far))
+}
+
+/// **The region that a part of a screw's wall can occupy, given its
+/// boundary's region**: what lies between the two cylinders about the screw's
+/// axis that hold the whole stored wall
+/// ([`ScrewNet::radii`]), over the heights of `boundary`. A row of the wall is
+/// a section at one height, so a part of it is highest and lowest on its
+/// boundary, to within what the net is off its rows' heights.
+///
+/// It holds the wall as it is stored. The screw itself, which the wall is
+/// certified within ε of, may stand that much past it, and a reader that
+/// parts the wall from something takes that off its gap.
+///
+/// `None` where `wall` is no screw's wall that reads as one.
+#[must_use]
+pub fn screw_cover<T: Decide>(wall: &Surface<T>, boundary: &Cover<T>) -> Option<Cover<T>> {
+    let approx = wall.approx()?;
+    let stated = approx.screw()?;
+    let net = approx.screw_net()?;
+    let radii = net.radii()?;
+    let bound = Standing::<T>::bound;
+    let axis = Line {
+        origin: stated.screw.frame.origin(),
+        dir: UnitVec3::along(stated.screw.frame.axis()),
+    };
+    let between = (bound(radii.near), bound(radii.far));
+    Cover::between(axis, between, boundary, bound(net.height_slack()))
 }
 
 /// **The rows of a screw's wall that may hold a point within `r` of `q`, or

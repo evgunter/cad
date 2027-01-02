@@ -268,7 +268,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<bool> {
     use crate::separating::{Item, any_parts, apart, parted_by, planar_axis};
-    use core::cell::LazyCell;
+    use core::cell::{LazyCell, OnceCell};
     use geom_core::k_stats::{Undecided, step, undecided_in};
     /// One proof that the pair is apart.
     enum Test {
@@ -293,7 +293,17 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         // cover-reader: refuses — the one face-pair reading (the census backstop, the separation doors, the boolean's pair doors) reads each face's aimed cover along the pair's directions: a looser cover closes a gap that parts the pair, so it refuses a grant, never a wrong clear
         crate::cover::face_cover_toward(body, f, band, aim).ok()
     };
-    let (of_x, of_y) = (|aim| toward(x, fa, aim), |aim| toward(y, fb, aim));
+    // A cover that no aim narrows is one for every direction, and is read once
+    // where no decision is made for it. A cone's asks whether it holds its apex.
+    let once = |held: &OnceCell<Option<geom::cover::Cover<T>>>, body: &Body<T>, f, aim| {
+        if narrows(body, f) || kind(body, f) == Some(geom::SurfaceKind::Cone) {
+            return toward(body, f, aim);
+        }
+        held.get_or_init(|| toward(body, f, aim)).clone()
+    };
+    let (held_x, held_y) = (OnceCell::new(), OnceCell::new());
+    let of_x = |aim| once(&held_x, x, fa, aim);
+    let of_y = |aim| once(&held_y, y, fb, aim);
     // What a test aims along is made off the record, once, where it is first
     // asked for. What the making leaves undecided stands beside a test that
     // fails without it.

@@ -501,14 +501,6 @@ The door is `screw_sweep`, and its steps, stances and refusals are
 - the self-crossing check reading the section, and with it the census of a
   thread of about ten turns or more, cut or not, which gives up
   (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`);
-- the census of a threaded part that a cut leaves in two pieces
-  (`work/finethread/a-tapped-plate-cut-in-two-is-not-checked-whole.md`);
-- two threads near enough for their boxes to overlap, in one cut
-  (`work/finethread/two-threads-in-one-cut-refuse-each-other.md`);
-- a flat face that stands clear of a thread but in a corner of its box
-  (`work/finethread/a-face-beside-a-thread-refuses-by-the-threads-box.md`), or
-  near the height where a cut took a wall's end off
-  (`work/finethread/a-plane-where-a-cut-wall-used-to-end-refuses.md`);
 - a split of a thread, which has a gate of its own
   (`work/finethread/a-split-reads-a-screws-wall-by-its-box.md`).
 

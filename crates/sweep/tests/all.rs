@@ -315,6 +315,8 @@ mod a_moved_cones_tip_stays_out_of_its_face;
 mod a_moved_cylinders_axis_is_decided_along_its_caps_normal;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
+#[path = "a_part_beside_a_thread.rs"]
+mod a_part_beside_a_thread;
 #[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
 mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 #[path = "a_parted_edge_keeps_its_tangent.rs"]

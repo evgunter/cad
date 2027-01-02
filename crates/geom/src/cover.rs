@@ -805,9 +805,9 @@ struct Slab<T: Real> {
     axis: Line<T>,
     radius: T,
     window: ParamWindow<T>,
-    /// A cylinder wall's least distance from the axis ([`Cover::wall`]):
-    /// its level about the axis line, from here to `radius`. `None` for
-    /// a solid slab.
+    /// A wall's least distance from the axis ([`Cover::wall`],
+    /// [`Cover::between`]): it stands from here to `radius` off the axis line.
+    /// `None` for a solid slab.
     wall: Option<T>,
 }
 
@@ -1317,25 +1317,39 @@ impl<T: Real> Cover<T> {
     /// `within`, that is not a finite number, an axis of zero length
     /// among them.
     pub fn wall(frame: &Frame<T>, radius: T, within: &Self) -> Option<Self> {
-        let unit = UnitVec3::along(frame.axis());
-        let axis = unit.get();
-        let (lo, hi) = within.range_along(frame.origin(), axis);
-        let window = ParamWindow::new(lo, hi);
-        let (low, top) = OffAxis::of(frame, axis).off;
+        let axis = UnitVec3::along(frame.axis());
+        let (low, top) = OffAxis::of(frame, axis.get()).off;
         let r = radius.abs();
-        let (inner, outer) = (r * low, r * top);
-        (finite_frame(frame) && finite_vec(axis) && finite(&[inner, outer]) && window.finite())
-            .then(|| {
-                Self::piece(Piece::Slab(Slab {
-                    axis: Line {
-                        origin: frame.origin(),
-                        dir: unit,
-                    },
-                    radius: outer,
-                    window,
-                    wall: Some(inner),
-                }))
-            })
+        let about = Line {
+            origin: frame.origin(),
+            dir: axis,
+        };
+        finite_frame(frame)
+            .then(|| Self::between(about, (r * low, r * top), within, T::zero()))
+            .flatten()
+    }
+
+    /// **What lies between two cylinders about one axis**, no nearer it than
+    /// `near` and no farther than `far`, over the heights that `within` spans
+    /// along it ([`Cover::range_along`]) and `slack` more at each end: a
+    /// surface that keeps no one radius, as a screw's wall. The axis's
+    /// direction is unit. `None` for a datum, or a bound of `within`, that is
+    /// not a finite number.
+    pub fn between(axis: Line<T>, (near, far): (T, T), within: &Self, slack: T) -> Option<Self> {
+        let (lo, hi) = within.range_along(axis.origin, axis.dir.get());
+        let window = ParamWindow::new(lo - slack, hi + slack);
+        (finite_point(axis.origin)
+            && finite_vec(axis.dir.get())
+            && finite(&[near, far])
+            && window.finite())
+        .then(|| {
+            Self::piece(Piece::Slab(Slab {
+                axis,
+                radius: far,
+                window,
+                wall: Some(near),
+            }))
+        })
     }
 
     /// **A cone's surface whose boundary lies near `boundary`**: the stretch

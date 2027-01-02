@@ -3369,7 +3369,8 @@ impl SectionPath {
 /// the no-crossings path**, rather than the extent scan
 /// ([`sphere_extent_scan`]): none is ever an escape face, so the scan's
 /// only question of the pair is disjointness, which the pass answers per
-/// face pair.
+/// face pair. Of the approximated ones that is a screw's wall, which the
+/// operand gate lets in where it keeps apart.
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
@@ -3378,11 +3379,8 @@ fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
         | S::Torus { .. }
         | S::Cone(_)
         | S::Nurbs(_) => true,
-        S::Plane { .. }
-        | S::Sphere { .. }
-        | S::Spheroid { .. }
-        | S::Spindle { .. }
-        | S::Approx(_) => false,
+        S::Approx(of) => of.screw().is_some(),
+        S::Plane { .. } | S::Sphere { .. } | S::Spheroid { .. } | S::Spindle { .. } => false,
     }
 }
 
@@ -9687,7 +9685,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // compile.
                     other if section_pass_takes(other) => {}
                     // Neither the scan nor the section pass has a section
-                    // for the rest: an approximated face (the pair-scoped
+                    // for the rest: an offset's wall (the pair-scoped
                     // operand gate refuses it by kind before this scan
                     // runs), a spindle and a spheroid.
                     _ => {
