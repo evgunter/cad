@@ -240,6 +240,10 @@ fn gauss() -> [(f64, f64); 8] {
     })
 }
 
+/// The most that [`defined_volume`] is off by its own roundings (m³): it sums
+/// some ten thousand terms, and a whole wall's volume is read closer.
+const OWN: f64 = 1e-11;
+
 /// **The definition's volume**, from the outlines: the area `½∮(x dy − y
 /// dx)` at each height, over the height. `u` is cut at twelfths and finer,
 /// so no piece of any arc's writing is split by a panel.
@@ -370,7 +374,7 @@ fn a_last_bit_in_one_bulge_does_not_change_the_body() {
             let (got, pad) = volume(&l.body);
             let most = 1e-4 + 1e4 * Tol::witness().eps();
             assert!(
-                (got - want).abs() <= pad + 1e-12 && pad < most,
+                (got - want).abs() <= pad + OWN && pad < most,
                 "{sweeps:?}, {bits} bits: {got} ± {pad} against {want}"
             );
         }
@@ -386,7 +390,7 @@ fn every_body_has_the_volume_of_its_definition() {
         let want = defined_volume(&c, &l.section_params, (0.0, 1.0));
         let (got, pad) = volume(&l.body);
         assert!(
-            (got - want).abs() <= pad + 1e-12 * want && pad <= 1e-2 * want,
+            (got - want).abs() <= pad + OWN * want && pad <= 1e-2 * want,
             "{}: volume {got} ± {pad}, defined {want}",
             c.what
         );
@@ -456,7 +460,7 @@ fn each_slab_is_written_from_its_own_sections() {
         .sum();
     let (got, pad) = volume(&l.body);
     assert!(
-        (got - want).abs() <= pad + 1e-12 * want,
+        (got - want).abs() <= pad + OWN * want,
         "{got} ± {pad}, {want}"
     );
 }

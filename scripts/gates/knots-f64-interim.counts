@@ -49,7 +49,8 @@ crates/geom 179
 # geom-brep 199 -> 201: a fitted blend's certificate reads its fit's two
 # knot vectors once, for the tensor channels and the curves beside them
 # (blend_fit/certificate.rs's Net::knots), as offset_fit's composite does.
-crates/geom-brep 201
+# geom-brep 201 -> 200: the line limb reads its row's held degree and knots.
+crates/geom-brep 200
 crates/geom-core 15
 # mesh 27 -> 26: a rational carrier's second-order bound has no degree
 # ceiling to read the knots for (QUAD, the quotient statement).

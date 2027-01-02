@@ -145,7 +145,7 @@ fn a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim() {
         let union = union.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         assert_eq!(
             arc_rim_certificates(read.recorded()),
-            62,
+            46,
             "{what}: an arc rim's image certified, over the whole union"
         );
         let body = &union.body().expect("a body").body;

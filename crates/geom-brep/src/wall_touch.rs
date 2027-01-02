@@ -524,33 +524,59 @@ pub(crate) fn stands_clear(
     normal: Vec3<Interval>,
     band: Band,
 ) -> bool {
-    let m = near_height(band);
-    let over = |outward: Vec3<Interval>| -> Option<()> {
-        let height = Height::of(wall, origin, outward)?;
-        let (mut near, mut read) = (height.whole(), 0);
-        while !near.is_empty() {
-            let mut kept = Vec::new();
-            for (k, part) in near {
-                let (is_near, through) = height.cells[k].near(part, m)?;
-                if through {
-                    return None;
-                }
-                if is_near {
-                    kept.push((k, part));
-                }
-            }
-            let Some(&(_, part)) = kept.first() else {
-                break;
-            };
-            near = halved(kept, speeds(wall, part))?;
-            read += near.len();
-            if read > CELLS {
+    let clear = |outward: Vec3<Interval>| {
+        Height::of(wall, origin, outward)
+            .and_then(|height| near_part(wall, &height, near_height(band), |_, _| None::<()>))
+            .is_some_and(|near| near.is_none())
+    };
+    clear(normal) || clear(-normal)
+}
+
+/// A wall's part near its plane ([`near_part`]): the rectangle that holds it,
+/// the wall's speeds there, and what was settled of it.
+type NearPart<R> = (Rect, (f64, f64), R);
+
+/// **The part of `wall` whose height may be within `m` of zero**, cut finer
+/// until `settles` answers of its rectangle and speeds. `Some(None)` where no part may be, the wall then
+/// standing past `m` all over; `None` where it passes through, or the walk
+/// spends [`CELLS`].
+fn near_part<R>(
+    wall: &NurbsSurface<Interval>,
+    height: &Height,
+    m: f64,
+    settles: impl Fn(Rect, (f64, f64)) -> Option<R>,
+) -> Option<Option<NearPart<R>>> {
+    let (mut near, mut read) = (height.whole(), 0);
+    loop {
+        let mut kept = Vec::new();
+        for (k, part) in near {
+            let (is_near, through) = height.cells[k].near(part, m)?;
+            if through {
+                // Such a wall is refused at its lowest point in any case:
+                // stopping here saves a crossing pair the walk, a hundred
+                // times what it costs otherwise.
                 return None;
             }
+            if is_near {
+                kept.push((k, part));
+            }
         }
-        Some(())
-    };
-    over(normal).or_else(|| over(-normal)).is_some()
+        let Some(w) = kept.iter().map(|&(_, part)| part).reduce(|a, b| {
+            let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+            (hull(a.0, b.0), hull(a.1, b.1))
+        }) else {
+            return Some(None);
+        };
+        let scale = speeds(wall, w);
+        if let Some(settled) = settles(w, scale) {
+            return Some(Some((w, scale, settled)));
+        }
+        near = halved(kept, scale)?;
+        read += near.len();
+        if read > CELLS {
+            return None;
+        }
+    }
 }
 
 /// **The one point `wall` stands on the plane at** (module docs), the
@@ -571,36 +597,9 @@ pub fn wall_touch(
 ) -> Option<WallTouch> {
     let m = near_height(band);
     let height = Height::of(wall, origin, outward)?;
-    let mut near = height.whole();
-    let mut read = 0;
-    let (w, scale, least) = loop {
-        let mut kept = Vec::new();
-        for (k, part) in near {
-            let (is_near, through) = height.cells[k].near(part, m)?;
-            if through {
-                // Such a wall is refused at its lowest point in any case:
-                // stopping here saves a crossing pair the walk, a hundred
-                // times what it costs otherwise.
-                return None;
-            }
-            if is_near {
-                kept.push((k, part));
-            }
-        }
-        let w = kept.iter().map(|&(_, part)| part).reduce(|a, b| {
-            let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
-            (hull(a.0, b.0), hull(a.1, b.1))
-        })?;
-        let scale = speeds(wall, w);
-        if let Some(least) = height.jet(w).and_then(|jet| bend(&jet, scale)) {
-            break (w, scale, least);
-        }
-        near = halved(kept, scale)?;
-        read += near.len();
-        if read > CELLS {
-            return None;
-        }
-    };
+    let (w, scale, least) = near_part(wall, &height, m, |w, scale| {
+        height.jet(w).and_then(|jet| bend(&jet, scale))
+    })??;
     let at = lowest(&height, w)?;
     let jet = height.jet(((at.0, at.0), (at.1, at.1)))?;
     let slope =

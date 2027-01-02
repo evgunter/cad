@@ -1430,8 +1430,12 @@ fn fitted<T: SpanLocate>(
         for (k, near, off) in moves {
             (stand[k], curves[k], moved[k]) = (to, near, off);
         }
-        if let Some(rows) = one_weight_of(&curves, degrees, limit, &stand)? {
-            return Ok(Some(Fitted { rows, off: cost }));
+        match one_weight_of(&curves, degrees, limit, &stand) {
+            Ok(Some(rows)) => return Ok(Some(Fitted { rows, off: cost })),
+            // More angles than the limit holds, or that may be: one more
+            // gives way.
+            Ok(None) | Err(SkinError::WallFormUndecided) => {}
+            Err(refused) => return Err(refused),
         }
     }
 }
@@ -4402,6 +4406,47 @@ mod one_weight_tests {
         assert_eq!(point, [Some(0), None, Some(2), Some(3)]);
         let wide = |w: f64| geom_core::Interval::from_bounds(w - 1e-3, w + 1e-3);
         assert_eq!(firsts(wide), point);
+    }
+
+    /// **Sections of one angle are one wall at an enclosure scalar too**,
+    /// however many there are: each weight is a bracket a rounding wide, and no
+    /// two are known to be one, yet over the whole of both the arcs are one but
+    /// for that rounding. Sections that are copies of one row are one with
+    /// nothing asked, at the degree of one. Red where the count that may be four
+    /// angles refuses the strip.
+    #[test]
+    fn sections_of_one_angle_build_at_an_enclosure() {
+        use geom_core::Interval;
+        let params = [0.0, 0.25, 0.5, 0.75, 1.0].map(Interval::from_f64);
+        let spread = Spread::of(&params, 3, None, Tol::witness()).unwrap();
+        let curves: Vec<_> = (0..5)
+            .map(|k| arc(1.0, Interval::from_f64(1.1), f64::from(k)))
+            .collect();
+        let strip = make_compatible(&curves).unwrap();
+        let built = |held| {
+            one_weight_within(&strip, &[2; 5], EXACT_WALL_DEGREE, &spread, held)
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(built(SectionWeights::OneRow)[0].degree(), 2);
+        let each = built(SectionWeights::Each);
+        let at: Vec<f64> = vec![0.0, 0.25, 0.5, 0.75, 1.0];
+        let point: Vec<_> = (0..5).map(|k| arc(1.0, 1.1, f64::from(k))).collect();
+        let want = skin_with(&point, 3, &at, None, SectionWeights::Each).unwrap();
+        let got = skin_with(&each, 3, &params, None, SectionWeights::OneRow).unwrap();
+        for (u, v) in [(0.0, 0.3), (0.4, 0.5), (0.7, 0.9), (1.0, 1.0)] {
+            let (p, q) = (
+                got.eval(Interval::from_f64(u), Interval::from_f64(v)),
+                want.eval(u, v),
+            );
+            for (held, x) in p.to_array().into_iter().zip(q.to_array()) {
+                let (lo, hi) = held.structure_ends().unwrap().pair();
+                assert!(
+                    lo - 1e-12 <= x && x <= hi + 1e-12 && hi - lo < 1e-9,
+                    "({u}, {v}): {x} in [{lo}, {hi}]"
+                );
+            }
+        }
     }
 
     /// **The kind of wall is one for the whole box, or refused.** Four
