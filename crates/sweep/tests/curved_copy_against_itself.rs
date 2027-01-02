@@ -506,3 +506,145 @@ fn a_curved_body_against_its_copy_in_another_chart_is_one_body() {
         }
     }
 }
+
+/// A cube flush with one side of a slab that holds it, and the slab with four
+/// cones that stand off it, each axis aimed at the middle of one of that side's
+/// edges and `slid` along it. A cone's foot stands `0.25` from the edge, as far
+/// as it is wide, so the foot's box reaches the edge where it is slid no farther.
+fn a_cube_and_a_slab_with_aimed_cones<T>(slid: T) -> [T::Finished; 2]
+where
+    T: geom_core::Decide + topo::AtRestPolicy,
+{
+    let f = geom_core::test_support::fixture::<T>;
+    let block = |x, y, z| sweep::test_support::brick::<T>(x, y, z, tol());
+    let done = |what, body| topo::test_support::finished(what, body, tol());
+    let cube = done("the cube", block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)));
+    let slab = done("the slab", block((-0.1, 1.1), (0.0, 1.1), (-0.1, 1.1)));
+    let cone = sweep::test_support::revolved_about_y_at::<T>(
+        corners(&[(0.0, 0.0), (0.25, 0.0), (0.0, 0.2)]),
+        sweep::Revolution::Full,
+        tol(),
+    );
+    let mut all = topo::Assembled::<T>::new();
+    all.graft_finished(&slab, None, tol()).unwrap();
+    let axis = Vec3::<f64>::unit_y();
+    for (at, out) in [
+        (Vec3::new(0.5, 0.0, 1.0), Vec3::unit_z()),
+        (Vec3::new(0.5, 0.0, 0.0), -Vec3::unit_z()),
+        (Vec3::new(1.0, 0.0, 0.5), Vec3::unit_x()),
+        (Vec3::new(0.0, 0.0, 0.5), -Vec3::unit_x()),
+    ] {
+        // The cone's axis is `y`. It points out of the slab's corner.
+        let away = (out - axis) * FRAC_1_SQRT_2;
+        let about = axis.cross(out).map(f);
+        let turn = Affine3::rotation_about_axis(geom_core::Point3::origin(), about, f(0.75 * PI));
+        // First about its own axis, so that its rim's vertex lies along the edge
+        // and not at the point where the rim comes nearest to it.
+        let spin = f(if out.z == 0.0 { 0.5 * PI } else { 0.0 });
+        let spin = Affine3::rotation_about_axis(geom_core::Point3::origin(), axis.map(f), spin);
+        let turned = [spin, turn].iter().fold(cone.clone(), |cone, turn| {
+            let turn = geom_core::test_support::rigid(turn, tol());
+            topo::transform_rigid(&cone, &turn).unwrap()
+        });
+        let foot = at.map(f) + away.map(f) * (f(0.25) + slid);
+        let to = geom_core::RigidMotion::translation(foot).unwrap();
+        let cone = done("a cone", topo::transform_rigid(&turned, &to).unwrap());
+        all.graft_finished(&cone, None, tol()).unwrap();
+    }
+    [cube, topo::finish_assembled(all, tol()).unwrap().body]
+}
+
+/// **A solid that stands clear of the other's lines says nothing of them.** The
+/// cube is read in the slab by the four edges of its flush side alone, and the
+/// cones' boxes hold those edges' middles. Red where a cone bounds how far out a
+/// side is read at a point that it does not hold: its radius there is nothing.
+#[test]
+fn cones_aimed_at_a_cubes_edges_bound_no_side_of_it() {
+    let whole = 1.1 * 1.2 * 1.2 + 4.0 * PI * 0.25 * 0.25 * 0.2 / 3.0;
+    for slid in [-1e-5, 1e-5] {
+        let [cube, slab] = a_cube_and_a_slab_with_aimed_cones::<f64>(slid);
+        for (label, op, a, b, want) in [
+            ("slab ∪ cube", BooleanOp::Union, &slab, &cube, whole),
+            ("cube ∪ slab", BooleanOp::Union, &cube, &slab, whole),
+            ("slab ∩ cube", BooleanOp::Intersect, &slab, &cube, 1.0),
+            ("cube ∩ slab", BooleanOp::Intersect, &cube, &slab, 1.0),
+            (
+                "slab ∖ cube",
+                BooleanOp::Subtract,
+                &slab,
+                &cube,
+                whole - 1.0,
+            ),
+            ("cube ∖ slab", BooleanOp::Subtract, &cube, &slab, 0.0),
+        ] {
+            let label = format!("{label}, {slid}");
+            let r = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
+            let got = match r.unwrap_or_else(|e| panic!("{label}: {e:?}")) {
+                BooleanResult::Empty => 0.0,
+                BooleanResult::Body(b) => {
+                    let mass = topo::mass_properties_structural(&b.body, tol());
+                    mass.unwrap().volume
+                }
+            };
+            assert!((got - want).abs() < 1e-9, "{label}: {got} for {want}");
+        }
+    }
+}
+
+/// **Whether a cone's box reaches the line is on no record of what lies beside
+/// it.** The cones slide by a box, so that their boxes hold the edges' middles at
+/// some members and not at others: what each operation reads of where the shells
+/// stand is one record over the box and at its members, and none refuses. Red
+/// where the cones bound the reading: the box refuses then, and a member builds.
+#[test]
+fn a_cone_that_slides_past_a_lines_box_leaves_its_side_as_it_was() {
+    use geom_core::{Interval, ParamSymbol, Sym};
+    fn stands<T>(slid: T) -> Vec<(BooleanOp, bool, Record)>
+    where
+        T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy,
+    {
+        let [cube, slab] = a_cube_and_a_slab_with_aimed_cones(slid);
+        let of_shells = |name: &geom_core::decision::Predicate| {
+            format!("{name:?}").contains("ShellWitnessRead")
+        };
+        [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract]
+            .into_iter()
+            .flat_map(|op| {
+                [(&cube, &slab), (&slab, &cube)].map(|(a, b)| {
+                    let (built, run) = geom_core::k_stats::detached(|| {
+                        let realized = topo::SweepStrategy::Realized;
+                        topo::boolean_op_with(op, a, b, realized, tol())
+                            .map_err(|e| panic!("{op:?}: {e:?}"))
+                            .is_ok()
+                    });
+                    let verdicts = run.recorded().verdicts.iter();
+                    let read = verdicts.map(|v| (v.predicate, v.sign, v.role));
+                    (op, built, read.filter(|v| of_shells(&v.0)).collect())
+                })
+            })
+            .collect()
+    }
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let half = 1e-5;
+    let rules = geom_core::SymRules::shipped();
+    let (over, _) = geom_core::sym::with_session_rules(budget, rules, || {
+        let t = Interval::from_bounds(-half, half);
+        stands(Sym::<Interval>::param_over(
+            ParamSymbol::new(1),
+            t,
+            -half,
+            half,
+        ))
+    });
+    for share in [-1.0, 1.0] {
+        assert_eq!(over, stands::<f64>(share * half), "at {share}");
+    }
+    assert!(over.iter().all(|(_, built, _)| *built), "{over:?}");
+    assert!(
+        over.iter().all(|(.., read)| !read.is_empty()),
+        "the premise"
+    );
+}

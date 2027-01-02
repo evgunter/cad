@@ -1227,3 +1227,80 @@ fn a_shared_area_is_one_answer_over_a_box_as_at_its_members() {
         }
     }
 }
+
+/// A square of side 4, and one slid by `by` along it with a point drawn in it:
+/// what the door says of the pair in either order, and how many readings that
+/// leaves open. The outlines refuse the second.
+fn beside_a_dotted_square<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    by: T,
+) -> [(Result<bool, OverlapRefusal>, usize); 2] {
+    use geom_core::{Point3, RigidMotion, Vec3, k_stats};
+    let square = prism_z::<T>(&rect((0.0, 4.0), (0.0, 4.0)), 0.0, 1.0, tol());
+    let slide = RigidMotion::translation(Vec3::new(by, T::zero(), T::zero())).unwrap();
+    let mut dotted = crate::transform_rigid(&square.body, &slide).unwrap();
+    let dot = [0.5, 3.5, 1.0].map(geom_core::test_support::fixture::<T>);
+    let dot = Point3::from_array(dot) + Vec3::new(by, T::zero(), T::zero());
+    crate::live::point_loop_rows::ringed(&mut dotted, square.top_face, dot);
+    let face = |body| CarrierRegion::face(body, square.top_face);
+    let (plain, dotted) = (face(&square.body), face(&dotted));
+    [(plain, dotted), (dotted, plain)].map(|(a, b)| {
+        let (read, run) = k_stats::detached(|| {
+            region_meeting(a, b, band()).and_then(|met| met.at_least(RegionMeets::Area))
+        });
+        (read, run.recorded().escalations.len())
+    })
+}
+
+/// **A face with a point drawn in it is read alike in either order.** The first
+/// square's middle, 8/3 along it, shows shared area where it is well inside the
+/// second. Where it is outside, or inside by less than the band, nothing does,
+/// and the outlines refuse. Red where the sense is asked of the first alone, and
+/// where a point inside by `2ε` is taken for one well inside.
+#[test]
+fn a_face_with_a_point_drawn_in_it_is_read_alike_in_either_order() {
+    let middle = 8.0 / 3.0;
+    for (by, shares) in [
+        (1.0, true),
+        (middle - 0.01, true),
+        (middle - 2.0 * tol().eps(), false),
+        (middle + 0.01, false),
+    ] {
+        for (read, _) in beside_a_dotted_square::<f64>(by) {
+            let refused = matches!(
+                read,
+                Err(OverlapRefusal::Unread(super::OverlapUnread::LoneVertex))
+            );
+            assert!(
+                if shares {
+                    matches!(read, Ok(true))
+                } else {
+                    refused
+                },
+                "{by}: {read:?}"
+            );
+        }
+    }
+}
+
+/// **A point left open stands where the outlines refuse**: over a box about the
+/// slide at which the first square's middle leaves the second, a member has its
+/// point and answers, so the box is split and not refused outright. Red where the
+/// search for a point leaves nothing whatever the outlines say.
+#[test]
+fn a_point_left_open_over_a_box_stands_where_the_outlines_refuse() {
+    use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, SymRules};
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let half = 0.01;
+    let (over, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+        let t = Interval::from_bounds(-half, half);
+        let t = Sym::<Interval>::param_over(ParamSymbol::new(1), t, -half, half);
+        beside_a_dotted_square(Sym::from_f64(8.0 / 3.0) + t).map(|(read, open)| (read.ok(), open))
+    });
+    for (read, open) in over {
+        assert_eq!(read, None, "the box is not answered");
+        assert!(open > 0, "and says what a split may decide");
+    }
+}

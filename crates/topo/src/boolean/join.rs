@@ -6008,11 +6008,11 @@ fn held_side<T: crate::props::AtRestPolicy>(
     len: T::Value,
     band: Band,
 ) -> Option<SideCode> {
-    let of_face = |n_f| germ_side(into, n_f, len, band);
+    let of_face = |sheet: Sheet<_>| germ_side(into, sheet.outward, len, band);
     match held {
-        Held::Face(n_f) => of_face(n_f),
-        Held::Edge { edge, normals } => {
-            wedge_side(normals.map(of_face), || convexity(other, edge, band))
+        Held::Face(sheet) => of_face(sheet),
+        Held::Edge { edge, sheets } => {
+            wedge_side(sheets.map(of_face), || convexity(other, edge, band))
         }
     }
 }
@@ -6044,8 +6044,8 @@ pub(super) enum Line<'a, T: Real> {
 /// **The side of `other` that `face` leaves a line on its boundary to**, as a
 /// rung: `way` across `line`, in the face, from `line`'s midpoint, levered by
 /// its extent along its carrier. A riding edge is read only where the face
-/// holds it, and no side is read farther out than the faces bend
-/// ([`within_the_bends`]).
+/// holds it. A side is read against each sheet no farther out than `face` bends
+/// there, nor than the sheet's own face does ([`within_its_bend`]).
 ///
 /// It is read against each sheet of `other` that holds the point
 /// ([`sheets_at`]): a solid that touches itself along the line holds it by two
@@ -6115,7 +6115,7 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
         Ok(Err(why)) => return refused(why),
         Err(e) => return Rung::Aborts(Err(e)),
     };
-    let len = within_the_bends((body, face), other, mid, len);
+    let len = within_its_bend(body, face, mid, len);
     let left = crate::stands::inward(normal, d.normalize());
     let into = match way {
         Across::Left => left,
@@ -6131,44 +6131,37 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **`len`, or the tightest bend at `q` of `face` and of a face of `other` there,
-/// where that is less** ([`geom_brep::tighter_bend`]): how far out the direction
-/// into `face` is read. The two are read by their tangent planes at `q`, which
-/// speak for the faces no farther than they bend: a curved wall and a copy of it
-/// moved by less than ε stand within ε all over, and their tangent planes part by
-/// more than ε over a line longer than the bend.
+/// **`len`, or the least radius that `face` of `body` bends at where that is
+/// less** ([`geom_brep::min_radius_of_curvature`]): how far out its tangent plane
+/// at `q`, a point of it, is read. The plane speaks for the face no farther: a
+/// curved wall and a copy of it moved by less than ε stand within ε all over, and
+/// their tangent planes part by more than ε over a line longer than the bend.
 ///
-/// It is the least bend of any direction, though the reading turns by the one
-/// across the line alone: for a line round a rod that is no bend at all, and the
-/// arm is the rod's radius all the same. So a side that shows only past the least bend is not
-/// read here. The line passes then, and the shell is asked whether it lies on
-/// the other's, which is by its faces' pairs and not by this.
+/// `q` has to lie on the face. A cone's radius is read at the point, as its
+/// distance from the axis, and one that passes the point by says nothing of it.
 ///
-/// *Not yet*: a spline face of `other` bounds nothing here, its bend at a point
-/// being read with its chart point. `face` bounds it where it is no spline, and a
-/// spline `face` reads no side.
-fn within_the_bends<T: crate::props::AtRestPolicy>(
-    (body, face): (&Body<T>, FaceKey),
-    other: &Indexed<'_, T>,
+/// It is the least bend of any direction, and a torus's is its least anywhere, so
+/// the arm can be shorter than the face bends across the line. A side that shows
+/// only farther out is not read, and its line passes.
+///
+/// *Not yet*: a spline face bounds nothing, its bend at a point being read with
+/// its chart point
+/// (`work/nearcopy/a-spline-sheet-caps-no-arm-of-a-side-read-beside-a-line.md`).
+fn within_its_bend<T: Real>(
+    body: &Body<T>,
+    face: FaceKey,
     q: Point3<T>,
     len: T::Value,
 ) -> T::Value {
-    let (_, own) = keyed_surface(body, face);
-    let near = other.near().holding(q).into_iter();
-    near.map(|f| keyed_surface(other, f).1)
-        .chain([own])
-        .filter(|s| !matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)))
-        .map(|s| {
-            geom_brep::tighter_bend(own, s, q)
-                .length()
-                .without_tangent()
-        })
-        .fold(len, Real::min)
+    match keyed_surface(body, face).1 {
+        geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => len,
+        s => len.min(geom_brep::min_radius_of_curvature(s, q).without_tangent()),
+    }
 }
 
 /// The side of `other` that the direction `into` leaves the point `q` of its
-/// boundary to, levered by `len`, over every sheet that holds the point
-/// ([`beside_line`]).
+/// boundary to, over every sheet that holds the point ([`beside_line`]), each
+/// levered by `len` within its own bend.
 ///
 /// # Errors
 ///
@@ -6194,8 +6187,9 @@ pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
     };
     let into = into.map(Real::without_tangent);
     let read = |held| {
-        side_of((other, band), held, |n| {
-            germ_read(ShellWitnessRead::BesideLine, into, n, len, band).map_err(|_| ())
+        side_of((other, band), held, |Sheet { face, outward }| {
+            let len = within_its_bend(other, face, q, len);
+            germ_read(ShellWitnessRead::BesideLine, into, outward, len, band).map_err(|_| ())
         })
     };
     let sides: Vec<_> = sheets.into_iter().map(read).collect();
@@ -6220,12 +6214,12 @@ pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
 fn side_of<T: crate::props::AtRestPolicy>(
     (other, band): (&Body<T>, Band),
     held: Held<T::Value>,
-    of_face: impl Fn(Vec3<T::Value>) -> Result<Option<SideCode>, ()>,
+    of_face: impl Fn(Sheet<T::Value>) -> Result<Option<SideCode>, ()>,
 ) -> Result<Option<SideCode>, ()> {
     match held {
-        Held::Face(n) => of_face(n),
-        Held::Edge { edge, normals } => {
-            let read = normals.map(of_face);
+        Held::Face(sheet) => of_face(sheet),
+        Held::Edge { edge, sheets } => {
+            let read = sheets.map(of_face);
             let mut unread = read.contains(&Err(()));
             let side = wedge_side(read.map(|r| r.ok().flatten()), || {
                 let read = convexity(other, edge, band);
@@ -6255,17 +6249,23 @@ fn convexity<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// Where a point lies on a body's boundary, with the outward normals
-/// there at the scalar `V`.
+/// A face that holds a point, and its outward normal there at the scalar `V`.
+#[derive(Clone, Copy, Debug)]
+struct Sheet<V: geom_core::Real> {
+    face: FaceKey,
+    outward: Vec3<V>,
+}
+
+/// Where a point lies on a body's boundary, with the faces that hold it.
 #[derive(Clone, Copy, Debug)]
 enum Held<V: geom_core::Real> {
     /// Strictly inside one face.
-    Face(Vec3<V>),
-    /// Inside one edge, with its two faces' normals. Where one face has the
-    /// edge on both its sides (a wrap edge), its one normal is read twice.
+    Face(Sheet<V>),
+    /// Inside one edge, with its two faces. Where one face has the edge on both
+    /// its sides (a wrap edge), it is here twice.
     Edge {
         edge: EdgeKey,
-        normals: [Vec3<V>; 2],
+        sheets: [Sheet<V>; 2],
     },
 }
 
@@ -6392,15 +6392,18 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
     for edge in edges {
         let sides = crate::readback::edge_sides(other, edge)
             .map_err(|_| BooleanError::JoinDesync { what: HOLDER_GONE })?;
-        let mut normals = [Vec3::zero(); 2];
-        for (n, side) in normals.iter_mut().zip([sides.plus, sides.minus]) {
+        let mut sheets = [sides.plus, sides.minus].map(|side| Sheet {
+            face: side.face,
+            outward: Vec3::zero(),
+        });
+        for sheet in &mut sheets {
             // question-mark: not-a-search — an edge's two faces: the wedge needs both normals.
-            match held_normal(other, side.face, q, band, HOLDER_GONE)? {
-                Ok(read) => *n = read.map(Real::without_tangent),
+            match held_normal(other, sheet.face, q, band, HOLDER_GONE)? {
+                Ok(read) => sheet.outward = read.map(Real::without_tangent),
                 Err(why) => return Ok(Err(why)),
             }
         }
-        held.push(Held::Edge { edge, normals });
+        held.push(Held::Edge { edge, sheets });
     }
     for (face, uv) in faces {
         // question-mark: not-a-search — every sheet at the point is part of the answer.
@@ -6412,7 +6415,7 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
             (n, _) => n.map(|n| n.map(Real::without_tangent)),
         };
         match normal {
-            Ok(n) => held.push(Held::Face(n)),
+            Ok(outward) => held.push(Held::Face(Sheet { face, outward })),
             Err(why) => return Ok(Err(why)),
         }
     }
@@ -6660,7 +6663,7 @@ mod holding_rows {
     ) -> Result<Result<Option<geom_core::Vec3<f64>>, HoldingUnread>, super::BooleanError> {
         Ok(holding_side(body, q, band)?.map(|held| {
             held.map(|held| match held {
-                Held::Face(n) => n,
+                Held::Face(sheet) => sheet.outward,
                 Held::Edge { .. } => panic!("the point is inside a face: {held:?}"),
             })
         }))
@@ -7249,7 +7252,7 @@ mod wedge_side_rows {
         )
         .body;
         let q = Point3::new(small, 0.0, small / 2.0);
-        let Some(at @ Held::Edge { edge, normals }) = held(&body, q) else {
+        let Some(at @ Held::Edge { edge, sheets }) = held(&body, q) else {
             panic!("the edge holds the point");
         };
         assert!(!matches!(
@@ -7257,7 +7260,7 @@ mod wedge_side_rows {
             Some(geom_brep::WedgeVerdict::Crease { .. })
         ));
         let into = Vec3::new(1.0, 0.0, 0.0);
-        let sides = normals.map(|n| super::germ_side(into, n, 1.0, band()));
+        let sides = sheets.map(|sheet| super::germ_side(into, sheet.outward, 1.0, band()));
         assert!(
             sides.contains(&None) && sides.contains(&Some(SideCode::Out)),
             "{sides:?}"

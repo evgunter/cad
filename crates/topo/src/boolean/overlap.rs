@@ -503,7 +503,12 @@ impl RegionMeeting {
 /// a point in the other's hole or in the band of its rim shows nothing. One point
 /// of each face is tried, and where neither shows it the outlines are read, by
 /// which two faces with holes may share area all the same. A curved face offers
-/// no point.
+/// no point. A face that does not walk shows nothing here, and the outlines,
+/// which walk it too, say why it is refused.
+///
+/// # Errors
+///
+/// A placement refused for the whole query.
 ///
 /// That the two lie on one carrier is the caller's verdict and is not asked
 /// here: the point is read in the other's plane, whichever side of it it is on.
@@ -511,18 +516,20 @@ fn within_both<T: geom_brep::ScalarLanes>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
     band: Band,
-) -> bool {
-    geom_core::k_stats::step(
-        "no point found says nothing, and the outlines are read whole",
-        || {
-            [(a, b), (b, a)].into_iter().any(|((body, face), other)| {
-                let offered = crate::stands::planar_interior_point(body, face, band);
-                let inside = |q| matches!(place(other, q, band), Ok(FaceContainment::In));
-                offered.is_ok_and(|offered| offered.at.is_some_and(inside))
-            })
-        },
-        |found| !found,
-    )
+) -> Result<bool, OverlapRefusal> {
+    for ((body, face), other) in [(a, b), (b, a)] {
+        // question-mark: not-a-search — `place`'s aborts, and it hands them back alone.
+        if let Ok(offered) = crate::stands::planar_interior_point(body, face, band)
+            && let Some(q) = offered.at
+        {
+            match place(other, q, band) {
+                Ok(FaceContainment::In) => return Ok(true),
+                Err(why) if why.refusal().is_err() => return Err(why),
+                _ => {}
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// **How regions `a` and `b`, which a verdict put on one carrier, meet**
@@ -548,15 +555,26 @@ pub fn region_meeting<T: geom_brep::ScalarLanes>(
         }
     }
     if let (Some((a, a_turned)), Some((b, b_turned))) = (a.sided(), b.sided()) {
-        one_sense(a, (b, a_turned != b_turned), band)?;
+        let turned = a_turned != b_turned;
+        match one_sense(a, (b, turned), band) {
+            // The sense is read at an edge of the first, whose outline is
+            // whole. The other's will do as well.
+            Err(OverlapRefusal::Unread(OverlapUnread::LoneVertex)) => {
+                one_sense(b, (a, turned), band)?;
+            }
+            read => read?,
+        }
     }
-    let shares = |read: &Result<RegionMeeting, _>| matches!(read, Ok(met) if met.least == Some(RegionMeets::Area));
+    let mut area = false;
     let read = geom_core::k_stats::step(
         "that they share area is said below, by one answer whichever reading showed it",
         || meeting(a, b, band),
-        shares,
+        |read| {
+            area = matches!(read, Ok(met) if met.least == Some(RegionMeets::Area));
+            area
+        },
     );
-    if shares(&read) {
+    if area {
         geom_core::k_stats::answered(OverlapRead::SharesArea, geom_core::Sign::Positive);
     }
     read
@@ -568,14 +586,32 @@ fn meeting<T: geom_brep::ScalarLanes>(
     b: CarrierRegion<'_, T>,
     band: Band,
 ) -> Result<RegionMeeting, OverlapRefusal> {
+    let mut search = geom_core::k_stats::OpenRuns::default();
     if let (Some((a, _)), Some((b, _))) = (a.sided(), b.sided())
-        && within_both(a, b, band)
+        && search.hold(|| within_both(a, b, band))?
     {
+        search.passed("the pair shares area");
         return Ok(RegionMeeting {
             least: Some(RegionMeets::Area),
             undecided: None,
         });
     }
+    let read = outlines_meet(a, b, band);
+    if matches!(&read, Ok(met) if met.undecided.is_none()) {
+        search.passed("the outlines were read whole, and say how the two meet");
+    } else {
+        // Nothing says that they share no area, so a point left open might have.
+        search.stands();
+    }
+    read
+}
+
+/// How `a` and `b` meet by their outlines ([`region_meeting`]).
+fn outlines_meet<T: geom_brep::ScalarLanes>(
+    a: CarrierRegion<'_, T>,
+    b: CarrierRegion<'_, T>,
+    band: Band,
+) -> Result<RegionMeeting, OverlapRefusal> {
     let mut least = None;
     let mut kept = Evidence::default();
     for (x, y) in [(a, b), (b, a)] {
