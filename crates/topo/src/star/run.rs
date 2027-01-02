@@ -2,7 +2,7 @@
 //! ([`face_run`]): its first exit.
 
 use geom::cover::ParamWindow;
-use geom::{Conic as _, Curve3};
+use geom::{Conic as _, Curve3, Surface};
 use geom_core::{Decide, Point3, Real, Vec3, structure_ascends, structure_nonzero};
 
 use crate::body::Body;
@@ -13,10 +13,26 @@ use crate::live::{EdgeView, Proven};
 /// inside the face there and in its tangent plane of unit normal `n`: the
 /// least distance at which the ray meets an edge of the face's boundary, seen
 /// square to that plane, bounded from both sides. `None` where that is not
-/// known: where the ray meets no edge, as on a curved face it can run past
-/// the last of it that is seen, and where an edge is not read
-/// ([`Meeting::NotRead`]) or not placed ahead of the vertex for every value it
-/// stands for.
+/// known: where the ray meets no edge of a torus or a spline, and where an edge
+/// is not read ([`Meeting::NotRead`]) or not placed ahead of the vertex for
+/// every value it stands for.
+///
+/// **A run ends on the side of the face that the vertex sees.** A cylinder, a
+/// cone, a sphere or a spheroid is seen as one sheet only as far as its normal
+/// is square to the vertex's, its outline there, and folded past it: the far
+/// side of a cylinder's rim is seen through every vertex of the near one,
+/// though the face runs up its rulings from each. So an edge met where the
+/// normal has turned past square is passed over. Where that leaves none, the
+/// face runs to its outline, which is no nearer than its least radius of
+/// curvature, and that is the run: the least anywhere on it, or on a cone at
+/// the vertex, whose apex is no nearer. An edge on the outline can round to either
+/// side of it. Met or passed over, the run is one that the face has: the near
+/// side reaches the outline whichever way the ray goes, and no edge of it is
+/// met beyond. *Not yet*: a curve met by its cover, as a spline and a spiric
+/// are, bounds the run from the far side too
+/// (`work/attempts/a-spline-edge-on-a-faces-far-side-shortens-its-run.md`), and
+/// so does any edge of a torus or a spline, whose near side can lie in several
+/// parts.
 ///
 /// A line edge with an end at the vertex's point meets the ray there alone
 /// and is passed over, as are the null edges a Boolean has hung at it. Which
@@ -37,7 +53,18 @@ pub(super) fn face_run<T: Decide>(
         d,
     };
     let at = body.resolve_vertex_point_key(vertex, Proven);
-    let flat = crate::face_normal::face_plane(body, face).is_some();
+    let surface = body.proven_face(face).expect_described();
+    let one_outline = matches!(
+        surface,
+        Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
+    );
+    let one_sheet = one_outline || matches!(surface, Surface::Plane { .. });
+    let normal = |q| geom_brep::implicit_gradient(surface, q);
+    let folded = |q| structure_ascends(normal(q).dot(normal(ray.p)), zero);
     // The least the ray can run, the least of the meetings every value has,
     // and the farthest of those only some may have.
     let (mut least, mut met, mut farthest) = (None, None, None);
@@ -63,15 +90,21 @@ pub(super) fn face_run<T: Decide>(
         let meeting = if crate::census::edge_is_line(body, half.edge) {
             ray.meets_line(ends)
         } else {
-            ray.meets_curve(edge, ends, flat)
+            ray.meets_curve(edge, ends, one_sheet)
         };
         let exits = match meeting {
             Meeting::NotRead => return None,
             Meeting::NotMet => continue,
             Meeting::At(exits) => exits,
         };
-        for Exit { along, met: every } in exits {
-            if structure_ascends(along.1, zero) {
+        for Exit {
+            along,
+            met: every,
+            at,
+        } in exits
+        {
+            let behind = one_outline && at.is_some_and(folded);
+            if behind || structure_ascends(along.1, zero) {
                 continue;
             }
             if !structure_ascends(zero, along.0) {
@@ -85,12 +118,16 @@ pub(super) fn face_run<T: Decide>(
             }
         }
     }
+    if least.is_none() && one_outline {
+        let outline = geom_brep::min_radius_of_curvature(surface, ray.p);
+        (least, met) = (Some(outline), Some(outline));
+    }
     geom_brep::LeverBounds::first_exit(least?, met, farthest)
 }
 
 /// Where an edge meets the line of a [`Ray`], ahead of its start or behind.
-#[derive(Clone, Debug, PartialEq)]
-enum Meeting<T> {
+#[derive(Clone, Debug)]
+enum Meeting<T: Real> {
     /// The edge is not read.
     NotRead,
     /// Nowhere, but at the ray's start where the edge leaves it.
@@ -98,7 +135,7 @@ enum Meeting<T> {
     At(Vec<Exit<T>>),
 }
 
-impl<T> Meeting<T> {
+impl<T: Real> Meeting<T> {
     fn at(exits: Vec<Exit<T>>) -> Self {
         if exits.is_empty() {
             Self::NotMet
@@ -109,13 +146,15 @@ impl<T> Meeting<T> {
 }
 
 /// A place where an edge can meet a ray's line.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Exit<T> {
+#[derive(Clone, Copy, Debug)]
+struct Exit<T: Real> {
     /// The nearest and the farthest it can be, from the ray's start.
     along: (T, T),
     /// Whether every value the ray and the edge stand for meets there, at the
     /// one place that the two of `along` are.
     met: bool,
+    /// The edge's point there, where it is one.
+    at: Option<Point3<T>>,
 }
 
 /// An end of an edge, and whether it is the ray's start.
@@ -153,22 +192,24 @@ impl<T: Decide> Ray<T> {
             return Meeting::NotMet;
         }
         let zero = T::zero();
-        let [(su, tu), (sv, tv)] = ends.map(|end| self.sees(end.point));
+        let [u, v] = ends.map(|end| end.point);
+        let [(su, tu), (sv, tv)] = [u, v].map(|q| self.sees(q));
         let (left, right) = (su.min(sv), su.max(sv));
         if structure_ascends(zero, left) || structure_ascends(right, zero) {
             return Meeting::NotMet;
         }
         let ends = (tu.min(tv), tu.max(tv));
         let placed = structure_nonzero(sv - su);
-        let along = if placed {
+        let (along, at) = if placed {
             let t = ((tu * sv - tv * su) / (sv - su)).max(ends.0).min(ends.1);
-            (t, t)
+            ((t, t), Some(u + (v - u) * (-su / (sv - su))))
         } else {
-            ends
+            (ends, None)
         };
         Meeting::At(vec![Exit {
             along,
             met: placed && structure_ascends(left, zero) && structure_ascends(zero, right),
+            at,
         }])
     }
 
@@ -177,7 +218,7 @@ impl<T: Decide> Ray<T> {
         &self,
         edge: EdgeView<'_, T>,
         [from, to]: [End<T>; 2],
-        flat: bool,
+        one_sheet: bool,
     ) -> Meeting<T> {
         let Some(curve) = edge.certified() else {
             return Meeting::NotRead;
@@ -200,7 +241,7 @@ impl<T: Decide> Ray<T> {
                 span: t1 - t0,
                 ends: if turned { [to, from] } else { [from, to] },
             };
-            let read = self.meets_conic(&arc, flat);
+            let read = self.meets_conic(&arc, one_sheet);
             // One off the ray's start is unread where its plane is seen edge-on
             // along the ray, all on one side of it or on its line: its cover
             // tells which.
@@ -234,10 +275,10 @@ impl<T: Decide> Ray<T> {
     /// vertex is not passed over by both.
     ///
     /// Where the arc leaves the ray's start, `m` is nothing, that end is on
-    /// the side the arc leaves by, and the crossing there is not one. On a
-    /// curved face (`flat` false) one that comes back to the ray is seen
-    /// folded over itself, and is not read.
-    fn meets_conic(&self, arc: &Arc<T>, flat: bool) -> Meeting<T> {
+    /// the side the arc leaves by, and the crossing there is not one. One that
+    /// comes back to the ray is not read unless the face is a plane or its far
+    /// side is told from its near (`one_sheet`): it is seen folded over itself.
+    fn meets_conic(&self, arc: &Arc<T>, one_sheet: bool) -> Meeting<T> {
         let zero = T::zero();
         let one = T::one();
         let &Arc { v, c, span, ends } = arc;
@@ -334,6 +375,7 @@ impl<T: Decide> Ray<T> {
             exits.push(Exit {
                 along: (t, t),
                 met: every,
+                at: Some(ends[0].point + v * sin + c * (one - cos)),
             });
         }
         // An end that the ray may pass through is met there, whichever side
@@ -344,10 +386,11 @@ impl<T: Decide> Ray<T> {
                 exits.push(Exit {
                     along: (t, t),
                     met: false,
+                    at: Some(end.point),
                 });
             }
         }
-        if leaves && !flat && !exits.is_empty() {
+        if leaves && !one_sheet && !exits.is_empty() {
             return Meeting::NotRead;
         }
         Meeting::at(exits)
@@ -410,7 +453,13 @@ impl<T: Decide> Ray<T> {
         let close = ahead && structure_ascends(along.1, T::from_f64(2.0) * along.0);
         let ends_at = window.0.point_value().zip(window.1.point_value());
         let Some((lo, hi)) = ends_at.filter(|_| !close && halved < HALVED) else {
-            return ahead.then(|| exits.push(Exit { along, met: false }));
+            return ahead.then(|| {
+                exits.push(Exit {
+                    along,
+                    met: false,
+                    at: None,
+                })
+            });
         };
         // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: where a window is cut, which the reading chooses
         let mid = T::from_f64(geom_core::bracket_mid((lo, hi)));
@@ -519,7 +568,7 @@ mod tests {
         along
     }
 
-    fn exits<T>(met: Meeting<T>) -> Option<Vec<Exit<T>>> {
+    fn exits<T: Real>(met: Meeting<T>) -> Option<Vec<Exit<T>>> {
         match met {
             Meeting::NotRead => None,
             Meeting::NotMet => Some(Vec::new()),
@@ -587,7 +636,7 @@ mod tests {
 
     /// **An arc that leaves the ray's start is met where it comes back**, from
     /// either of its ends and round to its start again, and not at the start.
-    /// On a curved face one that comes back is seen folded, and is not read.
+    /// On a face that may be seen folded one that comes back is not read.
     /// Red where the crossing at the start is kept, or the arc is taken to turn
     /// however short it is.
     #[test]
@@ -620,7 +669,8 @@ mod tests {
                 back += 1;
             }
             let folded = ray.meets_conic(&leaving, false);
-            assert_eq!(folded == Meeting::NotRead, !want.is_empty(), "{k}");
+            let folded = matches!(folded, Meeting::NotRead);
+            assert_eq!(folded, !want.is_empty(), "{k}");
         }
         assert!(back > drawn / 5, "{back}");
     }
@@ -1157,5 +1207,83 @@ mod tests {
         let run = face_run(&wall, (face, out), start(&wall), along).expect("a cylinder's wall");
         let far = 1.0_f64.sin() * 2.0_f64.sqrt();
         assert!((run.below().length() - far).abs() < 1e-12, "{run:?}");
+    }
+
+    /// The runs along `d` from a unit cylinder's lower rim, `from` round it, of
+    /// its wall over `[0, to]` round and 2 high, its rims split at `cuts`,
+    /// turned 40 ways, so that rounding falls either way.
+    fn turned_walls(to: f64, cuts: &[f64], (from, d): (f64, (f64, f64))) -> Vec<f64> {
+        let tol = Tol::witness();
+        let mut wall = Body::<f64>::new();
+        let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut wall,
+            None,
+            (0.0, to),
+            (0.0, 2.0),
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
+        let rims: Vec<_> = wall
+            .edges()
+            .map(|(edge, _)| edge)
+            .filter(|&edge| !crate::census::edge_is_line(&wall, edge))
+            .collect();
+        assert_eq!(rims.len(), 2);
+        for rim in rims {
+            for &at in cuts {
+                wall.split_edge(rim, at, tol).expect("inside the arc");
+            }
+        }
+        let of = |k: u32| {
+            let turn = geom_core::Affine3::rotation_about_axis(
+                Point3::origin(),
+                Vec3::new(1.0, 2.0, 3.0),
+                0.15 * f64::from(k),
+            );
+            let motion = geom_core::test_support::rigid(&turn, tol);
+            let wall = crate::transform_rigid(&wall, &motion).expect("a turned wall");
+            let (sin, cos) = from.sin_cos();
+            let [out, along] = [
+                Vec3::new(cos, sin, 0.0),
+                Vec3::new(-sin * d.0, cos * d.0, d.1),
+            ]
+            .map(|v| turn.transform_vec(v).normalize());
+            let start = wall
+                .vertex_points()
+                .find(|(_, p)| (*p - Point3::origin() - out).norm() < 1e-9)
+                .expect("a vertex of the lower rim")
+                .0;
+            let run = face_run(&wall, (face, out), start, along);
+            run.expect("a cylinder's run").below().length()
+        };
+        (0..40).map(of).collect()
+    }
+
+    /// **The far side of a wall's rim bounds no run up the near side**: a wall
+    /// most of the way round, its rims each three arcs, from the end of one up a
+    /// ruling to the other rim, 2 away. The arc opposite stands a diameter
+    /// behind, and is seen through the ray's start. Red where an edge on the far
+    /// side is met: the run is then the rounding, or not known.
+    #[test]
+    fn a_wall_runs_past_the_far_side_of_its_own_rim() {
+        for run in turned_walls(5.5, &[3.0, 1.0], (1.0, (0.0, 1.0))) {
+            assert!((run - 2.0).abs() < 1e-12, "{run}");
+        }
+    }
+
+    /// **A wall runs round no farther than its outline**, a radius away: where
+    /// it goes on past, and where its end is on the outline, a hair short of it
+    /// or a hair past, whose rounding falls each way. Red where a face whose near
+    /// side the ray leaves by no edge has no run: it is then read as far as the
+    /// probe goes.
+    #[test]
+    fn a_wall_runs_round_no_farther_than_its_outline() {
+        let quarter = core::f64::consts::FRAC_PI_2;
+        for to in [quarter, quarter - 1e-9, quarter + 1e-9, 2.5, 5.5] {
+            for run in turned_walls(to, &[], (0.0, (1.0, 0.3))) {
+                let most = 1.09_f64.sqrt();
+                assert!(run > 1.0 - 1e-9 && run < most + 1e-9, "to {to}: {run}");
+            }
+        }
     }
 }

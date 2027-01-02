@@ -45,6 +45,33 @@ fn cylinder_body() -> Body<f64> {
     .into_body()
 }
 
+/// A half-round nose of radius 0.5 whose tip is at x = 0.5, a meridian edge
+/// down it, on a block whose foot runs out below it to x = 1.
+fn nose_over_a_foot() -> Body<f64> {
+    let quarter = (core::f64::consts::PI / 8.0).tan();
+    let corners = [
+        ((-2.0, -2.0), 0.0),
+        ((1.0, -2.0), 0.0),
+        ((1.0, -1.5), 0.0),
+        ((0.0, -1.5), 0.0),
+        ((0.0, -0.5), quarter),
+        ((0.5, 0.0), quarter),
+        ((0.0, 0.5), 0.0),
+        ((-2.0, 0.5), 0.0),
+    ];
+    let corners = corners.map(|((x, y), bulge)| (Point2::new(x, y), bulge));
+    let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(corners.to_vec())])
+        .validate(Tol::witness())
+        .unwrap();
+    let up = Extrusion::straight(1.0, ExtrudeSide::Along);
+    extrude(&profile, up, Tol::witness())
+        .unwrap()
+        .body
+        .into_body()
+}
+
+/// **A plane that grazes a wall and cuts the body elsewhere** reads the graze
+/// past first order: a body all on one side of its plane reads no touch.
 #[test]
 fn the_tangent_graze_resolves_past_first_order() {
     // The old doors must NOT fire: no TangencyUnsupported (the wall
@@ -53,7 +80,7 @@ fn the_tangent_graze_resolves_past_first_order() {
     // at second order — conic_bend_side), no SliverSector on
     // those predicates.
     use geom_core::k_stats::Bracket;
-    let body = cylinder_body();
+    let body = nose_over_a_foot();
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     let plane = topo::test_support::split_plane(
         Point3::new(0.5, 0.0, 0.0),
@@ -78,21 +105,24 @@ fn the_tangent_graze_resolves_past_first_order() {
         );
     }
     // The pipeline runs all the way through: the walls' convexity
-    // (`geom_brep::EntersRead::WallBend`) sends the seam with its material, and the
-    // whole cylinder lands Below.
+    // (`geom_brep::EntersRead::WallBend`) sends the seam with its material, and
+    // the plane cuts the foot alone.
     assert!(
         v.iter()
             .any(|x| x.predicate == geom_brep::EntersRead::WallBend.erased()),
         "the wall's convexity was never read"
     );
-    let r = out.expect("a tangent plane lands a convex body whole on its material's side");
-    assert!(matches!(r.above, topo::splitting::SplitPart::Empty));
-    let below = r.below.body().expect("the cylinder lands Below");
-    let vol = topo::test_support::pinned_volume("the measured body", below, Tol::witness()).volume;
-    assert!(
-        (vol - std::f64::consts::PI / 4.0).abs() <= 1e-9,
-        "the whole cylinder: {vol}"
-    );
+    let r = out.expect("the nose stays with its block, and the foot is cut");
+    let whole = 2.0 * 2.5 + 0.5 + std::f64::consts::PI / 8.0;
+    for (part, want) in [(&r.above, 0.25), (&r.below, whole - 0.25)] {
+        let part = part.body().expect("two sides");
+        let vol = topo::test_support::pinned_volume("the measured body", part, Tol::witness());
+        assert!(
+            (vol.volume - want).abs() <= 1e-9,
+            "{} of {want}",
+            vol.volume
+        );
+    }
 }
 
 #[test]
@@ -149,34 +179,31 @@ fn filleted_block() -> Body<f64> {
     .into_body()
 }
 
-#[test]
-fn a_fillet_grade_tangency_must_carry_and_does() {
-    // OQ7 both levels, the MUST side: the filleted corner's two
-    // tangent struts come out of construction described
-    // TangentIntersection (the upgrade pass descended), the body is
-    // tier-3 valid, and the MARK records the tangency.
-    let body = filleted_block();
-    let marks =
-        topo::contact_marks(&body, Tol::witness()).expect("the filleted block is tier-3 valid");
-    let tangent_edges: Vec<_> = body
-        .edges()
-        .filter(|(_, e)| {
-            matches!(
-                body.get_curve_geom(e.curve)
-                    .and_then(|g| g.certified())
-                    .map(geom_brep::EdgeCurve::description),
-                Some(geom_brep::EdgeDescription::TangentIntersection { .. })
-            )
-        })
+/// The edges of `body` marked [`topo::ContactMark::Tangent`] at rest.
+fn marked_tangent(body: &Body<f64>) -> Vec<topo::EdgeKey> {
+    let marks = topo::contact_marks(body, Tol::witness()).expect("the body is tier-3 valid");
+    body.edges()
         .map(|(k, _)| k)
-        .collect();
-    assert_eq!(
-        tangent_edges.len(),
-        2,
-        "the fillet's two tangent struts carry the intrinsic description"
-    );
-    for e in tangent_edges {
-        assert_eq!(marks.get(e), Some(&topo::ContactMark::Tangent));
+        .filter(|&k| marks.get(k) == Some(&topo::ContactMark::Tangent))
+        .collect()
+}
+
+/// The filleted corner's two tangent struts state the row their walls
+/// share, and the MARK records the tangency.
+#[test]
+fn a_fillet_grade_tangency_states_its_row_and_is_marked() {
+    let body = filleted_block();
+    let tangent = marked_tangent(&body);
+    assert_eq!(tangent.len(), 2, "the fillet's two tangent struts");
+    for e in tangent {
+        let curve = body.get_curve_geom(body.get_edge(e).unwrap().curve);
+        assert!(matches!(
+            curve.and_then(|g| g.certified()).unwrap().description(),
+            geom_brep::EdgeDescription::Intersection {
+                selector: geom_brep::CurveSelector::Structural(_),
+                ..
+            }
+        ));
     }
 }
 
@@ -187,17 +214,11 @@ fn the_must_carry_fires_when_the_description_is_conventional() {
     // residual schedule cannot see the dihedral) and tier 3 must
     // refuse TangentNotIntrinsic, naming the edge.
     let mut body = filleted_block();
-    let (edge, curve) = body
-        .edges()
-        .find_map(|(k, e)| {
-            let c = body.get_curve_geom(e.curve).and_then(|g| g.certified())?;
-            matches!(
-                c.description(),
-                geom_brep::EdgeDescription::TangentIntersection { .. }
-            )
-            .then(|| (k, c.clone()))
-        })
+    let edge = *marked_tangent(&body)
+        .first()
         .expect("a tangent strut exists");
+    let curve = body.get_curve_geom(body.get_edge(edge).unwrap().curve);
+    let curve = curve.and_then(|g| g.certified()).unwrap().clone();
     let (t0, t1) = curve.params();
     let geom::Curve3::Line(geom::Line { origin, dir }) = *curve.carrier() else {
         panic!("a strut is a line");

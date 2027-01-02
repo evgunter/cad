@@ -43,3 +43,10 @@ tabs: `[18, 2]` to `[0, 2]`, and `[36, 0]`. The rows stay red for the
 causes above.
 
 2026-12-25 (LATHE): the boss's table also misses `profile::Gate::PathArcChord [0, 1]`, at c1fc8c4d34, 5d48996db2 and b0cdf9520a. Not bisected.
+
+**PR 11879 (ONEROUND) moves three entries of these tables and re-pins them:** an
+arc's radius is asked its reach, and its pairs charge nothing for their rounding.
+Tabs: `profile::Gate::ChordSide` `[2, 19]` to `[5, 14]`, `CircleExtremePastArc`
+`[0, 2]` to `[0, 4]`, `StoredReach` `[0, 46]` to `[0, 52]`. Boss: a new `ChordSide`
+`[1, 0]`, `[0, 1]` to `[0, 2]`, and `[0, 34]` to `[0, 40]`. The rows stay red for the
+causes above, `PathArcChord [0, 1]` on the tabs among them.

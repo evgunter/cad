@@ -56,3 +56,10 @@ at 0.1, off the grid, joins `SEAM_UNREAD` there.
   at both radii, and the slot's run at 0.1, build and hold the row's
   counts, tier 3 and volume.
 - The barrel's touch still reads microns, at this ε's own band.
+
+**2026-12-29 (EMBEDGATE, PR 12144): the barrel fillets.** At 1.37e-12 on main
+`aae50539f22` `a_four_arc_barrel_fillets_whole` builds at `Interval` and holds its
+row: tier 3, a band face a link, Euler, and the volume removed at Pappus's closed
+form. `TOUCH_UNREAD_AT_THE_TIGHTEST` and `touch_encloses` are gone, with nothing
+left to list. `SEAM_UNREAD` stays; it was not run again. Which change decided the
+barrel's touch was not traced.

@@ -33,6 +33,6 @@ At an ordinary angle it is small, not nothing: a corner 0.3 ε off on a wall at 
 
 ## The question
 
-PR 11426: such an answer should say how far off the place may be. The two designers there agree on a width, the distance that the edge stands off its surfaces over the sine of their angle. Open: a tangent joint, curved faces, a vertex where several such edges meet, and a pose, which can't carry a width.
+PR 11426: such an answer should say how far off the place may be. The two designers there agree on a width, the distance that the edge stands off its surfaces over the sine of their angle. A pose can't carry one, so a pose read off such an edge refuses past ε. Open: how wide the answer is at a tangent joint, on curved faces, and at a vertex where several such edges meet.
 
 P2: it needs a face within a few ε of the plane at a corner, and no drawing is known to have met it.

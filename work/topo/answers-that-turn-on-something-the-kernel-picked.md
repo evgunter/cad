@@ -53,18 +53,18 @@ The list for `[intrinsic.picked]`. It is from one search (2026-12-26, at `122462
 | `work/borders/an-edge-a-cut-joins-from-two-of-its-tools-parts-is-named-for-one-of-them.md` | E |
 | `work/borders/a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first.md` | E |
 | `work/borders/a-union-of-two-cone-collars-and-a-post-depends-on-member-order.md` | U |
-| `work/borders/which-operand-names-a-vertex-vertex-pinch-vertex-follows-the-cone-split.md` | U |
+| `work/partorder/which-operand-names-a-vertex-vertex-pinch-vertex-follows-the-cone-split.md` | U |
 | `work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md` | U |
-| `work/borders/a-flush-pairs-rim-point-is-spelled-two-ways-by-fold-order.md` | U |
-| `work/borders/a-unions-member-edge-group-size-reads-the-fold-steps-spelling.md` | U |
+| `work/partorder/a-flush-pairs-rim-point-is-spelled-two-ways-by-fold-order.md` | U |
+| `work/partorder/a-unions-member-edge-group-size-reads-the-fold-steps-spelling.md` | U |
 | `work/borders/section-face-and-hole-rim-are-ordinals-over-their-group.md` | U |
 | `work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md` | U |
 | `work/sectarms/a-round-spline-island-merges-or-is-skipped-by-listing-order.md` | U |
-| `work/boxfinish/an-answer-about-two-rims-rests-on-which-face-comes-first.md` | U |
+| `work/nearcopy/an-answer-about-two-rims-rests-on-which-face-comes-first.md` | U |
 | `work/lathe/a-revolved-cylinders-sensitivity-reads-one-end-of-its-leg.md` | U |
 | `work/topo/a-sensitivity-through-a-merged-face-may-follow-the-first-member.md` | U, inferred |
 | `work/splice/a-shallow-edge-that-ends-on-a-faces-corner-keeps-a-record-by-member-order.md` | N |
-| `work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md` | N |
+| `work/partorder/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md` | N |
 | `work/profile/the-fillet-pick-ranks-candidates-on-the-joints-place-along-its-leg.md` | N |
 
 **Cure:** finish on the whole body, choose the kept record by a rule that is symmetric in the members, and name a merged thing by the set that it came from.
@@ -74,10 +74,11 @@ The list for `[intrinsic.picked]`. It is from one search (2026-12-26, at `122462
 | What | Row |
 |---|---|
 | a split at a corner within ε of its plane | `work/topo/a-split-puts-its-edge-at-a-corner-within-epsilon-however-far-the-exact-edge-is.md` |
-| the order of a union's members | `work/topo/member-order-places-the-edge-where-a-glued-face-meets-another-shallowly.md` |
 | rounding | `work/topo/rounding-places-a-crossing-of-two-near-parallel-planes-by-more-than-epsilon.md` |
 
-All N. **Cure:** for order, as in D. For the other two no exact place can be shown, so the answer has to say how far off it may be.
+All N. **Cure:** no exact place can be shown, so the answer has to say how far off it may be.
+
+**Not on the list: whose surface a glued face keeps.** The first listed member's, so the order can move an edge by many ε where a third face meets the glued one at a shallow angle: one corner at x = 0.5 in 21 of 24 orders and 28.6 ε away in the other 3 (the review of PR 10872, at ε 1e-6). The list is the author's, and Ev ruled that this stands and is said (PRs 4323 and 8547).
 
 ## Refusals
 

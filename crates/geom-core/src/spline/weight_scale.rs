@@ -47,21 +47,24 @@ pub fn unit_scale_exact(weights: &[f64]) -> Option<(i32, Vec<f64>)> {
         .then_some((k, scaled))
 }
 
-/// Weights held as enclosures, at unit scale where every one is a number
-/// and the scaling is exact ([`unit_scale_exact`]), and as they are
-/// otherwise. Either way they are one curve's or surface's weights.
+/// Weights held as enclosures, at unit scale where every end of every one
+/// scales exactly ([`unit_scale_exact`] over the ends), and as they are
+/// otherwise. Either way they are one curve's or surface's weights, for
+/// every member: one power of two divides out of each.
 #[must_use]
 pub fn unit_scaled(weights: &[Interval]) -> Vec<Interval> {
-    let points: Option<Vec<f64>> = weights
+    let ends: Option<Vec<[f64; 2]>> = weights
         .iter()
-        .map(|w| w.ends().and_then(crate::Ends::point))
+        .map(|w| w.ends().map(|e| [e.lo(), e.hi()]))
         .collect();
-    let Some((_, scaled)) = points.and_then(|w| unit_scale_exact(&w)) else {
+    let Some((_, scaled)) = ends.and_then(|e| unit_scale_exact(e.as_flattened())) else {
         return weights.to_vec();
     };
     scaled
-        .into_iter()
-        .map(|w| Interval::from_bounds(w, w))
+        .as_chunks()
+        .0
+        .iter()
+        .map(|&[lo, hi]| Interval::from_bounds(lo, hi))
         .collect()
 }
 
@@ -114,10 +117,10 @@ mod tests {
         );
     }
 
-    /// Weights held as enclosures scale as their numbers do, and stay as they
-    /// are where one is wider than a number.
+    /// Weights held as enclosures scale by one power of two, both ends of
+    /// each, and stay as they are where that would drop a bit of an end.
     #[test]
-    fn enclosed_weights_scale_as_their_numbers_or_not_at_all() {
+    fn enclosed_weights_scale_by_both_ends_or_not_at_all() {
         use crate::Bounds as _;
         let ends = |w: &[super::Interval]| -> Vec<(f64, f64)> {
             w.iter()
@@ -128,6 +131,9 @@ mod tests {
         let scaled = super::unit_scaled(&[0.25, 0.125].map(at));
         assert_eq!(ends(&scaled), [(1.0, 1.0), (0.5, 0.5)]);
         let wide = [at(0.25), super::Interval::from_bounds(0.1, 0.2)];
-        assert_eq!(ends(&super::unit_scaled(&wide)), ends(&wide));
+        assert_eq!(ends(&super::unit_scaled(&wide)), [(1.0, 1.0), (0.4, 0.8)]);
+        let tiny = f64::from_bits(1);
+        let lossy = [at(4.0), super::Interval::from_bounds(tiny, 1.0)];
+        assert_eq!(ends(&super::unit_scaled(&lossy)), ends(&lossy));
     }
 }
