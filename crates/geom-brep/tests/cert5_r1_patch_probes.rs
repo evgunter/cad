@@ -96,7 +96,7 @@ fn drive(
 }
 
 /// Interior knots ONE ULP apart, and an exactly-uniform non-unit
-/// weight net (all 1.5 — the rational lane and the exact arm, same
+/// weight net (all 1.5 — the rational lane, along its strips, same
 /// surface as the weight-1 patch): cells thinner than an ulp of
 /// parameter must not panic, drop area, or double-count; the answer
 /// must contain the oracle or refuse typed.

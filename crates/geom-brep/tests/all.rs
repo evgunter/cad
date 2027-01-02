@@ -52,6 +52,8 @@
 // directory carrying a `mod.rs`.
 mod shared;
 
+#[path = "a_bands_contact_is_read_from_its_description.rs"]
+mod a_bands_contact_is_read_from_its_description;
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
 #[path = "a_cap_reached.rs"]
@@ -60,6 +62,8 @@ mod a_cap_reached;
 mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
 mod a_conic_images_channels_are_checked_before_they_are_read;
+#[path = "a_conics_bound_off_a_plane_holds_over_its_span.rs"]
+mod a_conics_bound_off_a_plane_holds_over_its_span;
 #[path = "a_duals_edge_door_reads_no_stated_image.rs"]
 mod a_duals_edge_door_reads_no_stated_image;
 #[path = "a_far_sections_chart_image_is_read_from_its_stored_point.rs"]
@@ -116,8 +120,16 @@ mod a_touch_is_shown_by_its_two_distances;
 mod a_touch_over_a_box_is_its_members_touches;
 #[path = "an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs"]
 mod an_edge_off_its_spline_wall_ends_as_its_incidence_read;
+#[path = "an_elliptic_cylinder_beside_a_parallel_one.rs"]
+mod an_elliptic_cylinder_beside_a_parallel_one;
+#[path = "an_elliptic_cylinder_crosses_a_cylinder.rs"]
+mod an_elliptic_cylinder_crosses_a_cylinder;
 #[path = "an_elliptic_cylinder_face.rs"]
 mod an_elliptic_cylinder_face;
+#[path = "an_elliptic_cylinder_meets_a_ball_and_a_ring.rs"]
+mod an_elliptic_cylinder_meets_a_ball_and_a_ring;
+#[path = "an_elliptic_cylinder_meets_a_cone.rs"]
+mod an_elliptic_cylinder_meets_a_cone;
 #[path = "an_elliptic_cylinder_wall.rs"]
 mod an_elliptic_cylinder_wall;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
@@ -160,6 +172,10 @@ mod chart_singularity_sweep;
 mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
+#[path = "growth.rs"]
+mod growth;
+#[path = "growth_region.rs"]
+mod growth_region;
 
 #[path = "a_closed_box_reads_as_its_members.rs"]
 mod a_closed_box_reads_as_its_members;

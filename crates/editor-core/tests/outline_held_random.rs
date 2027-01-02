@@ -594,7 +594,11 @@ fn shelled(
     let piece = pieces[r.below(pieces.len())].clone();
     let wall = fixture::fname(extrude, editor_core::RoleSeg::Lateral(piece.into()));
     let shell = DocEdit::InsertNode {
-        node: Box::new(Node::shell(extrude, len(0.01), vec![wall])),
+        node: Box::new(Node::shell(
+            extrude,
+            len(0.01),
+            crate::fixture::flat(vec![wall]),
+        )),
         fresh: Vec::new(),
     };
     doc.apply(&shell, Tol::witness())

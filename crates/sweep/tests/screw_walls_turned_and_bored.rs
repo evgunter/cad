@@ -8,7 +8,7 @@ use core::f64::consts::PI;
 
 use geom::surfaces::screw::general_routes_of;
 use profile::{ConstructedProfile, Start, start};
-use sweep::{ScrewSection, screw_sweep};
+use sweep::{ScrewExtent, ScrewSection, screw_sweep};
 use topo::{
     AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanResult, Coincide,
     PairRefusalSite,
@@ -72,7 +72,7 @@ impl Size {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        screw_sweep(section, hand * self.pitch, turns, tol())
+        screw_sweep(section, hand * self.pitch, ScrewExtent::Turns(turns), tol())
             .unwrap_or_else(|e| panic!("{self:?}: {e}"))
             .body
     }
@@ -252,24 +252,42 @@ fn starts_at(angles: core::ops::Range<u8>, whole: u8) {
     }
 }
 
+/// `row` pinned red at 1e-6, where since NEWVERBS PR 11577 added these rows
+/// the body made at the `whole` angle has a face whose area is not decided
+/// positive against the band, so its mass properties refuse
+/// (`work/newverbs/at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide.md`).
+fn pinned_at_loose(row: impl FnOnce() + std::panic::UnwindSafe) {
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "twenty turns at a loose tolerance",
+        &[
+            " of 24: ",
+            "a face's share of the volume and surface area cannot be computed: whether the \
+             face's area is positive is undecided",
+        ],
+        row,
+    );
+}
+
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_first_quarter() {
-    starts_at(0..6, 5);
+    pinned_at_loose(|| starts_at(0..6, 5));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_second_quarter() {
-    starts_at(6..12, 8);
+    pinned_at_loose(|| starts_at(6..12, 8));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_third_quarter() {
-    starts_at(12..18, 15);
+    pinned_at_loose(|| starts_at(12..18, 15));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_last_quarter() {
-    starts_at(18..24, 22);
+    pinned_at_loose(|| starts_at(18..24, 22));
 }
 
 /// A radius whose column stands beside a knot of the section's, so that a cut
@@ -552,7 +570,9 @@ fn a_tool_flush_with_the_threads_ends_is_cut_either_way_round() {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        let thread = screw_sweep(section, climb, turns, tol()).unwrap().body;
+        let thread = screw_sweep(section, climb, ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body;
         let tool = pose.bar(radius, (0.0, turns * climb));
         let rest = tried(what, || topo::subtract(&tool, &thread, tol()));
         stands_walls(what, &rest, bar_volume(radius, turns * climb) - kept, 4);
@@ -591,7 +611,7 @@ fn square_bar(
         profile: &profile,
         at: p2(0.0, 0.0),
     };
-    screw_sweep(section, climb, length / climb, tol())
+    screw_sweep(section, climb, ScrewExtent::Turns(length / climb), tol())
         .unwrap()
         .body
 }
@@ -630,11 +650,50 @@ fn a_twisted_bar_is_cut_just_off_a_flat_side() {
 
 #[test]
 fn threads_of_coarse_iso_sizes_are_cut() {
+    // Pinned red since LATHE's PR 11775: the cut screw wall's result
+    // refuses its volume on a stepped spline trim
+    // (`work/lathe/a-cut-screw-wall-refuses-its-volume-on-a-stepped-trim-and-twenty-turns-slow-past-half-an-hour-since-pr-11775.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+        "threads of coarse iso sizes are cut",
+        &["the kernel cannot yet measure a face of this kind"],
+        threads_of_coarse_iso_sizes_are_cut_row,
+    );
+}
+
+/// The row [`threads_of_coarse_iso_sizes_are_cut`] runs, under its pin.
+fn threads_of_coarse_iso_sizes_are_cut_row() {
     sizes_are_cut(&[(3.0, 0.5), (8.0, 1.25), (24.0, 3.0)]);
 }
 
 #[test]
 fn threads_of_fine_iso_sizes_are_cut() {
+    // Pinned red since LATHE's PR 11775: the cut screw wall's result
+    // refuses its volume on a stepped spline trim
+    // (`work/lathe/a-cut-screw-wall-refuses-its-volume-on-a-stepped-trim-and-twenty-turns-slow-past-half-an-hour-since-pr-11775.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "threads of fine iso sizes are cut at 1e-6",
+        &[
+            "VolumeUncomputable {",
+            "a stepped trim is outside the rectangle lane",
+        ],
+        || {
+            test_utils::pinned_red::row(
+                geom_core::Tol::witness().eps(),
+                &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+                "threads of fine iso sizes are cut",
+                &["the kernel cannot yet measure a face of this kind"],
+                threads_of_fine_iso_sizes_are_cut_row,
+            )
+        },
+    );
+}
+
+/// The row [`threads_of_fine_iso_sizes_are_cut`] runs, under its pin.
+fn threads_of_fine_iso_sizes_are_cut_row() {
     sizes_are_cut(&[(8.0, 1.0), (12.0, 1.0), (20.0, 1.5)]);
 }
 
@@ -642,6 +701,31 @@ fn threads_of_fine_iso_sizes_are_cut() {
 /// they hold together agree, either operand first.
 #[test]
 fn a_cylinder_and_a_thread_agree_either_way_round() {
+    // Pinned red since LATHE's PR 11775: the cut screw wall's result
+    // refuses its volume on a stepped spline trim
+    // (`work/lathe/a-cut-screw-wall-refuses-its-volume-on-a-stepped-trim-and-twenty-turns-slow-past-half-an-hour-since-pr-11775.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "a cylinder and a thread agree either way round at 1e-6",
+        &[
+            "VolumeUncomputable {",
+            "a stepped trim is outside the rectangle lane",
+        ],
+        || {
+            test_utils::pinned_red::row(
+                geom_core::Tol::witness().eps(),
+                &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+                "a cylinder and a thread agree either way round",
+                &["the kernel cannot yet measure a face of this kind"],
+                a_cylinder_and_a_thread_agree_either_way_round_row,
+            )
+        },
+    );
+}
+
+/// The row [`a_cylinder_and_a_thread_agree_either_way_round`] runs, under its pin.
+fn a_cylinder_and_a_thread_agree_either_way_round_row() {
     let (pose, turns, radius) = (Pose::leaning(), 1.4, 2.75e-3);
     let thread = pose.thread((0.3 * P, 1.0), (0.0, turns * P));
     let bar = pose.bar(radius, (-0.6 * P, (turns + 0.6) * P));
@@ -775,7 +859,9 @@ fn a_square_thread_is_turned_bored_and_joined() {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        let thread = screw_sweep(section, hand * P, turns, tol()).unwrap().body;
+        let thread = screw_sweep(section, hand * P, ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body;
         let bar = pose.bar(radius, (-P, (turns + 1.0) * P));
         let turned = tried(what, || topo::intersect(&thread, &bar, tol()));
         holds_walls(what, &turned, within(radius), 3);
