@@ -5066,7 +5066,7 @@ mod tests {
 }
 
 /// **How a seat reads its variable** ([`Doc::read_fault`]): a
-/// construction builds from it, a measure's selection observes it, and
+/// construction builds from it, a measure's or a claim's selection observes it, and
 /// only an observer may read a world copy (D10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reader {
@@ -5080,11 +5080,13 @@ pub(crate) enum Reader {
 }
 
 impl Reader {
-    /// How a seat of `kind` reads: a measure's and a clearance's
-    /// observe, every other constructs.
+    /// How a seat of `kind` reads: a measure's, a clearance's and a least
+    /// draft's observe, every other constructs.
     pub(crate) fn of(kind: crate::SlotKind) -> Self {
         match kind {
-            crate::SlotKind::Measured(_) | crate::SlotKind::Cleared => Self::Observes,
+            crate::SlotKind::Measured(_) | crate::SlotKind::Cleared | crate::SlotKind::Leaning => {
+                Self::Observes
+            }
             _ => Self::Constructs,
         }
     }

@@ -54,7 +54,6 @@ use geom_core::Tol;
 use crate::analysis::{AnalyzedBox, BoxAxis, MeasureUnavailable, ParamBox, sample_offset};
 use crate::doc::Doc;
 use crate::eval::{ContentKey, EvalOptions, Evaluation, ValuePayload, evaluate};
-use crate::measure::AssertionVerdict;
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
 use crate::spoken::SpokenNode;
@@ -565,12 +564,12 @@ pub fn monte_carlo(
                     }
                 } else {
                     match payload {
-                        Some(ValuePayload::Assertion(AssertionVerdict::Holds { .. })) => {
-                            Reading::Holds
-                        }
-                        Some(ValuePayload::Assertion(AssertionVerdict::Violated { .. })) => {
-                            Reading::Violated
-                        }
+                        // A verdict that decided nothing is no reading.
+                        Some(ValuePayload::Assertion(verdict)) => match verdict.holds() {
+                            Some(true) => Reading::Holds,
+                            Some(false) => Reading::Violated,
+                            None => Reading::NoValue,
+                        },
                         _ => Reading::NoValue,
                     }
                 }

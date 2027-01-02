@@ -408,6 +408,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
+        | SessionOp::AssertMould { .. }
         | SessionOp::Place { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }

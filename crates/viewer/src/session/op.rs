@@ -1178,6 +1178,20 @@ pub enum SessionOp {
         /// The bound, a count.
         bound: Formula,
     },
+    /// **Assert a claim about a mould** (`docs/DRAFT-DESIGN.md` DR6), the
+    /// assertion tool's commit for one: `Node::releases` or
+    /// `Node::least_draft` of the body drawn, one edit and one undo. The
+    /// pull is square to `pull`, read as a draft's is, and which way along
+    /// it is no part of either question. Whether the claim holds is its
+    /// verdict, and no refusal here.
+    AssertMould {
+        /// The body, as it is drawn.
+        of: RecipeNodeId,
+        /// The plane the pull is square to.
+        pull: ToolPlane,
+        /// What is claimed.
+        claim: MouldClaim,
+    },
     /// Insert one pattern of an existing body — the pattern tool's one
     /// committed edit: an index `k = index(count)` and one placement of
     /// the body in its own space whose values read it (D10
@@ -1838,6 +1852,7 @@ impl SessionOp {
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
+            | Self::AssertMould { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2007,6 +2022,7 @@ impl SessionOp {
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
+            | Self::AssertMould { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2266,6 +2282,7 @@ impl SessionOp {
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
+            | Self::AssertMould { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2428,6 +2445,7 @@ impl SessionOp {
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
+            | Self::AssertMould { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2550,6 +2568,7 @@ impl SessionOp {
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
+            | Self::AssertMould { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2697,6 +2716,25 @@ pub enum AssertedClaim {
         relation: pncad::document::AssertionRelation,
         /// The bound, in the output's dimension.
         bound: Formula,
+    },
+}
+
+/// **What a claim about a mould claims** ([`SessionOp::AssertMould`]), its
+/// faces by the names they were picked by.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MouldClaim {
+    /// That the whole body releases.
+    Releases {
+        /// A face of it, which says which member where the node is a
+        /// pattern.
+        on: StableName,
+    },
+    /// That faces of it have a least draft.
+    LeastDraft {
+        /// The faces, which freeze at the insert.
+        faces: Vec<StableName>,
+        /// The angle asked.
+        angle: Formula,
     },
 }
 

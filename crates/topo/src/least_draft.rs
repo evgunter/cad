@@ -100,7 +100,7 @@ pub struct ShortFace<T: Real> {
 }
 
 /// Why a face's least draft was not decided.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DraftUndecided<T> {
     /// Nothing bounds how it leans.
     Unread(LeanUnread),

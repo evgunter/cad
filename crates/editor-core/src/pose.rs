@@ -1648,6 +1648,7 @@ pub fn role_kind(
         crate::SlotKind::Placeable
         | crate::SlotKind::Measured(_)
         | crate::SlotKind::Cleared
+        | crate::SlotKind::Leaning
         | crate::SlotKind::Number => false,
     };
     (found == role.of() && admitted).then_some(kind)

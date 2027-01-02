@@ -568,6 +568,8 @@ pub enum Requirement<'r> {
     Value(&'r Asserted),
     /// A clearance.
     Clearance(&'r Cleared),
+    /// A claim about a mould.
+    Mould(&'r Moulded),
 }
 
 /// **Which answer a requirement has, for telling whether it is still the
@@ -598,7 +600,10 @@ impl Requirement<'_> {
                     | AssertionVerdict::Violated { measured, .. } => {
                         Some(measured.canonical.to_bits())
                     }
-                    AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
+                    AssertionVerdict::Unevaluated { .. }
+                    | AssertionVerdict::Clearance(_)
+                    | AssertionVerdict::Releases(_)
+                    | AssertionVerdict::LeastDraft(_) => None,
                 },
                 members: asserted.members,
             },
@@ -614,6 +619,12 @@ impl Requirement<'_> {
                 measured: cleared.pair().map(|pair| pair.distance.to_bits()),
                 members: None,
             },
+            Self::Mould(moulded) => Answer {
+                judged,
+                kind: None,
+                measured: moulded.number().map(f64::to_bits),
+                members: moulded.members,
+            },
         }
     }
 
@@ -622,6 +633,7 @@ impl Requirement<'_> {
         match self {
             Self::Value(asserted) => asserted.judged(),
             Self::Clearance(cleared) => cleared.judged(),
+            Self::Mould(moulded) => moulded.judged(),
         }
     }
 
@@ -632,6 +644,7 @@ impl Requirement<'_> {
         let (asked, found) = match self {
             Self::Value(asserted) => (asserted.asked(notation), asserted.found(notation)),
             Self::Clearance(cleared) => (cleared.equation(notation), cleared.found(notation)),
+            Self::Mould(moulded) => (moulded.asked(notation), moulded.found(notation)),
         };
         match found {
             Some(found) => format!("asked {asked}, {found}"),
@@ -644,6 +657,7 @@ impl Requirement<'_> {
         match self {
             Self::Value(asserted) => asserted.why(),
             Self::Clearance(cleared) => cleared.sentence(),
+            Self::Mould(moulded) => moulded.why(),
         }
     }
 }
@@ -662,6 +676,8 @@ pub enum Readout {
     Asserted(Asserted),
     /// A clearance requirement, as its equation and its answer.
     Clearance(Cleared),
+    /// A requirement that a body releases, or that faces have a draft.
+    Mould(Moulded),
     /// A boolean's typed empty result, or a split with a side that
     /// holds no material: ∅, a legal value every body seat reads by its
     /// algebra and only a read of its cells refuses, so the row it came
@@ -682,6 +698,10 @@ impl Readout {
                 answer: Certified::Certifying,
                 ..cleared
             })),
+            Self::Mould(moulded) => Some(Self::Mould(Moulded {
+                owed: true,
+                ..moulded
+            })),
             Self::Value(_) | Self::Empty(_) => None,
         }
     }
@@ -691,6 +711,7 @@ impl Readout {
         match self {
             Self::Asserted(asserted) => Some(Requirement::Value(asserted)),
             Self::Clearance(cleared) => Some(Requirement::Clearance(cleared)),
+            Self::Mould(moulded) => Some(Requirement::Mould(moulded)),
             Self::Value(_) | Self::Empty(_) => None,
         }
     }
@@ -865,7 +886,10 @@ impl Asserted {
                     format!("measured {said}")
                 })
             }
-            AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
+            AssertionVerdict::Unevaluated { .. }
+            | AssertionVerdict::Clearance(_)
+            | AssertionVerdict::Releases(_)
+            | AssertionVerdict::LeastDraft(_) => None,
         }
     }
 
@@ -882,7 +906,9 @@ impl Asserted {
             }
             AssertionVerdict::Holds { .. }
             | AssertionVerdict::Violated { .. }
-            | AssertionVerdict::Clearance(_) => None,
+            | AssertionVerdict::Clearance(_)
+            | AssertionVerdict::Releases(_)
+            | AssertionVerdict::LeastDraft(_) => None,
         }
     }
 }
@@ -908,6 +934,261 @@ pub struct Cleared {
 // a pair's numbers are finite: they are points the `f64` verifier placed
 // on two faces and the distance between them (`clearance::closest_pair`).
 impl Eq for Cleared {}
+
+/// **A requirement about a mould, as its row says it**: that a body
+/// releases along a pull, or that faces lean from it by an angle. Its
+/// verdict is the kernel's own, and what is not decided is said undecided.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Moulded {
+    /// What it is of, as the document says it.
+    pub of: String,
+    /// The angle asked, for a draft; `None` for a release.
+    pub angle: Option<Bound>,
+    /// The verdict, of a pattern's members the worst.
+    pub verdict: MouldVerdict,
+    /// What the verdict is about, in the document's words: the face that
+    /// falls short, or the two that a line runs between.
+    told: String,
+    /// Why it was not decided.
+    why: Option<Sentence>,
+    /// How many of a pattern's members stand where `verdict` does.
+    pub members: Option<Members>,
+    /// Whether its answer is still to come.
+    owed: bool,
+}
+
+// Its numbers are the finite ones of a verdict's evidence, as a
+// clearance's are.
+impl Eq for Moulded {}
+
+/// The kernel's verdict on a requirement about a mould.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MouldVerdict {
+    /// Whether a body releases.
+    Releases(pncad::document::ReleaseVerdict),
+    /// Whether faces have a draft.
+    Draft(pncad::document::DraftVerdict),
+}
+
+impl MouldVerdict {
+    /// The verdict of a claim about a mould; `None` for any other's.
+    fn of(verdict: AssertionVerdict<f64>) -> Option<Self> {
+        match verdict {
+            AssertionVerdict::Releases(verdict) => Some(Self::Releases(*verdict)),
+            AssertionVerdict::LeastDraft(verdict) => Some(Self::Draft(*verdict)),
+            AssertionVerdict::Holds { .. }
+            | AssertionVerdict::Violated { .. }
+            | AssertionVerdict::Unevaluated { .. }
+            | AssertionVerdict::Clearance(_) => None,
+        }
+    }
+
+    fn judged(&self) -> Judged {
+        let holds = match self {
+            Self::Releases(verdict) => verdict.holds(),
+            Self::Draft(verdict) => verdict.holds(),
+        };
+        match holds {
+            Some(false) => Judged::Broken,
+            Some(true) => Judged::Holds,
+            None => Judged::Undecided,
+        }
+    }
+
+    /// How far it misses by, in metres: an undercut's gap, or how far a
+    /// face falls behind.
+    fn number(&self) -> Option<f64> {
+        use pncad::document::{DraftVerdict, ReleaseVerdict};
+        match self {
+            Self::Releases(ReleaseVerdict::Undercut(line)) => Some(line.gap),
+            Self::Draft(DraftVerdict::Short(short)) => Some(short.behind.below),
+            Self::Releases(ReleaseVerdict::Releases | ReleaseVerdict::NotDecided { .. })
+            | Self::Draft(DraftVerdict::Drafted | DraftVerdict::NotDecided { .. }) => None,
+        }
+    }
+
+    /// The faces the verdict names: an undercut's two, or the short one.
+    fn faces(&self) -> Vec<&pncad::document::ClaimedFace> {
+        use pncad::document::{DraftVerdict, ReleaseVerdict};
+        match self {
+            Self::Releases(ReleaseVerdict::Undercut(line)) => vec![&line.leaves, &line.enters],
+            Self::Draft(DraftVerdict::Short(short)) => vec![&short.face],
+            Self::Releases(ReleaseVerdict::Releases | ReleaseVerdict::NotDecided { .. })
+            | Self::Draft(DraftVerdict::Drafted | DraftVerdict::NotDecided { .. }) => Vec::new(),
+        }
+    }
+}
+
+impl Moulded {
+    /// Where the requirement stands.
+    pub fn judged(&self) -> Judged {
+        if self.owed {
+            return Judged::Pending;
+        }
+        self.verdict.judged()
+    }
+
+    /// The number its answer was decided on ([`MouldVerdict::number`]).
+    fn number(&self) -> Option<f64> {
+        self.verdict.number()
+    }
+
+    /// **What is asked**, in `notation`: `<body> releases`, or
+    /// `draft of <faces> ≥ 2°`.
+    pub fn asked(&self, notation: Notation) -> String {
+        match &self.angle {
+            None => format!("{} releases", self.of),
+            Some(angle) => format!("draft of {} ≥ {}", self.of, angle.spelled(notation)),
+        }
+    }
+
+    /// **What was found**, in `notation`: the undercut or the short face
+    /// that breaks it, and how many of a pattern's members stand there.
+    pub fn found(&self, notation: Notation) -> Option<String> {
+        use pncad::document::Dimension;
+        use pncad::document::{DraftVerdict, ReleaseVerdict};
+        if self.owed {
+            return None;
+        }
+        let said = |canonical: f64, dimension| {
+            Computed {
+                canonical,
+                dimension,
+            }
+            .spelled(notation)
+        };
+        let found = match &self.verdict {
+            MouldVerdict::Releases(ReleaseVerdict::Undercut(line)) => Some(format!(
+                "found an undercut of {} between {}, and one on every line within {}",
+                said(line.gap, Dimension::Length),
+                self.told,
+                said(line.reach, Dimension::Length)
+            )),
+            MouldVerdict::Draft(DraftVerdict::Short(short)) => Some(format!(
+                "found {} leaning {}, which falls {} behind",
+                self.told,
+                said(short.lean, Dimension::Angle),
+                said(short.behind.below, Dimension::Length)
+            )),
+            MouldVerdict::Releases(
+                ReleaseVerdict::Releases | ReleaseVerdict::NotDecided { .. },
+            )
+            | MouldVerdict::Draft(DraftVerdict::Drafted | DraftVerdict::NotDecided { .. }) => None,
+        };
+        let shared = self.members.map(|Members { count, of }| {
+            format!("{} on {count} of {of} members", self.judged().word())
+        });
+        match (found, shared) {
+            (Some(found), Some(shared)) => Some(format!("{found} at worst, {shared}")),
+            (found, shared) => found.or(shared),
+        }
+    }
+
+    /// **Why it was not decided**, in the kernel's reasons.
+    pub fn why(&self) -> Option<Sentence> {
+        if self.owed { None } else { self.why.clone() }
+    }
+
+    /// The names of the faces that break it.
+    pub fn faces(&self) -> Vec<&StableName> {
+        self.verdict
+            .faces()
+            .into_iter()
+            .filter_map(|face| match &face.cited {
+                pncad::document::SiteName::Named(name) => Some(name),
+                pncad::document::SiteName::NotNamed { .. } => None,
+            })
+            .collect()
+    }
+}
+
+/// **What a claim about a mould fails on**: an undercut's line, by its two
+/// ends, or the point where a face that is short of its draft leans the
+/// least.
+#[derive(Clone, Debug)]
+pub struct MouldFailure {
+    /// The output whose body the claim is of.
+    pub output: (RecipeNodeId, u8),
+    /// The space that body is in, whose coordinates [`Self::points`] are.
+    pub space: Option<pncad::document::VarId>,
+    /// The faces: the two an undercut runs between, or the short one.
+    pub faces: Vec<StableName>,
+    /// The line's two ends, or the one point.
+    pub points: Vec<pncad::geom_core::Point3<f64>>,
+}
+
+/// [`MouldFailure`] of the requirement `id`, off `evaluation`; `None` for
+/// one that is about no mould, or did not fail there.
+pub(crate) fn mould_failure(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    id: RecipeNodeId,
+) -> Option<MouldFailure> {
+    use pncad::document::{DraftVerdict, ReleaseVerdict};
+    let Some(Readout::Mould(moulded)) = readout_of(doc, id, doc.node(id)?, evaluation) else {
+        return None;
+    };
+    let points = match &moulded.verdict {
+        MouldVerdict::Releases(ReleaseVerdict::Undercut(line)) => vec![line.from, line.to],
+        MouldVerdict::Draft(DraftVerdict::Short(short)) => vec![short.at],
+        MouldVerdict::Releases(ReleaseVerdict::Releases | ReleaseVerdict::NotDecided { .. })
+        | MouldVerdict::Draft(DraftVerdict::Drafted | DraftVerdict::NotDecided { .. }) => {
+            return None;
+        }
+    };
+    let of = *asked_of(doc, id).first()?;
+    let body = doc.selection(of).map_or(of, |select| select.body.read);
+    Some(MouldFailure {
+        output: evaluation.read_port(body)?,
+        space: doc.operand_space(&pncad::document::Operand::Var(body)),
+        faces: moulded.faces().into_iter().cloned().collect(),
+        points: (points.into_iter())
+            .map(|[x, y, z]| pncad::geom_core::Point3::new(x, y, z))
+            .collect(),
+    })
+}
+
+/// **A row of a claim about a mould**: of `of`, at `angle` for a draft,
+/// its verdicts one per member of the pattern it reads, or one. `None`
+/// only where a pattern has no member to ask it of.
+fn moulded(
+    doc: &Doc<ProfileProgram>,
+    by: Speaker<'_>,
+    (of, angle): (pncad::document::VarId, Option<pncad::document::VarId>),
+    verdicts: Vec<MouldVerdict>,
+    family: bool,
+) -> Option<Moulded> {
+    let worst = (verdicts.iter())
+        .min_by(|a, b| {
+            let off = |v: &MouldVerdict| v.number().unwrap_or(0.0);
+            a.judged().cmp(&b.judged()).then(off(b).total_cmp(&off(a)))
+        })?
+        .clone();
+    let members = family.then(|| Members {
+        count: (verdicts.iter())
+            .filter(|verdict| verdict.judged() == worst.judged())
+            .count(),
+        of: verdicts.len(),
+    });
+    let told: Vec<String> = worst
+        .faces()
+        .into_iter()
+        .map(|face| said_in(doc, &pncad::document::Said(face, by).sentence()))
+        .collect();
+    let why = (worst.judged() == Judged::Undecided).then(|| match &worst {
+        MouldVerdict::Releases(verdict) => pncad::document::Said(verdict, by).sentence(),
+        MouldVerdict::Draft(verdict) => pncad::document::Said(verdict, by).sentence(),
+    });
+    Some(Moulded {
+        of: seat_said(doc, by, of),
+        angle: angle.map(|var| bound_said(doc, var, pncad::document::Dimension::Angle)),
+        verdict: worst,
+        told: told.join(" and "),
+        why,
+        members,
+        owed: false,
+    })
+}
 
 /// **One bound of a requirement, said**: its length, spelled when the
 /// row is drawn, with its variable's name and definition where the
@@ -1140,29 +1421,29 @@ impl Cleared {
     }
 }
 
-/// **A clearance claim's row**, its answer the run's own: `answer`,
-/// its seats said by `by`, the speaker for the run's names.
-fn cleared(
+/// The bound `var` holds, a `dimension`, as the document writes it.
+fn bound_said(
     doc: &Doc<ProfileProgram>,
-    by: Speaker<'_>,
-    [a, b]: [pncad::document::VarId; 2],
-    bounds: &pncad::document::ClearanceBounds<pncad::document::VarId>,
-    answer: pncad::analysis::ClearanceOutcome,
-) -> Cleared {
-    let bound = |var: pncad::document::VarId| match crate::props::variable_value(doc, var) {
+    var: pncad::document::VarId,
+    dimension: pncad::document::Dimension,
+) -> Bound {
+    match crate::props::variable_value(doc, var) {
         Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value {
             value: Computed {
                 canonical,
-                dimension: pncad::document::Dimension::Length,
+                dimension,
             },
             written: crate::props::Written::of(doc, var),
         },
         Some(crate::props::SlotValue::Count(_)) | None => Bound::written(doc, var),
-    };
-    // A face seat is its face, said; a body seat its read — a copy's
-    // as the body it places ([`crate::world::copy_source`]), the
-    // part the author picked.
-    let seat = |var: pncad::document::VarId| match doc.selection(var) {
+    }
+}
+
+/// **What a claim's seat reads, said**: a selection its faces; a body its
+/// read — a copy's as the body it places ([`crate::world::copy_source`]),
+/// the part the author picked.
+fn seat_said(doc: &Doc<ProfileProgram>, by: Speaker<'_>, var: pncad::document::VarId) -> String {
+    match doc.selection(var) {
         Some(selection) if !selection.names.is_empty() => said_in(
             doc,
             &entities_said(&selection.names, None, by.through(selection.body.read)),
@@ -1178,7 +1459,20 @@ fn cleared(
                 )
             ),
         ),
-    };
+    }
+}
+
+/// **A clearance claim's row**, its answer the run's own: `answer`,
+/// its seats said by `by`, the speaker for the run's names.
+fn cleared(
+    doc: &Doc<ProfileProgram>,
+    by: Speaker<'_>,
+    [a, b]: [pncad::document::VarId; 2],
+    bounds: &pncad::document::ClearanceBounds<pncad::document::VarId>,
+    answer: pncad::analysis::ClearanceOutcome,
+) -> Cleared {
+    let bound = |var| bound_said(doc, var, pncad::document::Dimension::Length);
+    let seat = |var| seat_said(doc, by, var);
     Cleared {
         a: seat(a),
         b: seat(b),
@@ -2155,7 +2449,9 @@ fn requirement_readout(
                     }
                     AssertionVerdict::Holds { .. }
                     | AssertionVerdict::Violated { .. }
-                    | AssertionVerdict::Unevaluated { .. } => {
+                    | AssertionVerdict::Unevaluated { .. }
+                    | AssertionVerdict::Releases(_)
+                    | AssertionVerdict::LeastDraft(_) => {
                         unreachable!("a clearance is answered by its report")
                     }
                 },
@@ -2170,6 +2466,29 @@ fn requirement_readout(
                 bounds,
                 answer,
             )))
+        }
+        (Claim::Releases { .. } | Claim::LeastDraft { .. }, stand) => {
+            let of = match claim {
+                Claim::LeastDraft { faces, angle, .. } => (*faces, Some(*angle)),
+                Claim::Releases { body, .. } => (*body, None),
+                Claim::Value { .. } | Claim::Clearance { .. } => {
+                    unreachable!("the arm is a claim about a mould")
+                }
+            };
+            let told = |value: &_| {
+                MouldVerdict::of(verdict(value))
+                    .unwrap_or_else(|| unreachable!("a claim is answered in its own verdict"))
+            };
+            let (verdicts, family) = match stand {
+                Stand::Value(value) => (vec![told(value)], false),
+                Stand::Family(family) => (
+                    (family.members.members.iter())
+                        .map(|(_, value)| told(value))
+                        .collect(),
+                    true,
+                ),
+            };
+            moulded(doc, by, of, verdicts, family).map(Readout::Mould)
         }
         (
             Claim::Value {
@@ -2232,7 +2551,10 @@ fn off_by(verdict: &AssertionVerdict<f64>) -> f64 {
     match verdict {
         AssertionVerdict::Holds { measured, bound }
         | AssertionVerdict::Violated { measured, bound } => (measured - bound).abs(),
-        AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => 0.0,
+        AssertionVerdict::Unevaluated { .. }
+        | AssertionVerdict::Clearance(_)
+        | AssertionVerdict::Releases(_)
+        | AssertionVerdict::LeastDraft(_) => 0.0,
     }
 }
 
@@ -2332,12 +2654,14 @@ fn split_emptiness(above: &SplitSide<f64>, below: &SplitSide<f64>) -> Option<Emp
     }
 }
 
-/// **What the requirement `id` is asked of**: a clearance's two seats, or
-/// what the measures under a bounded value read. Empty for a node that
+/// **What the requirement `id` is asked of**: a clearance's two seats, the
+/// body or the faces of a claim about a mould, or what the measures under a bounded value read. Empty for a node that
 /// is no requirement.
 pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad::document::VarId> {
     match doc.node(id) {
         Some(Node::Assertion(editor_core::Claim::Clearance { a, b, .. })) => vec![*a, *b],
+        Some(Node::Assertion(editor_core::Claim::Releases { body: of, .. }))
+        | Some(Node::Assertion(editor_core::Claim::LeastDraft { faces: of, .. })) => vec![*of],
         Some(Node::Assertion(editor_core::Claim::Value { value, .. })) => {
             measures_under(doc, *value)
                 .into_iter()
@@ -2431,7 +2755,10 @@ fn asserted(
         AssertionVerdict::Holds { bound, .. } | AssertionVerdict::Violated { bound, .. } => {
             Some(*bound)
         }
-        AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => {
+        AssertionVerdict::Unevaluated { .. }
+        | AssertionVerdict::Clearance(_)
+        | AssertionVerdict::Releases(_)
+        | AssertionVerdict::LeastDraft(_) => {
             crate::props::variable_value(doc, bound).map(|value| Computed {
                 canonical: value.as_f64(),
                 dimension: dim,
@@ -3056,6 +3383,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::Draft { .. }
         | NodeErrorKind::DraftLaneUnsupported { .. }
+        | NodeErrorKind::LeastDraft { .. }
         | NodeErrorKind::WitnessBifurcation(_)
         | NodeErrorKind::MeasureNonFinite { .. }
         | NodeErrorKind::MeasureNotParallel { .. }

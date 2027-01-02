@@ -211,7 +211,8 @@ fn var_kind_tags_are_stable() {
 
 /// What an operand slot admits is a kind's own word, or the one word
 /// of its own: the placers' `placeable`, a measure's `measured`, a
-/// clearance seat's `cleared`, a value claim's bound's `number`.
+/// clearance seat's `cleared`, a least draft's faces' `leaning`, a value
+/// claim's bound's `number`.
 #[test]
 fn slot_kind_tags_are_stable() {
     use pncad::document::{SlotKind, VarKind};
@@ -228,6 +229,7 @@ fn slot_kind_tags_are_stable() {
         "measured"
     );
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Cleared), "cleared");
+    assert_eq!(crate::errors::slot_kind_tag(SlotKind::Leaning), "leaning");
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Number), "number");
 }
 
@@ -2357,6 +2359,7 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         Draft => "draft",
         DraftLaneUnsupported => "draft_lane_unsupported",
+        LeastDraft => "least_draft",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
         PartNotHeld => "part_not_held",
@@ -2458,6 +2461,20 @@ fn inner_arm_tags_are_stable() {
             site: Box::default(),
         }),
         ("draft", Some("no_walls"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::LeastDraft {
+            error: Box::new(pncad::document::LeastDraftRefusal::NoFaces),
+        }),
+        ("least_draft", Some("no_faces"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::LeastDraft {
+            error: Box::new(pncad::document::LeastDraftRefusal::Angle(
+                pncad::topo::AskedDraft { angle: 2.0 }
+            )),
+        }),
+        ("least_draft", Some("angle"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Profile(ProfileError::PlaneNotFinite)),
@@ -6034,10 +6051,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "slot_kind_tag",
-        literals: 4,
+        literals: 5,
         held_by: &[Holder::Test {
             name: "slot_kind_tags_are_stable",
-            holds: "its own four words, and a kind's word as `var_kind_tag`'s",
+            holds: "its own five words, and a kind's word as `var_kind_tag`'s",
         }],
     },
     MintingItem {

@@ -2518,9 +2518,10 @@ const WHOLE_NUMBER: &str = "whole number";
 /// its claim can take ([`crate::combine::shape_choices`]), the one it
 /// has chosen. It is named by what it chooses, and the value's row under
 /// it is the bound. Answers
-/// the shape a click chose, where it is another.
+/// the shape a click chose, where it is another, and draws nothing for a
+/// claim with no choice of bound.
 pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
-    let held = claim.shape();
+    let held = claim.shape()?;
     let mut chosen = held;
     crate::widgets::row(ui, |ui| {
         ui.label("must be");

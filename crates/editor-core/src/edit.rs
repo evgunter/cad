@@ -4074,6 +4074,9 @@ pub enum BoundShapeFault {
     NotAnAssertion,
     /// A band, over a value: only a clearance's bounds have two ends.
     BandOverValue,
+    /// The claim has no choice of bound: that a body releases has none, and
+    /// a least draft is a least.
+    OneShape,
     /// The shape the claim already has. Refused rather than recorded,
     /// so a log's shape edit always moved a shape
     /// ([`EditError::LabelUnchanged`]'s twin).
@@ -6194,6 +6197,20 @@ impl EditError {
                     " bounds one value, and only a clearance's bounds make a band"
                 )?;
                 tail.recourse(f, format_args!("bound it at least, at most or exactly"))
+            }
+            Self::BoundShape {
+                node,
+                fault: BoundShapeFault::OneShape,
+            } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " claims a release or a least draft, which has no choice of bound"
+                )?;
+                tail.recourse(
+                    f,
+                    format_args!("aim the bound's shape at a claim about a value or a clearance"),
+                )
             }
             Self::BoundShape {
                 node,
@@ -12226,7 +12243,7 @@ fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
     let Node::Assertion(claim) = held else {
         return Err(refused(BoundShapeFault::NotAnAssertion));
     };
-    if claim.shape() == shape {
+    if claim.shape() == Some(shape) {
         return Err(refused(BoundShapeFault::Unchanged { shape }));
     }
     let bounds = match claim {
@@ -12237,6 +12254,9 @@ fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
             return Ok(Vec::new());
         }
         crate::measure::Claim::Clearance { bounds, .. } => bounds.clone(),
+        crate::measure::Claim::Releases { .. } | crate::measure::Claim::LeastDraft { .. } => {
+            return Err(refused(BoundShapeFault::OneShape));
+        }
     };
     let (reshaped, dropped) = bounds.reshaped(shape);
     for (end, var) in dropped {

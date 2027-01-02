@@ -115,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 92;
+const OP_COUNT: usize = 93;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -543,6 +543,16 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             relation: pncad::document::AssertionRelation::AtLeast,
             bound: Formula::count(1),
         },
+        // A claim about a mould, of a body and a pull off a face of it.
+        SessionOp::AssertMould {
+            of: node,
+            pull: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: face(node),
+                node,
+                body: 0,
+            }),
+            claim: viewer::session::MouldClaim::Releases { on: face(node) },
+        },
     ]
 }
 
@@ -750,6 +760,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::Recount { .. } => (83, false),
         // The same insert door, over one body's count.
         SessionOp::AssertSolids { .. } => (74, false),
+        // The same insert door, over a body and a pull.
+        SessionOp::AssertMould { .. } => (92, false),
     }
 }
 
@@ -1294,6 +1306,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
+        | SessionOp::AssertMould { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }

@@ -2190,6 +2190,7 @@ pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
+pub use lean::{Bracket, LeanUnread};
 pub use least_draft::{
     AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, least_draft,
 };

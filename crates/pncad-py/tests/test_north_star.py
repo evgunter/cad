@@ -4428,6 +4428,10 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # as a node, and a profile carried along one. The positive
         # forms are `tests/test_path_sweep.py`, `TestKlein`'s loop and
         # `TestSDuct`.
+        #
+        # `releases` and `least_draft` are the two claims about a mould
+        # (DRAFT-DESIGN DR6). The positive form is
+        # `tests/test_mould_claims.py`.
         self.assertEqual(
             sorted(n for n in dir(Node) if not n.startswith("_")),
             [
@@ -4437,8 +4441,8 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "extrude",
                 "fillet", "grid",
                 "hollow_tube", "instantiate_part", "intersect",
-                "linear_pattern", "loft", "measure", "mirror", "path", "place",
-                "polygon", "profile", "revolve", "shell", "space",
+                "least_draft", "linear_pattern", "loft", "measure", "mirror", "path", "place",
+                "polygon", "profile", "releases", "revolve", "shell", "space",
                 "split", "subtract", "sweep", "tube", "union",
             ],
         )

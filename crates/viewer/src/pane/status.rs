@@ -359,7 +359,9 @@ pub(crate) fn readout_said(
     match readout {
         Readout::Value(value) => egui::RichText::new(value.spelled(notation)),
         Readout::Empty(emptiness) => egui::RichText::new(emptiness.to_string()),
-        Readout::Asserted(_) | Readout::Clearance(_) => toned(row.status_word(), theme, row.tone()),
+        Readout::Asserted(_) | Readout::Clearance(_) | Readout::Mould(_) => {
+            toned(row.status_word(), theme, row.tone())
+        }
     }
 }
 

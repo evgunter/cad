@@ -3398,6 +3398,25 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     angle: ang(0.03),
                 }
             }
+            // The plane of a face of the right body, for the same reason.
+            Seat::MouldedBody => {
+                let end = viewer::session::FaceSelection {
+                    name: pncad::prelude::StableName {
+                        kind: pncad::prelude::EntityKind::Face,
+                        node: body,
+                        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                    },
+                    node: body,
+                    body: 0,
+                };
+                SessionOp::AssertMould {
+                    of: filled(Seat::MouldedBody),
+                    claim: viewer::session::MouldClaim::Releases {
+                        on: end.name.clone(),
+                    },
+                    pull: viewer::session::ToolPlane::Face(end),
+                }
+            }
             Seat::PatternBody => SessionOp::AddPattern {
                 input: filled(Seat::PatternBody).into(),
                 count: 3,
@@ -5729,6 +5748,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::LoftSection
             | Seat::ShelledBody
             | Seat::DraftedBody
+            | Seat::MouldedBody
             | Seat::Profile
             | Seat::Path
             | Seat::Referenced => None,

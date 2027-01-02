@@ -170,6 +170,8 @@ pub enum NodeErrorClass {
     Draft,
     /// [`NodeErrorKind::DraftLaneUnsupported`].
     DraftLaneUnsupported,
+    /// [`NodeErrorKind::LeastDraft`].
+    LeastDraft,
     /// [`NodeErrorKind::WitnessBifurcation`].
     WitnessBifurcation,
     /// [`NodeErrorKind::Part`] carrying [`PartFault::NoResolver`].
@@ -320,6 +322,7 @@ impl NodeErrorKind {
             Self::ShellLaneUnsupported { .. } => C::ShellLaneUnsupported,
             Self::Draft { .. } => C::Draft,
             Self::DraftLaneUnsupported { .. } => C::DraftLaneUnsupported,
+            Self::LeastDraft { .. } => C::LeastDraft,
             Self::WitnessBifurcation(_) => C::WitnessBifurcation,
             Self::Part { fault, .. } => match fault {
                 PartFault::NoResolver => C::PartNoResolver,

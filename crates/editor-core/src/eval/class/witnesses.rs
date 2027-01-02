@@ -94,6 +94,7 @@ all_classes! {
     ShellLaneUnsupported,
     Draft,
     DraftLaneUnsupported,
+    LeastDraft,
     WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
@@ -436,6 +437,9 @@ fn witness(class: C, tol: Tol) -> K {
             site: super::super::Site::of(Vec::new()),
         },
         C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
+        C::LeastDraft => K::LeastDraft {
+            error: Box::new(crate::mould::LeastDraftRefusal::NoFaces),
+        },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
             kind: crate::witness::BifurcationKind::FoldProximity,
             margin: crate::witness::BranchMarginEvidence {

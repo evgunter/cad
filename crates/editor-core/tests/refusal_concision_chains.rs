@@ -738,7 +738,7 @@ test_utils::f6_variants! {
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
         PoseRead, PoseDegenerate, PoseScalar, CountOutOfRange, UnschedulableCycle,
-        Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported,
+        Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported, LeastDraft,
         WitnessBifurcation, Part, Mate,
         SpaceMismatch, CrossingUnverified, MeasureRefUnreadable, MeasureNonFinite,
         MeasureNotParallel, MeasureUnsupported, PayloadExpr,
@@ -1353,6 +1353,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::FoldStep { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::DraftLaneUnsupported { .. }
+        | NodeErrorKind::LeastDraft { .. }
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
         | NodeErrorKind::MeasureUnsupported(_)
@@ -2217,6 +2218,20 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "DraftLaneUnsupported",
             NodeErrorKind::DraftLaneUnsupported { scalar: "dual" },
+        ),
+        row(
+            "LeastDraft/NoFaces",
+            NodeErrorKind::LeastDraft {
+                error: Box::new(editor_core::mould::LeastDraftRefusal::NoFaces),
+            },
+        ),
+        row(
+            "LeastDraft/Angle",
+            NodeErrorKind::LeastDraft {
+                error: Box::new(editor_core::mould::LeastDraftRefusal::Angle(
+                    topo::AskedDraft { angle: 2.0 },
+                )),
+            },
         ),
         row(
             "MeasureNotParallel",
