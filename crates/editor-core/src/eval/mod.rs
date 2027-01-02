@@ -2684,7 +2684,8 @@ pub enum PathSweepRefusal {
         /// The arc's radius, as drawn.
         radius: geom_core::Told,
         /// The radius that the sweep turns the section at, where it is told
-        /// apart from the drawn one ([`profile::Course::Turn`]).
+        /// apart from the drawn one ([`profile::Course::Turn`]). The
+        /// sentence tells it only where the two spell apart.
         turned: Option<geom_core::Told>,
         /// How far the section reaches toward the arc's centre from where
         /// the path runs through it.
@@ -2721,28 +2722,29 @@ impl PathSweepRefusal {
         else {
             return Ok(());
         };
-        if let Some(turned) = turned {
+        let leg = PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg));
+        let spelled = |told: &geom_core::Told| told.told_in(notation).to_string();
+        // A turned radius spelled as the drawn one is that radius again.
+        if let Some(turned) = turned.as_ref().filter(|t| spelled(t) != spelled(radius)) {
             return write!(
                 f,
-                "the arc of {} is drawn with a radius of {}, but it starts off the path's \
-                 direction there, within the tolerance, and is so short that the section \
-                 turns at a radius of {} to follow the path, and it reaches {} toward the \
-                 inside of the bend. Recourse: start the arc along the path's direction, or \
-                 make the section smaller",
-                PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg)),
-                radius.told_in(notation),
-                turned.told_in(notation),
-                reach.told_in(notation),
+                "the arc of {leg} turns the section too tightly: it starts off the path's \
+                 direction, within the tolerance, and is so short that the section follows the \
+                 path at a radius of {}, not the arc's {}, and reaches {} toward the inside of \
+                 that turn. Recourse: start the arc along the path's direction, or make the \
+                 section smaller",
+                spelled(turned),
+                spelled(radius),
+                spelled(reach),
             );
         }
         write!(
             f,
-            "the arc of {} bends too tightly for the section: its radius is {}, and the section \
-             reaches {} toward the inside of the bend. Recourse: give the arc a radius greater \
-             than that reach, or make the section smaller",
-            PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg)),
-            radius.told_in(notation),
-            reach.told_in(notation),
+            "the arc of {leg} bends too tightly for the section: the section reaches {} toward \
+             the inside of the bend, past the arc's radius of {}. Recourse: give the arc a radius \
+             greater than that reach, or make the section smaller",
+            spelled(reach),
+            spelled(radius),
         )
     }
 
