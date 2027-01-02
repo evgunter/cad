@@ -857,12 +857,12 @@ jobs:
       # The test job's opt-level-0 wrapper too: it builds integration-test
       # binaries at 0, the speed reference's among them, and the reference's
       # nominal reading was taken on that build (at opt-level 1 it reads a
-      # runner at about 0.57 of the median, under FASTEST).
+      # runner at about 0.57 of the median, under FASTEST). No RUST_MIN_STACK:
+      # the app's worker threads run here at the 2 MiB they ship with.
       - name: viewer app-feature rows (chrome + gpu pipeline smoke; a fast-set test costing 0.25 s alone if added or edited, 1 s otherwise, fails it)
         if: '!cancelled()'
         env:
           RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
-          RUST_MIN_STACK: "8388608"
         run: |
           rc=0
           cargo nextest run --tests --profile ci -p viewer --features viewer/app --no-fail-fast || rc=$?
@@ -879,7 +879,6 @@ jobs:
         if: '!cancelled()'
         env:
           RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
-          RUST_MIN_STACK: "8388608"
         run: |
           slow="$(python3 scripts/slow_set.py --new-expr "$RUNNER_TEMP/new-tests.txt")"
           echo "slow set over viewer (app): $slow"
