@@ -23,7 +23,8 @@ use crate::offset_derive::{CornerVerdict, sine_between};
 /// - a touch the table proved along a spline is no root, and is read after
 ///   the stretches it did not read: [`CornerVerdict::Graze`]. Against a
 ///   spline wall, which has no implicit form to read the sine in, it is one
-///   of those;
+///   of those. It holds no other root, so one farther from the seed than a
+///   root read is passed over ([`Crossings::touch_beyond`]);
 /// - a carrier the pose reads lying in the surface has no root along it
 ///   ([`CornerVerdict::Unsupported`]);
 /// - a window over the whole span that the composite reads as unsettled
@@ -143,6 +144,14 @@ impl Crossings {
             .map(|&(_, sine)| sine)
     }
 
+    /// Whether the stretch over `window` is a touch farther from `seed` than
+    /// the `root` read: it says nothing of which root is the seed's.
+    pub(crate) fn touch_beyond(&self, window: &(f64, f64), seed: f64, root: Option<f64>) -> bool {
+        let off = (window.0 - seed).max(seed - window.1);
+        root.is_some_and(|root| (root - seed).abs() < off)
+            && self.grazed.iter().any(|(arc, _)| arc == window)
+    }
+
     /// Why window `w` carries no root, as the verdict it is.
     pub(crate) fn unread<R>(&self, w: &Undecided<f64, CrossWhy>) -> Read<R> {
         match self.graze(w) {
@@ -248,16 +257,17 @@ fn crossing_by_the_table(
         Ok(read) => read,
         Err(verdict) => return Ok(Err(verdict)),
     };
-    let every = |_: &(f64, f64)| true;
-    if let Some(stretch) = read.unread_inside(every) {
-        return read.unread(stretch);
-    }
     let mut roots: Vec<_> = read.roots().collect();
     roots.sort_by(|a, b| (a.0 - seed).abs().total_cmp(&(b.0 - seed).abs()));
+    let first = roots.first().map(|r| r.0);
+    let bears = |window: &(f64, f64)| !read.touch_beyond(window, seed, first);
+    if let Some(stretch) = read.unread_inside(bears) {
+        return read.unread(stretch);
+    }
     let Some((&(_, nearest), others)) = roots.split_first() else {
         return Ok(Ok(None));
     };
-    if let Some(stretch) = read.unread_at_an_end(every) {
+    if let Some(stretch) = read.unread_at_an_end(bears) {
         return read.unread(stretch);
     }
     Ok(read.stored(nearest, &span, surface, band)?.map(|stored| {
@@ -511,5 +521,81 @@ mod tests {
             let got = crossing_along(&round, &carrier, stated, (0.0, 1.0), band);
             assert!(!matches!(got, Ok(Ok(Crossing::At(_)))), "{got:?}");
         }
+    }
+
+    /// **A touch hides no crossing nearer the stated point**: a spline that
+    /// crosses a surface at the vertex and touches it elsewhere answers the
+    /// crossing, against a cylinder and against a plane. Stated at the touch, it
+    /// answers the touch.
+    ///
+    /// Mutants: every touch refuses; every touch beside a crossing is passed over.
+    #[test]
+    fn a_touch_hides_no_crossing_nearer_the_vertex() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let round = Surface::Cylinder {
+            frame: about(Point3::origin(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        // In through the cylinder's side, out by it again, then along its top.
+        let (half, top) = (vec![0.5; 2], 1.0);
+        let knots = [vec![0.0; 3], half, vec![1.0; 3]].concat();
+        let net = [
+            (-1.5, 0.2),
+            (-0.5, 0.2),
+            (-0.5, top),
+            (0.25, top),
+            (1.0, top),
+        ];
+        let net = net.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        let knots = KnotVector::clamped(knots, 2).unwrap();
+        let over = geom::NurbsCurve3::new(knots, net, vec![1.0; 5]).unwrap();
+        let over = Curve3::Nurbs(std::sync::Arc::new(over));
+        let at = |seed: f64| {
+            let stated = (over.eval(seed), seed, band.zero());
+            crossing_along(&round, &over, stated, (0.0, 1.0), band).unwrap()
+        };
+        let Ok(Crossing::At(t)) = at(0.2) else {
+            panic!("{:?}", at(0.2))
+        };
+        let met = over.eval(t);
+        assert!((met.x.hypot(met.y) - 1.0).abs() <= band.zero());
+        // x = -0.5 + 1.5 s over the second half, so the top is at s = 1/3.
+        let touched = at(0.5 + 0.5 / 3.0);
+        assert!(
+            matches!(touched, Err(CornerVerdict::Graze { .. })),
+            "{touched:?}"
+        );
+
+        // z = (x - 1)²(x + 1) from x = -1.5 to 2, a cubic's net its blossom's.
+        let plane = Surface::Plane {
+            frame: about(Point3::origin(), Vec3::unit_z()),
+        };
+        let (lo, hi) = (-1.5, 2.0);
+        let z = |p: f64, q: f64, r: f64| {
+            let one = |a: f64, b: f64, c: f64| (a - 1.0) * (b - 1.0) * (c + 1.0);
+            (one(p, q, r) + one(p, r, q) + one(q, r, p)) / 3.0
+        };
+        let heights = [z(lo, lo, lo), z(lo, lo, hi), z(lo, hi, hi), z(hi, hi, hi)];
+        let along = [lo, (2.0 * lo + hi) / 3.0, (lo + 2.0 * hi) / 3.0, hi];
+        let net = along.iter().zip(heights);
+        let net = net.map(|(&x, z)| Point3::new(x, 0.0, z)).collect();
+        let knots = KnotVector::clamped([vec![0.0; 4], vec![1.0; 4]].concat(), 3).unwrap();
+        let cubic = geom::NurbsCurve3::new(knots, net, vec![1.0; 4]).unwrap();
+        let cubic = Curve3::Nurbs(std::sync::Arc::new(cubic));
+        let at = |x: f64| {
+            let t = (x - lo) / (hi - lo);
+            root_along(&plane, &cubic, t, (&cubic, (0.0, 1.0)), band).unwrap()
+        };
+        let root = at(-1.0);
+        assert!(
+            root.as_ref()
+                .is_ok_and(|&t| (cubic.eval(t).x + 1.0).abs() <= 1e-6),
+            "{root:?}"
+        );
+        let touched = at(1.0);
+        assert!(
+            matches!(touched, Err(CornerVerdict::Graze { .. })),
+            "{touched:?}"
+        );
     }
 }
