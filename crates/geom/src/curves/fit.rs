@@ -1488,16 +1488,7 @@ mod tests {
             )
             .unwrap()
         };
-        let list = knots().knots().to_vec();
-        let greville: Vec<f64> = (0..8)
-            .map(|j| {
-                if list[j + 1] == list[j + 3] {
-                    list[j + 1]
-                } else {
-                    (list[j + 1] + list[j + 2] + list[j + 3]) / 3.0
-                }
-            })
-            .collect();
+        let greville: Vec<f64> = knots().greville_abscissae().collect();
         let shape = |t: f64| Point3::new(t, (3.0 * t).sin(), (t - 0.6).abs());
         let points: Vec<Point3<f64>> = greville.iter().map(|t| shape(*t)).collect();
         let collocation = Collocation::on(&greville, knots()).unwrap();

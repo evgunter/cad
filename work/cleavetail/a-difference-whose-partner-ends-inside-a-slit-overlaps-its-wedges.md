@@ -2,10 +2,11 @@
 id: a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges
 kind: issue
 title: "Where four sheets meet on a line or a curve, the join does not re-pair them as the material decides, and the result refuses CoincidentWedges Overlap"
-status: open
+status: dispatched
 opened: 2026-10-25
 priority: P1
 cost: H
+branch: cleavetail/four-sheets-pair-by-material
 refs: [revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet]
 ---
 
@@ -165,6 +166,6 @@ wrong until the result gate read curves.
 Fifteen of the 1,473 operations of
 `work/parting/a-grooved-bar-trimmed-to-its-grooves-apexes-refuses-unplaced.md`
 refuse here: a bar less a box from the height of its grooves' apexes up,
-where the box's side stands on an apex. The box's edge lies along the apex and
-runs past it at both ends, or ends half way along it. So an edge that runs the
+where the box's side stands on an apex. The box's edge lies along the apex
+over its whole length in eleven, and ends half way along it in four. So an edge that runs the
 whole length is not sound in every pose, as it was for a slit above.

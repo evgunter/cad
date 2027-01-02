@@ -5,9 +5,9 @@ title: A stepped bar with grooves, trimmed to the height of their apexes, refuse
 status: closed
 opened: 2026-12-27
 closed: 2027-01-02
-branch: parting/grooved-bar-trim
 priority: P1
 cost: M
+branch: parting/grooved-bar-trim
 ---
 
 What is left of `a-block-with-two-grooves-trimmed-to-their-apexes-refuses-shared`. Of the

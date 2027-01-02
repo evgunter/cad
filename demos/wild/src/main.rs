@@ -303,7 +303,10 @@ fn run_cell(cell: &Cell, outdir: &str, tol: Tol) -> String {
 fn main() {
     // The montage is an entry point: it mints the run's tolerance
     // witness once and hands it to every corpus body it builds.
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let outdir = std::env::args()
         .nth(1)
         .expect("usage: wild-montage <outdir>");
