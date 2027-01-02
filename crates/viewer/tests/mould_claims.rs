@@ -686,10 +686,10 @@ fn p_the_worst_member_is_the_one_marked() {
         let face = Operand::select(member(), vec![name.clone()]);
         let pull = RoleRead::through(Operand::Pose(Box::new(PoseDef::Plane { face })), PoseRole::Normal);
         let (with, claim) = inserted(&doc, Node::releases(member(), pull), tol);
-        let doc_claims = with.outputs(claim);
-        let _ = doc_claims;
         let claimed = Claimed::new(with, tol);
         println!("  {:?}", claimed.rows.iter().find(|(id, _)| *id == claim).and_then(|(_, r)| r.requirement().map(|r| r.said(Notation::CANONICAL))));
+        let run = claimed.session.evaluation().expect("landed");
+        println!("    error {:?}; stands {:?}; name {:?}", run.node_error(claim).map(ToString::to_string), run.stand(claim).is_ok(), name.path);
         if let Some(failure) = claimed.session.mould_failure(claim) {
             println!("    line {:?}; drawn {:?}", failure.points, drawn(&claimed.session, claim, tol));
         }

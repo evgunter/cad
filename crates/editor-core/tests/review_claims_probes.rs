@@ -546,3 +546,39 @@ fn p_a_turned_copy_is_pulled_in_its_space() {
         assert_eq!(said(&ev, c).holds(), Some(want), "{along:?}: {:?}", ev.node_error(c).map(ToString::to_string));
     }
 }
+
+/// A ring leaning off the pull under a disc (the pose of the tracker row
+/// `a-pull-is-refuted-one-way-and-undecided-the-other`), claimed along the
+/// pull and against it, at f64 and over a box of no width.
+#[test]
+fn p_a_release_asked_both_ways() {
+    use editor_core::{LoopProgram, ProfileProgram, TubeWindow};
+    let tol = Tol::witness();
+    let (s, c) = 0.28_f64.sin_cos();
+    for (radius, thick) in [(2.82, 0.1), (2.84, 0.1), (2.85, 0.1), (2.87, 0.1), (2.85, 0.5), (2.82, 0.5)] {
+        let doc = ProfileDoc::empty_derived("ringed", tol);
+        let (doc, tube) = fixture::insert(doc, Node::Tube { major_radius: len(3.0), window: TubeWindow::Full, minor_radius: len(0.1) });
+        let (doc, ring) = fixture::in_world(doc, tube, &editor_core::test_support::axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, c, s]));
+        let circle = LoopProgram::Circle { centre: [len(0.0), len(0.0)], radius: len(radius) };
+        let (doc, flat) = fixture::insert(doc, Node::Profile(ProfileProgram { loops: vec![circle.into()], ids: Vec::new(), on: None }));
+        let (doc, disc) = fixture::insert(doc, Node::Extrude { profile: flat.into(), distance: len(thick), slide: editor_core::straight() });
+        let (doc, disc) = fixture::in_world(doc, disc, &editor_core::test_support::axes_at([0.0, 0.0, 1.5], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+        let (doc, both) = fixture::union_over(doc, &[ring, disc]);
+        let cap = |z: f64| {
+            let p = fixture::plane_on_frame(&doc, Operand::output(disc, 0), [0.0; 3], [0.0, 0.0, z]);
+            RoleRead::through(p.read, PoseRole::Z)
+        };
+        let mut line = format!("R {radius} h {thick}:");
+        for z in [1.0, -1.0] {
+            let p = cap(z);
+            let (doc, a) = fixture::insert(doc.clone(), Node::releases(Operand::output(both, 0), p));
+            let ev = eval::<f64>(&doc);
+            let over = analyzed_box(&doc, &AnalysisPolicy::default());
+            let boxed = editor_core::drive::assertion_at(
+                &doc, a, &ParamBox::of(&over), editor_core::drive::SymbolicDials::default(), &editor_core::Stop::default(), tol,
+            );
+            line += &format!("  along {z}: f64 {:?} {:?}, box {:?}", ev.value(a).map(|_| said(&ev, a).holds()), ev.node_error(a).map(ToString::to_string), boxed.ok().flatten().map(|v| v.holds()));
+        }
+        println!("{line}");
+    }
+}
