@@ -46,20 +46,20 @@ fn met(
 }
 
 /// **The count a walk asks past decides no answer about the face.** The
-/// circle of radius `1/4` about `(1/2, 1/2, 0)` crosses the patch at
-/// `x = 1/4`, on the face, and at `x = 3/4`, off it. Asked at once, past
+/// circle of radius `3/10` about `(11/20, 1/2, 0)` crosses the patch at
+/// `x = 1/4`, on the face, and at `x = 17/20`, off it. Asked at once, past
 /// the shipped count and not at all, the walk lists the meeting on the face
 /// once and at one place. The one off it is listed where nothing is asked
 /// and left out where all is, so the counts do walk apart.
 #[test]
 fn a_meeting_of_the_face_is_read_whenever_the_walk_asks() {
     let ring = Curve3::circle(
-        Point3::new(0.5, 0.5, 0.0),
+        Point3::new(0.55, 0.5, 0.0),
         Vec3::unit_y(),
-        geom_core::Size::fixture(0.25),
+        geom_core::Size::fixture(0.3),
         Vec3::unit_z(),
     );
-    let span = (0.3, 0.3 + 1.9 * core::f64::consts::PI);
+    let span = (0.6, 0.6 + 1.9 * core::f64::consts::PI);
     let read = |past| met(&ring, span, past).unwrap();
     let on = |all: &[f64]| all.iter().copied().filter(|u| *u < 0.5).collect::<Vec<_>>();
     let (never, shipped, once) = (read(None), read(Some(ASK_PAST)), read(Some(0)));
@@ -83,7 +83,7 @@ fn a_meeting_of_the_face_is_read_whenever_the_walk_asks() {
 fn an_unprovable_meeting_off_the_face_is_none_of_its() {
     let through = Curve3::line(
         Point3::new(1.0, 0.3, -0.4),
-        UnitVec3::checked(Vec3::new(0.0, 0.6, 0.8)),
+        UnitVec3::along(Vec3::new(0.0, 0.6, 0.8)),
     );
     let lying = Curve3::line(Point3::new(0.75, 0.1, 0.0), UnitVec3::exact_y());
     for (name, carrier, params) in [("edge", through, (0.0, 0.9)), ("lying", lying, (0.0, 0.8))] {

@@ -57,8 +57,11 @@ fn one_ve(
 fn a_corner_on_an_ellipse_rim_is_confirmed_on_its_arc() {
     let tol = Tol::witness();
     let drum = drum_lower();
-    for phi in [FRAC_PI_2, 1.1] {
-        for spin in [0.0, 0.4] {
+    // How many of the cube's three faces at the corner stay unread against the
+    // drum's cut face, whose rim passes through the corner. A face that stands
+    // on that plane is read, and how the cube is spun says which do.
+    for (phi, flats) in [(FRAC_PI_2, [2, 1]), (1.1, [1, 1])] {
+        for (spin, flat) in [0.0, 0.4].into_iter().zip(flats) {
             let at = format!("phi {phi} spin {spin}");
             let (p, m) = rim_point(phi);
             let cube = cube_at(p, m, spin, 0.3);
@@ -87,7 +90,7 @@ fn a_corner_on_an_ellipse_rim_is_confirmed_on_its_arc() {
             let found = topo::validate_pseudomanifold(&y.body, y.contacts(), tol)
                 .err()
                 .unwrap_or_default();
-            assert_eq!(unread(&y.body, &found), left(3), "{at}");
+            assert_eq!(unread(&y.body, &found), left(flat), "{at}");
             assert_eq!(read(found), [], "{at}: tier 3′ confirms the record");
             let other = ellipses
                 .iter()

@@ -51,3 +51,14 @@ end.
 Reproduce: the poses above in `crates/geom-brep/tests/cone_pair_section.rs`,
 `built` then `carry(Some(SsiLane::marched()), band())` with debug
 assertions on.
+
+## Two cylinders as well
+
+From IMPORTGATE (2027-01-02, the review of PR 12424): two cylinders meet the
+same assertion, in `march_cylinder_cylinder`'s coverage, by a graze of about
+1e-6 m at ε 1e-9. Both operand orders panic, on main (7be8f2974de) and on that
+PR alike, and in a release build too, since the release profile keeps debug
+assertions. The pose is `r12424_draw cc 5021 1 1 0 1e-6`, with the probe
+`review/PR-12424/probes/r12424_draw.rs` on branch
+`importgate/review-region-bounds`. Not read: whether the match after it refuses
+the pose by name where the assertion is off.

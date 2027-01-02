@@ -319,7 +319,7 @@ fn a_seam_split_bands_birth_rows_key_uniquely() {
             "meridian_splits",
             rec.meridian_splits
                 .iter()
-                .map(|(_, e, b)| format!("{e:?}/{}", band_key(b)))
+                .map(|(_, e, b, s)| format!("{e:?}/{}/{s:?}", band_key(b)))
                 .collect(),
         );
         uniq(
@@ -347,7 +347,7 @@ fn a_seam_split_bands_birth_rows_key_uniquely() {
             .chain(
                 rec.meridian_splits
                     .iter()
-                    .map(|(k, _, _)| format!("v{k:?}")),
+                    .map(|(k, _, _, _)| format!("v{k:?}")),
             )
             .collect();
         let n = minted.len();

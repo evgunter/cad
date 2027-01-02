@@ -8,14 +8,14 @@ use geom_core::{Band, Decide, Real};
 
 use super::axis::{LoopClasses, WallClass};
 use super::{RevolveError, SweptSeg, WALL_COSURFACE};
-use crate::swept::{Join, OneCarrier};
+use crate::swept::{EllipseArm, Join, OneCarrier, SweptEllipse};
 
 /// A loop's cosurface verdicts for a revolve
 /// (`swept::cosurface_pairs`): two consecutive on-axis segments are one
 /// carrier, the axis itself; a pair with one on-axis side is
 /// structurally `None`.
-fn loop_pairs<T: Decide>(
-    segs: &[SweptSeg<T>],
+fn loop_pairs<T: Decide, E: EllipseArm<T>>(
+    segs: &[SweptSeg<T, E>],
     cls: &LoopClasses<T>,
     loop_index: usize,
     band: Band,
@@ -46,9 +46,9 @@ fn loop_pairs<T: Decide>(
 /// the first one was, its class resting on the Zeros the cosurface
 /// verdict made the run one carrier on ([`WallClass::resting_on`]); a run
 /// of on-axis segments is the axis.
-pub(super) struct Collapsed<T: Real> {
+pub(super) struct Collapsed<T: Real, E = SweptEllipse<T>> {
     /// The collapsed swept segments, in run order.
-    pub(super) segs: Vec<SweptSeg<T>>,
+    pub(super) segs: Vec<SweptSeg<T, E>>,
     /// Their classes: each run's leading vertex and first wall.
     pub(super) cls: LoopClasses<T>,
     /// How each collapsed segment's wall meets the previous one's.
@@ -68,12 +68,12 @@ pub(super) struct Collapsed<T: Real> {
 /// a run of walls: the wall would reach the axis and carry on past it,
 /// which the half-plane checks refuse first; surfaced rather than
 /// trusted.
-pub(super) fn collapse_runs<T: Decide>(
-    segs: &[SweptSeg<T>],
+pub(super) fn collapse_runs<T: Decide, E: EllipseArm<T>>(
+    segs: &[SweptSeg<T, E>],
     cls: &LoopClasses<T>,
     loop_index: usize,
     band: Band,
-) -> Result<Collapsed<T>, RevolveError> {
+) -> Result<Collapsed<T, E>, RevolveError> {
     if profile::validate::is_full_turn(segs) {
         // One segment, so no run to collapse and no joint to read.
         return Ok(Collapsed {

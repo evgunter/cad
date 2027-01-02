@@ -22,19 +22,19 @@ fn band() -> Band {
 
 fn cone(apex: [f64; 3], axis: [f64; 3], half_angle: f64) -> geom::Surface<f64> {
     let axis = Vec3::from_array(axis).normalize();
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::from_array(apex), axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::from_array(apex), axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 /// `(apex, axis, slope)` of a cone surface.
 fn parts(s: &geom::Surface<f64>) -> (Point3<f64>, Vec3<f64>, geom::ConeSlope<f64>) {
-    let geom::Surface::Cone { frame, slope, .. } = *s else {
+    let geom::Surface::Cone(cone) = *s else {
         unreachable!("the rows build cones")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
-    (apex, axis, slope)
+    let (apex, axis) = (cone.apex(), cone.axis());
+    (apex, axis, cone.slope())
 }
 
 /// The cone's quadric form at `p`, from `p`: positive outside both
@@ -503,6 +503,10 @@ fn a_root_the_slack_meter_cannot_place_refuses() {
 ///   comes within the zero band of it;
 /// - `On` only for a carrier whose every sampled point lies within
 ///   the zero band of the cone.
+///
+/// Nine tenths at least are answered, for a refusal is not judged and a door
+/// that refused every draw would pass; the least share over 25 seeds at each
+/// ε is 95.7%, so no seed comes near the floor.
 #[test]
 fn certified_answers_hold_against_the_quadric_form() {
     let mut rng = fuzz::start("conic_quadric::cone_answers_hold");
@@ -591,6 +595,11 @@ fn certified_answers_hold_against_the_quadric_form() {
             "ε {eps}: {certified} certified, {misses} misses, {apex} at the apex, \
              {uncertain} uncertain or escalated"
         );
+        let (answered, read) = (certified + misses, certified + misses + apex + uncertain);
+        assert!(
+            10 * answered >= 9 * read,
+            "ε {eps}: {answered} of {read} answered"
+        );
     }
 }
 
@@ -604,6 +613,9 @@ fn certified_answers_hold_against_the_quadric_form() {
 /// - every certified root on the cone and off the band of the apex, the
 ///   count exactly the oracle's and each root in its place along the arc
 ///   ([`assert_placed`]).
+///
+/// Half at least are answered, for the same reason; the least share over 25
+/// seeds at each ε is 67.7%.
 #[test]
 fn grazes_and_apex_passes_never_certify_what_they_cannot() {
     let mut rng = fuzz::start("conic_quadric::cone_grazes_and_apex");
@@ -687,6 +699,11 @@ fn grazes_and_apex_passes_never_certify_what_they_cannot() {
             }
         }
         println!("ε {eps}: {certified} certified, {misses} misses, {refused} refused");
+        let read = certified + misses + refused;
+        assert!(
+            2 * (certified + misses) >= read,
+            "ε {eps}: {refused} of {read} refused"
+        );
     }
 }
 
@@ -710,15 +727,16 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
             Vec3::from_array(u),
         )
     };
-    let cone_at =
-        |apex: [f64; 3], axis: [f64; 3], half_angle: f64, u_ref: [f64; 3]| geom::Surface::Cone {
-            frame: geom::Frame::new(
+    let cone_at = |apex: [f64; 3], axis: [f64; 3], half_angle: f64, u_ref: [f64; 3]| {
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::from_array(apex),
                 Vec3::from_array(axis),
                 Vec3::from_array(u_ref),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        };
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
+    };
     let cases = [
         (
             1e-6,
@@ -894,21 +912,19 @@ fn the_apex_spread_bound_refuses_where_a_factor_is_not_positive() {
     );
 }
 
-/// **The 2026-11-15 nightly's ellipse, stored in contract, is refused**
+/// **The 2026-11-15 nightly's ellipse, stored in contract, is answered**
 /// (`CAD_FUZZ_SEED=0x5a2a16bda0f5438c`, case 281 of
 /// [`certified_answers_hold_against_the_quadric_form`], at the row's own
-/// 1e-6 band). The fuzz row drew it with a negative `semi_u`, which
-/// `speed_hi` read as the minor semi-axis, so the first-harmonic arm's
-/// slack fell inside the band and two roots certified up to 1.39 bands
-/// along the arc from the crossings. Here it is stored as the row now
-/// draws it: positive semi-axes and the frame turned over (`−axis`,
-/// `−u_ref`), the same point at every θ as the printed record (checked
-/// against that record's formula written out), and the door refuses it
-/// on the first-harmonic arm's root slack (4.7e-6 at the true speed).
-/// Red the day the door certifies it, or refuses it on another ground
-/// or another meter.
+/// 1e-6 band): its second harmonic is in the zero band, so its first's own
+/// roots stand up to 1.39 bands along the arc from the crossings. Each
+/// root placed between the extremes is the residual's, held to the exact
+/// oracle within a hundredth of the band along the arc. It is stored as
+/// the fuzz row now draws it: positive semi-axes and the frame turned
+/// over (`−axis`, `−u_ref`), the same point at every θ as the printed
+/// record (checked against that record's formula written out). Red where a
+/// root is the first harmonic's.
 #[test]
-fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
+fn the_nightly_1115_ellipse_in_contract_is_answered() {
     let (center, axis, u_ref) = (
         Point3::from_array([
             0.5951044729266803,
@@ -936,8 +952,8 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
             "θ = {t}: the twin is {miss:e} from the printed record"
         );
     }
-    let s = geom::Surface::Cone {
-        frame: geom::Frame::new(
+    let s = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::from_array([-0.5248723522085268, -0.2602737120283434, 0.5026482288829277]),
             Vec3::from_array([
                 0.16386811977525384,
@@ -946,17 +962,28 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
             ]),
             Vec3::from_array([0.9854212451578827, 0.17013221209250257, 0.0]),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(1.1109037283720684),
-    };
+        geom::ConeSlope::fixture_half_angle(1.1109037283720684),
+    ));
     let (t0, t1) = (5.709087228385727, 10.08162235503239);
     let band = Band::new(1e-6, 1e-5).unwrap();
     let found = conic_quadric_roots(&e, t0, t1, &s, band);
-    let slack = ConicQuadricRead::FirstRootSlack.erased();
-    assert!(
-        matches!(found, Ok(Err(Unsettled::Meter { row })) if row == slack),
-        "the in-contract twin is refused on the first-harmonic arm's root slack ({slack}): \
-         {found:?}"
-    );
+    let Ok(Ok(CircleRoots::Certified(found))) = found else {
+        panic!("two crossings, got {found:?}");
+    };
+    let truth = crate::curve_face::conic_oracle::exact::truth(&e, &s);
+    crate::curve_face::conic_oracle::settled(found.roots(), &truth, (t0, t1), band.zero())
+        .unwrap_or_else(|why| panic!("{why}"));
+    for &t in found.roots() {
+        let off = truth
+            .roots
+            .iter()
+            .map(|&x| geom::separation(x, geom_core::period::Period::angle().near(t, x)))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            off * -printed_u <= 1e-2 * band.zero(),
+            "the root {t} stands {off:e} rad from the nearest crossing"
+        );
+    }
 }
 
 /// **A deflated root's side is read past the residual's rounding.** A

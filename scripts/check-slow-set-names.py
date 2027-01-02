@@ -19,11 +19,11 @@ name must be one of its tests. An entry whose package the listing does not
 hold is left unchecked and counted, never passed silently. `--complete` says
 the listing is the whole workspace (the nightly's), so every entry is checked
 and a package absent from it is itself a dead entry. `--members` names the
-workspace's packages instead (the per-PR `test` job, whose two shards each
+workspace's packages instead (the per-PR `test` job, whose shards each
 list part of the scope): an entry whose package is no member is dead, and one
 whose member this listing does not hold is left unchecked. THE GAP: an entry
-naming a real member whose package has no test binary in EITHER shard's
-listing is unchecked in both, which `--complete` would have failed; no shard
+naming a real member whose package has no test binary in ANY shard's
+listing is unchecked in all, which `--complete` would have failed; no shard
 sees the other's listing, so nothing per-PR closes it.
 
 A FEATURE A LISTING DOES NOT BUILD. The kernel's listings are default-feature

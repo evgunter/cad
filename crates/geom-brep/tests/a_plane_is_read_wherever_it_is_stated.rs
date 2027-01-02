@@ -71,10 +71,10 @@ fn far_along(frame: &Frame<f64>) -> [Point3<f64>; 3] {
 fn cone(alpha: f64) -> (Surface<f64>, Vec3<f64>, Vec3<f64>) {
     let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
     let radial = (Vec3::unit_x() - axis * axis.x).normalize();
-    let surface = Surface::Cone {
-        frame: Frame::new(Point3::origin(), axis, radial),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(Point3::origin(), axis, radial),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     (surface, axis, radial)
 }
 
@@ -196,7 +196,7 @@ fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
     assert!(
         matches!(
             got,
-            Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.erased())
+            Err(SectionError::ApexStandOff(ref d)) if d.predicate == geom_brep::SectionPoseRead::PlaneConeApexTangent.erased()
         ),
         "a start {start:e} in band: {got:?}"
     );
@@ -212,19 +212,19 @@ fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
 /// The cone of half-angle `1e-4` with its apex at the origin, its frame
 /// as stored.
 fn needle(axis: [f64; 3], radial: [f64; 3]) -> Surface<f64> {
-    Surface::Cone {
-        frame: Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        Frame::new(
             Point3::origin(),
             Vec3::new(axis[0], axis[1], axis[2]),
             Vec3::new(radial[0], radial[1], radial[2]),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(1e-4),
-    }
+        geom::ConeSlope::fixture_half_angle(1e-4),
+    ))
 }
 
 /// The plane through `q` with the stored unit normal `n`, its bits kept.
 fn site(q: [f64; 3], n: [f64; 3]) -> PlaneSite<f64> {
-    let normal = UnitVec3::checked(Vec3::new(n[0], n[1], n[2]));
+    let normal = UnitVec3::along(Vec3::new(n[0], n[1], n[2]));
     let kept = normal.get();
     assert_eq!([kept.x, kept.y, kept.z], n, "the fixture's normal is kept");
     PlaneSite::new(Point3::new(q[0], q[1], q[2]), normal)
@@ -260,7 +260,7 @@ fn a_grazing_plane_stated_a_kilometre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.erased())),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == geom_brep::SectionPoseRead::PlaneConeApexTangent.erased()),
         "{got:?}"
     );
 }
@@ -297,7 +297,7 @@ fn a_clearing_plane_stated_a_metre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPoint.erased())),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == geom_brep::SectionPoseRead::PlaneConeApexPoint.erased()),
         "{got:?}"
     );
 }
