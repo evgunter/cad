@@ -81,7 +81,7 @@ use super::on_surface::Charted;
 use super::pose::{Coplanarity, first_road};
 use super::{
     Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
-    SpanEnd, place_of,
+    SpanEnd,
 };
 use crate::SketchLine;
 use crate::keys::SurfaceKey;
@@ -341,10 +341,13 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
 /// scalar, and at an enclosure the middle of its box, taken for a point.
 /// Every point serves, since both spans are charted from it and only their
 /// differences are read; a box here would widen both by its own width.
-/// It is a place ([`Real::from_place`]): its tangent is zero, and the
-/// spans' own motion stays in the differences.
+/// It is a place ([`Real::from_place`]) at a point scalar too, unlike
+/// [`super::place_of`]: where the chart stands is no reading, so it has no
+/// tangent and no expression of its own, which every coordinate would carry
+/// and every difference cancel.
 fn stood<T: Decide>(p: Point3<T>) -> Point3<T> {
-    Point3::new(place_of(p.x), place_of(p.y), place_of(p.z))
+    let at = |x: T| x.middle().map_or(x, |m| T::from_place(m));
+    Point3::new(at(p.x), at(p.y), at(p.z))
 }
 
 /// The point of the end `hit` names.
