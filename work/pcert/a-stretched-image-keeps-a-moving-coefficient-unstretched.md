@@ -2,8 +2,9 @@
 id: a-stretched-image-keeps-a-moving-coefficient-unstretched
 kind: issue
 title: A chart image stretched to a longer parameter drops how a zero coefficient or a unit stretch moves, so its derivative is wrong at a dual
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P3
 cost: M
 ---
@@ -26,3 +27,7 @@ Production passes `k` from `topo::transform` alone, where it is the length that 
 ## What the fix has to settle
 
 `cos(s/k)` is no term of `Channel::Free`, so the channel cannot hold the right derivative as it stands. The value is no reason to refuse (ERROR-DESIGN E9). The second site needs only that the images be stretched wherever the stretch is not a constant 1, or that they move as the stretched ones do (`SpanLocate::read_exactly`).
+
+## Closed
+
+Both sites are gone. A motion changes no parameter since 363ae57d3af (ONEROUND, `work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`), so `Pcurve::stretched` and the transform's stretch went with it, and no image is restated at another parameter.

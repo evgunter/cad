@@ -1013,13 +1013,16 @@ pub enum Pcurve<T: Real> {
         /// degree-1 knot vector with one span per sub-arc.
         breaks: KnotVector,
         /// The row's end weights at the sub-arc joints, in the image's
-        /// own order (`g = 0` first), where they are not one constant:
+        /// own order (`g = 0` first). They bend the map where they are
+        /// not one value ([`bending_ends`]):
         /// a row stated `w₀, w₁, w₂, …` with `w₀ ≠ w₂` is the same arc
         /// as `1, w₁/√(w₀w₂), 1, …` read through a Möbius change of its
         /// parameter, `σ = λs / (λs + 1 − s)` on each sub-arc with
-        /// `λ = √(eₖ/eₖ₊₁)` ([`iso_arc_g`]). Empty for a row at one end
-        /// weight, where `σ = s`. Copied off the row's held weights, and
-        /// compared to them exactly by the certificate.
+        /// `λ = √(eₖ/eₖ₊₁)` ([`iso_arc_g`]). At one end weight `σ = s`,
+        /// and at a dual a weight that moves still moves the map. Empty
+        /// only for a row at one end weight that nothing moves. Copied
+        /// off the row's held weights, and compared to them exactly by
+        /// the certificate.
         ends: Box<[T]>,
     },
     /// The **exact chart image of a [`geom::Curve3::Spiric`]** on the
@@ -1319,16 +1322,25 @@ pub(crate) fn iso_arc_g<T: SpanLocate>(
         return geom_core::spline::poison_from(x);
     };
     let degree = breaks.degree();
+    let bent = bending_ends(ends);
     let mut acc: Option<T> = None;
     for span in set.first.index()..=set.last.index() {
         let k = span.saturating_sub(degree);
         let kf = T::integer(span.saturating_sub(degree));
         let phi = (t - t0) - (kf + T::from_f64(0.5)) * h;
-        let skew = match (ends.get(k), ends.get(k + 1)) {
-            (Some(&a), Some(&b)) => Some(iso_arc_skew(a, b)),
-            _ => None,
+        let place = |skew| sub_arc_place(phi, tan_q, skew).0;
+        let s = match (ends.get(k), ends.get(k + 1)) {
+            (Some(&a), Some(&b)) => {
+                let bending = || place(Some(iso_arc_skew(a, b)));
+                if bent.is_empty() {
+                    let [s] = T::moving_as([place(None)], &[a, b], || [bending()]);
+                    s
+                } else {
+                    bending()
+                }
+            }
+            _ => place(None),
         };
-        let (s, _) = sub_arc_place(phi, tan_q, skew);
         let g = (kf + s) / m;
         acc = Some(match acc {
             None => g,
@@ -2328,12 +2340,18 @@ impl<T: SpanLocate> Pcurve<T> {
     /// [`Pcurve::Harmonic`] one of whose channels is constant by
     /// structure (an angle of no windings, or a free channel whose
     /// `cos`, `sin` and linear coefficients are each the plain constant
-    /// zero, carrying nothing else at a wrapper scalar) while the
+    /// zero, carrying no symbol) while the
     /// other moves linearly (an angle, whose rate is its windings', or a
     /// free channel with no `cos` or `sin` term, whose rate is its
     /// linear coefficient): the C5 table's rims, rulings and meridians.
     /// `u` is read first, so an image holding both is a column. `None`
     /// for every other image.
+    ///
+    /// A coefficient is zero by its value, so an image whose zero moves
+    /// lies on the line it lies on in the plain build (DL5.3). Both numbers
+    /// are stated for the whole image: neither has a parameter to read what
+    /// that coefficient moves. The coordinate where the image stands at one
+    /// is [`Pcurve::coordinate_line_at`].
     pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
         if let Some(held) = self.held_line() {
             return Some(held);
@@ -2341,9 +2359,8 @@ impl<T: SpanLocate> Pcurve<T> {
         let Pcurve::Harmonic { u, v } = *self else {
             return None;
         };
-        // Zero by structure: the scalar IS zero, carrying nothing else
-        // (`SpanLocate::plain_constant`), so a coefficient that moves with
-        // a parameter of the scalar is no zero.
+        // Zero by structure (`SpanLocate::plain_constant`): a value that
+        // carries a symbol is no zero.
         let zero = |x: T| x.plain_constant() == Some(0.0);
         let constant = |ch: Channel<T>| match ch {
             Channel::Angle { phase, winding: 0 } => Some(phase),
@@ -2364,6 +2381,29 @@ impl<T: SpanLocate> Pcurve<T> {
             line,
             rate: rate(moving)?,
         })
+    }
+
+    /// **The coordinate line the image lies on, held where the image
+    /// stands at the carrier parameter `t`**
+    /// ([`Pcurve::coordinate_line`]): what a joint's chart point is read
+    /// from. The held value is one number along the image. Where a
+    /// coefficient that is zero moves, the held channel moves by a
+    /// different amount at each `t`, so the value moves as the channel read
+    /// there does ([`SpanLocate::moving_as`]).
+    pub fn coordinate_line_at(&self, t: T) -> Option<ChartLine<T>> {
+        let line = self.coordinate_line()?.line;
+        let Pcurve::Harmonic { u, v } = *self else {
+            return Some(line);
+        };
+        let held = match line.axis {
+            crate::ssi::ChartAxis::U => u,
+            crate::ssi::ChartAxis::V => v,
+        };
+        let Channel::Free { a, b, l, .. } = held else {
+            return Some(line);
+        };
+        let [value] = T::moving_as([line.value], &[a, b, l], || [held.at(t)]);
+        Some(ChartLine { value, ..line })
     }
 
     /// The chart point at the **carrier parameter** `t` (module docs:
@@ -12029,7 +12069,7 @@ struct ArcRimWeight<T> {
 /// **The arc pattern's interior weight at unit end weight**: the
 /// column's first sub-arc's [`arc_rim_normal_weight`]. `None` for a
 /// column with fewer than three weights.
-fn arc_rim_ratio<T: Real>(column: &NurbsCurve3<T>) -> Option<T> {
+fn arc_rim_ratio<T: SpanLocate>(column: &NurbsCurve3<T>) -> Option<T> {
     match column.held_weights().get(..3)? {
         &[w0, w1, w2] => Some(arc_rim_normal_weight(w0, w1, w2)),
         _ => None,
@@ -12041,18 +12081,20 @@ fn arc_rim_ratio<T: Real>(column: &NurbsCurve3<T>) -> Option<T> {
 /// its weights and under a Möbius change of its parameter, which
 /// together take `w₀, w₁, w₂` to `1, w₁/√(w₀·w₂), 1`. Where the two end
 /// weights are one value it is `w₁/w₀`, which keeps a held pattern's
-/// weight a symbolic identity at `Sym`.
-pub(crate) fn arc_rim_normal_weight<T: Real>(w0: T, w1: T, w2: T) -> T {
+/// weight a symbolic identity at `Sym`, and moves as the root does where
+/// either end weight moves.
+pub(crate) fn arc_rim_normal_weight<T: SpanLocate>(w0: T, w1: T, w2: T) -> T {
+    let general = || w1 / (w0 * w2).sqrt();
     if geom_core::is_exact_zero(w0 - w2) {
-        w1 / w0
+        let [w] = T::moving_as([w1 / w0], &[w0, w2], || [general()]);
+        w
     } else {
-        w1 / (w0 * w2).sqrt()
+        general()
     }
 }
 
 /// **A column's held weights at its sub-arc joints**: its even-indexed
-/// control points, an arc rim image's `ends` where they are not
-/// [`one_value`].
+/// control points, an arc rim image's `ends`.
 pub(crate) fn joint_weights<T: Real>(column: &NurbsCurve3<T>) -> Vec<T> {
     column.held_weights().iter().step_by(2).copied().collect()
 }
@@ -12060,12 +12102,22 @@ pub(crate) fn joint_weights<T: Real>(column: &NurbsCurve3<T>) -> Vec<T> {
 /// **Whether held weights are one value**: each equal to the first,
 /// read as structure ([`geom_core::is_exact_zero`] of the difference).
 /// Of weights that are numbers this is their own equality, on the value
-/// channel at `Sym`. Of a weight that is not one it is `false`, whatever
+/// channel at `Sym` and at a dual. A number can move: weights of one value
+/// need not move together, and what is chosen here is chosen on the value
+/// alone (DL5.3). Of a weight that is not a number it is `false`, whatever
 /// the others are, and the row is read by the ends it states.
 pub(crate) fn one_value<T: Real>(weights: &[T]) -> bool {
     weights
         .split_first()
         .is_none_or(|(&first, rest)| rest.iter().all(|&w| geom_core::is_exact_zero(w - first)))
+}
+
+/// **The end weights that bend an arc rim's map**: `ends`
+/// ([`Pcurve::IsoArc`]'s), or none where they are [`one_value`] and the map
+/// is the standard one. A reader of a bound or of a decision asks no more;
+/// the map itself ([`iso_arc_g`]) also moves with the weights.
+pub(crate) fn bending_ends<T: Real>(ends: &[T]) -> &[T] {
+    if one_value(ends) { &[] } else { ends }
 }
 
 /// **A sub-arc's Möbius ratio** `λ = √(a/b)` between the end weights `a`
@@ -12518,13 +12570,14 @@ fn iso_arc_envelope<T: Decide>(
     //
     // A column whose end weights are not one constant is the same arc
     // through a Möbius change of each sub-arc's parameter, which the
-    // image states as its `ends` (variant docs). Its end weights are
-    // the image's exactly, once the traversal is read below; its
+    // image states as its `ends` (variant docs). The end weights stated are
+    // the row's exactly, once the traversal is read below; its
     // interior weights may be anything, and each sub-arc's normalized
     // `wₖ/√(eₖ·eₖ₊₁)` is decided against `cos(h/2)` on its own.
     let row_ends = joint_weights(&b);
     let interior: Vec<T> = held.iter().skip(1).step_by(2).copied().collect();
-    if ends.is_empty() && !(one_value(&row_ends) && one_value(&interior)) {
+    let bent = !bending_ends(ends).is_empty();
+    if !bent && !(one_value(&row_ends) && one_value(&interior)) {
         return Err(bad(
             "an arc rim whose chart column weights are not `c, c·w, c, …` with ONE \
              interior ratio — the uniform sub-arc construction",
@@ -12538,7 +12591,7 @@ fn iso_arc_envelope<T: Decide>(
         margin,
     } = arc_rim_weight(&b, angle, spans);
     // Each sub-arc's normalized weight `w` beside its margin `w − cos(h/2)`.
-    let weights: Vec<(T, T)> = if ends.is_empty() {
+    let weights: Vec<(T, T)> = if !bent {
         let w = arc_rim_ratio(&b).unwrap_or_else(|| T::from_f64(f64::NAN));
         vec![(w, margin)]
     } else {

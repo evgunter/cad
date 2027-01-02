@@ -26,7 +26,7 @@ use geom::{Conic, Curve3, NurbsCurve3};
 use geom_core::spline::SpanLocate;
 use geom_core::{Point3, Real, Vec3};
 
-use super::loop_area::{arc_segment_term, nurbs_gauss, planar_spline_rule};
+use super::loop_area::{arc_segment_term, nurbs_gauss, planar_spline_rules};
 use super::{FaceContribution, LoopEdge, PropsError, loops_anchor};
 
 /// A plane face's boundary sums over a run of its boundary, about the
@@ -274,33 +274,30 @@ impl<T: SpanLocate> PlaneRecord<T> {
 
     /// A non-rational spline carried to the lever, over `[t0, t1]`: `h dω`
     /// is a polynomial of degree `3k − 1` on each knot span, which the fixed
-    /// rule integrates exactly ([`planar_spline_rule`]), and the vector
+    /// rule integrates exactly ([`planar_spline_rules`]), and the vector
     /// area's integrand with it. The rule's constants are enclosed at the
     /// interval scalar, so the sums are too.
     fn spline(&self, curve: &NurbsCurve3<T>, t0: T, t1: T) -> Result<BoundarySums<T>, PropsError> {
-        let rule = planar_spline_rule(curve)?;
-        nurbs_gauss(
-            (curve, t0, t1),
-            rule,
-            BoundarySums::zero(),
-            |sums, p, d, w| {
+        let [x, y, z, strip] = planar_spline_rules(curve)?.sum(curve, |rule| {
+            let step = |sums: BoundarySums<T>, p, d, w| {
                 let (a, h) = self.read(p - Point3::origin());
                 let twice_area = a.cross(d) * w;
                 sums.plus(BoundarySums {
                     twice_area,
                     strip: twice_area.dot(self.normal) * h,
                 })
-            },
-        )
-        .map_or_else(
-            |poison| {
-                Ok(BoundarySums {
-                    twice_area: Vec3::zero().map(|_: T| poison),
-                    strip: poison,
-                })
-            },
-            Ok,
-        )
+            };
+            match nurbs_gauss((curve, t0, t1), rule, BoundarySums::zero(), step) {
+                Ok(BoundarySums { twice_area, strip }) => {
+                    [twice_area.x, twice_area.y, twice_area.z, strip]
+                }
+                Err(poison) => [poison; 4],
+            }
+        });
+        Ok(BoundarySums {
+            twice_area: Vec3::new(x, y, z),
+            strip,
+        })
     }
 }
 
@@ -363,4 +360,204 @@ pub fn planar_face_about<T: SpanLocate>(
         sums = sums.plus(record.edge(e)?);
     }
     Ok(record.face(sums, about))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rows {
+    use std::sync::Arc;
+
+    use super::super::loop_vector_area;
+    use super::*;
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::{Dual64, Dual64x4, TangentSlot};
+
+    /// What moves in one slot: each weight, the first control point, and the
+    /// interval's end, at these rates.
+    type Rates = ([f64; 3], [f64; 3], f64);
+
+    /// A spline edge of degree `k` on two spans whose weights are all `2`,
+    /// with `at(value, rates)` standing for each number.
+    fn edge<T: SpanLocate>(k: usize, at: impl Fn(f64, f64) -> T, rates: Rates) -> LoopEdge<T> {
+        let (dw, dp, dt) = rates;
+        let still = |x: f64| at(x, 0.0);
+        let mut knots = vec![0.0; k + 1];
+        knots.push(0.4);
+        knots.extend(vec![1.0; k + 1]);
+        let n = k + 2;
+        let control = (0..n).map(|i| {
+            #[allow(clippy::cast_precision_loss)]
+            let x = i as f64;
+            let [dx, dy, dz] = if i == 0 { dp } else { [0.0; 3] };
+            Point3::new(
+                at(0.7 * x + 0.2, dx),
+                at((1.3 * x).sin(), dy),
+                at(0.3 * (0.9 * x).cos(), dz),
+            )
+        });
+        let curve = NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(knots, k).unwrap()).fixture_at(still),
+            control.collect(),
+            (0..n).map(|i| at(2.0, dw[i % 3])).collect(),
+        )
+        .unwrap();
+        LoopEdge::hand_built(
+            Curve3::Nurbs(Arc::new(curve)),
+            still(0.05),
+            at(0.93, dt),
+            true,
+            0,
+            1,
+        )
+    }
+
+    /// The plane an edge is read against, and its point.
+    fn record<T: Real>() -> (PlaneRecord<T>, Point3<T>) {
+        let at = |[x, y, z]: [f64; 3]| [x, y, z].map(T::from_f64);
+        let [x, y, z] = at([0.5, -1.0, 0.25]);
+        let lever = Point3::new(x, y, z);
+        let [nx, ny, nz] = at([0.2, -0.3, 0.9]);
+        let [ox, oy, oz] = at([0.1, 0.4, -0.2]);
+        let normal = Vec3::new(nx, ny, nz);
+        let record = PlaneRecord::read_from(Point3::new(ox, oy, oz), normal, lever);
+        (record, lever)
+    }
+
+    /// The vector area and the plane's two sums over `e`, as the rules
+    /// read them.
+    fn read<T: SpanLocate>(e: &LoopEdge<T>) -> [T; 7] {
+        let (record, lever) = record::<T>();
+        let a = loop_vector_area(core::slice::from_ref(e), lever).unwrap();
+        let sums = record.edge(e).unwrap();
+        let t = sums.twice_area;
+        [a.x, a.y, a.z, t.x, t.y, t.z, sums.strip]
+    }
+
+    /// The same seven at `f64` whatever the weights, by Simpson's rule on
+    /// each knot span.
+    fn simpson(e: &LoopEdge<f64>) -> [f64; 7] {
+        let (record, _) = record::<f64>();
+        let Curve3::Nurbs(curve) = &e.carrier else {
+            panic!("a spline edge")
+        };
+        let at = |t: f64| {
+            let (p, d) = curve.ders1(t);
+            let (a, h) = record.placed(p);
+            let twice = a.cross(d);
+            let half = twice * 0.5;
+            let strip = twice.dot(record.normal) * h;
+            [half.x, half.y, half.z, twice.x, twice.y, twice.z, strip]
+        };
+        let steps = 256_u32;
+        let mut sum = [0.0; 7];
+        for (lo, hi) in [(e.t0, 0.4), (0.4, e.t1)] {
+            let step = (hi - lo) / f64::from(steps);
+            for i in 0..=steps {
+                let share = match i {
+                    0 => 1.0,
+                    i if i == steps => 1.0,
+                    i if i % 2 == 1 => 4.0,
+                    _ => 2.0,
+                };
+                // Inside the span at its own ends, whose derivative is the
+                // span's.
+                let t = (lo + step * f64::from(i)).clamp(lo + 1e-14, hi - 1e-14);
+                for (sum, x) in sum.iter_mut().zip(at(t)) {
+                    *sum += share * step / 3.0 * x;
+                }
+            }
+        }
+        sum
+    }
+
+    /// **A weight that moves moves a spline edge's area, and its strip
+    /// over a plane, as the rational integral does**: at each degree the
+    /// rules hold, against a central difference of the rational integral,
+    /// with the weights moving, with the points and the interval's end
+    /// moving, and with both. Every value is the plain build's, and every
+    /// slot is the one-slot build's, bit for bit.
+    ///
+    /// Red under the value's rule for a moving weight's tangent, which is
+    /// short of its degree, and under a rule read again in a slot where no
+    /// weight moves.
+    #[test]
+    fn a_moving_weight_moves_a_spline_edges_sums_as_the_rational_integral() {
+        let (dw, dp, dt) = ([0.7, -0.4, 0.9], [0.3, -0.8, 0.5], 0.6);
+        let moves: [Rates; 4] = [
+            (dw, [0.0; 3], 0.0),
+            ([0.0; 3], dp, dt),
+            (dw, dp, dt),
+            ([0.0; 3], [0.0; 3], 0.0),
+        ];
+        for k in 1..=5 {
+            let plain = read(&edge(k, |x, _| x, moves[3]));
+            let mut many = [[0.0; 7]; 4];
+            for (slot, &rates) in moves.iter().enumerate() {
+                let got = read(&edge(k, Dual64::new, rates));
+                let h = 1e-4;
+                let along = |s: f64| simpson(&edge(k, |x, d| x + s * d, rates));
+                let (up, down) = (along(h), along(-h));
+                for i in 0..7 {
+                    assert_eq!(
+                        got[i].value.to_bits(),
+                        plain[i].to_bits(),
+                        "degree {k}, {i}"
+                    );
+                    let rate = (up[i] - down[i]) / (2.0 * h);
+                    assert!(
+                        (got[i].deriv - rate).abs() < 2e-7,
+                        "degree {k}, move {slot}, sum {i}: {} against {rate}",
+                        got[i].deriv
+                    );
+                    many[slot][i] = got[i].deriv;
+                }
+            }
+            // The four moves in one build: a number's slots are its rates in
+            // each, read off four builds of that number.
+            let rates = |f: fn(&Rates) -> f64| moves.each_ref().map(f);
+            let four = |x: f64, d: [f64; 4]| {
+                let mut sum = Dual64x4::still(x);
+                for (slot, d) in d.into_iter().enumerate() {
+                    let unit = Dual64x4::seeded(0.0, TangentSlot(slot)).unwrap();
+                    sum = sum + unit * Dual64x4::still(d);
+                }
+                sum
+            };
+            let w = [rates(|m| m.0[0]), rates(|m| m.0[1]), rates(|m| m.0[2])];
+            let p = [rates(|m| m.1[0]), rates(|m| m.1[1]), rates(|m| m.1[2])];
+            let t = rates(|m| m.2);
+            // Each rate a mark that names the row its slots are read from.
+            let marked = ([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], 7.0);
+            let built = edge(
+                k,
+                |x, mark: f64| {
+                    four(
+                        x,
+                        match mark {
+                            1.0 => w[0],
+                            2.0 => w[1],
+                            3.0 => w[2],
+                            4.0 => p[0],
+                            5.0 => p[1],
+                            6.0 => p[2],
+                            7.0 => t,
+                            _ => [0.0; 4],
+                        },
+                    )
+                },
+                marked,
+            );
+            for (i, got) in read(&built).into_iter().enumerate() {
+                assert_eq!(got.value.to_bits(), plain[i].to_bits());
+                for (slot, one) in many.iter().enumerate() {
+                    let here = got.slot(TangentSlot(slot)).unwrap();
+                    assert!(
+                        here.to_bits() == one[i].to_bits() || (here == 0.0 && one[i] == 0.0),
+                        "degree {k}, slot {slot}, sum {i}: {here} against {}",
+                        one[i]
+                    );
+                }
+            }
+        }
+    }
 }

@@ -58,7 +58,7 @@
 //! not a bounded number is skipped (or, for a round carrier's enclosure,
 //! the whole segment stands in for it), and a dual reads no tangent for a
 //! candidate past the least. `Round::reach_from_axis` reads a
-//! point exactly on the axis as structure, by whether the scalar moves it.
+//! point exactly on the axis as structure, on its value at a dual.
 //! `link::tests::the_link_decides_only_through_its_doors` holds the signs
 //! to the doors by reading this file's source, the census's touch
 //! analysis beside it, the boolean's gathering of its cone, and the
@@ -5843,8 +5843,8 @@ pub(crate) enum Germ<T: Decide> {
 }
 
 /// **A point exactly on a round carrier's axis, or at its centre, that
-/// the scalar moves**: the distance from the axis has a corner there and
-/// no derivative, so no value with one is minted.
+/// carries a symbol there**: whether its distance from the axis is zero is
+/// not the number's to say, so none is minted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AtTheAxis;
 
@@ -5942,26 +5942,27 @@ impl<T: Decide> Round<T> {
     /// # Errors
     ///
     /// [`AtTheAxis`] where `q` is exactly on the axis or at the centre
-    /// and the scalar moves it ([`Round::reach_from_axis`]).
+    /// and carries a symbol ([`Round::reach_from_axis`]).
     pub fn offset(&self, q: Point3<T>) -> Result<T, AtTheAxis> {
         let d = self.reach_from_axis(self.across(self.off_centre(q)))? - self.radius;
         Ok(if self.convex { d } else { -d })
     }
 
-    /// **`v`'s length, `v` a point's part off the axis.** Where `v` is
-    /// exactly zero the length has a corner, so its derivative is read
-    /// as structure: zero where every component is a plain constant
-    /// (the point does not move, and the radius alone may), and
-    /// [`AtTheAxis`] where a component carries a derivative or a symbol
-    /// (the point moves across the axis, where the length has none).
-    /// Elsewhere it is the norm.
+    /// **`v`'s length, `v` a point's part off the axis.** Where every
+    /// component is the plain constant zero the length is zero, and it has a
+    /// corner there: it stands still where the point does (the radius alone
+    /// may move), and where a component moves it has no derivative, so its
+    /// tangent there is the norm's, which is not real, and its uses are lost
+    /// and no others (ERROR-DESIGN E9). [`AtTheAxis`] where a component reads
+    /// zero and carries a symbol. Elsewhere it is the norm.
     fn reach_from_axis(&self, v: Vec3<T>) -> Result<T, AtTheAxis> {
         let parts = [v.x, v.y, v.z];
         if !parts.iter().all(|c| c.point_value() == Some(0.0)) {
             return Ok(v.norm());
         }
         if parts.iter().all(|c| c.plain_constant() == Some(0.0)) {
-            Ok(T::zero())
+            let [still] = T::moving_as([T::zero()], &parts, || [v.norm()]);
+            Ok(still)
         } else {
             Err(AtTheAxis)
         }
@@ -8559,7 +8560,7 @@ mod tests {
     ///   `Round::lowest_on` (the same skip, the whole segment standing in
     ///   where an enclosure has no bounded least, and a point scalar then
     ///   reading its ends), in `Round::reach_from_axis`
-    ///   (a point exactly on the axis, and whether the scalar moves it),
+    ///   (a point exactly on the axis by its number, and by its literal),
     ///   in `either` and `holds_a_box` (a hull where the scalar holds one), in
     ///   `Distance::clearance` (a segment whose length may be zero), and
     ///   in `Distance::of_dirs` (a lesser reach exactly zero, and one

@@ -25,3 +25,13 @@ A length at exactly zero is its own operation, reading (−‖left‖, ‖right�
   (`crates/geom-core/src/sym.rs`). So a point computed onto the axis reads a
   length of zero at `f64` and refuses `AtTheAxis` at `Sym`, at any width of
   box, zero included. Reading instead of refusing closes it.
+
+- 2026-12-26 (CURVE, `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`):
+  half of the first bullet is closed. `reach_from_axis` selects on the value,
+  so at a dual a point that moves across the axis reads the plain build's
+  offset. Its tangent is not real in the slots that move the point, and is
+  the radius's own in every other. No dual refuses here. What is left is the
+  reading from both sides, and `AtTheAxis` at `Sym`, which still refuses at a
+  zero that is no literal. The row that this one asks for replaces the NaN
+  pinned by `crates/topo/src/link/round_rows.rs`
+  (`the_dual_lane_at_the_axis_reads_the_radius_and_no_rate_of_a_point_moved_across`).

@@ -53,10 +53,9 @@ the uncertified enclosure its value (probe
 `tests/an_iso_image_holds_its_line.rs`, on
 `embed/joint-lift-review-a83f5a` @ `159e9fe0f4`).
 
-At `Dual<Interval>` `plain_constant` reads the derivative's zero, then
-the value's, each by its bounds (`crates/geom-core/src/dual.rs`), so an
-uncertified `[0, 0]` in either part passes. `Sym`'s answer is pinned by
-no row.
+At `Dual<Interval>` `plain_constant` is the value's own answer
+(`crates/geom-core/src/dual.rs`), so an uncertified `[0, 0]` value passes
+there too. `Sym`'s answer is pinned by no row.
 
 ## Measured
 

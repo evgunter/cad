@@ -556,40 +556,78 @@ fn a_period_moved_seam_column_is_its_other_end() {
     }
 }
 
-/// **A coefficient that moves with a parameter of its scalar is no zero
-/// by structure** ([`Pcurve::coordinate_line`]): at `Dual`, a free
-/// channel `u = 1 + s·t` whose linear term is `0` in value but carries
-/// the parameter `s` (derivative 1) moves with `s`, so it holds no line on `u`; its `v` channel is
-/// linear, so it lies on no coordinate line at all. The structural zero is the scalar's plain constant, not its value
-/// channel (`SpanLocate::plain_constant`).
+/// **An image whose zero coefficients move lies on the line it lies on in
+/// the plain build** ([`Pcurve::coordinate_line`]), **and the line held at a
+/// parameter moves as the image does there**
+/// ([`Pcurve::coordinate_line_at`]): at `Dual`, an image whose held channel
+/// has a moving `cos`, `sin` or linear term, against a central difference of
+/// the image itself at the same parameter. Where none moves, the value is
+/// the constant's own at every parameter.
 ///
-/// Red under a reading of the value channel (`unasked_ends`): the
-/// image then reads as the column `u = 1`.
+/// Red under a line chosen by a tangent, and under the constant's own
+/// tangent for the held value.
 #[test]
-fn a_dual_linear_term_that_moves_with_the_parameter_is_not_held() {
-    use geom_brep::Channel;
+fn a_zero_that_moves_holds_the_plain_builds_line_and_moves_it() {
+    use geom_brep::{Channel, ChartAxis};
     use geom_core::Dual;
-    let k = |x: f64| Dual::constant(x);
-    let p = Pcurve::<Dual<f64>>::Harmonic {
-        u: Channel::Free {
-            c: k(1.0),
-            a: k(0.0),
-            b: k(0.0),
-            l: Dual::new(0.0, 1.0),
-        },
-        v: Channel::Free {
-            c: k(0.0),
-            a: k(0.0),
-            b: k(0.0),
-            l: k(1.0),
-        },
-    };
-    let held = p.coordinate_line();
-    assert!(
-        held.is_none(),
-        "u = 1 + s·t moves with the parameter s, yet reads as held: {:?}",
-        held.map(|h| (h.line.axis, h.line.value.value))
-    );
+    // How the held channel's `c`, `cos`, `sin` and linear terms move.
+    let moves = [
+        [0.3, 0.0, 0.0, 0.0],
+        [0.3, 0.7, 0.0, 0.0],
+        [0.0, 0.0, -0.4, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+        [0.3, 0.7, -0.4, 1.0],
+    ];
+    for [dc, da, db, dl] in moves {
+        for axis in [ChartAxis::U, ChartAxis::V] {
+            fn image<T: geom_core::spline::SpanLocate>(
+                axis: ChartAxis,
+                at: impl Fn(f64, usize) -> T,
+            ) -> Pcurve<T> {
+                let held = Channel::Free {
+                    c: at(1.0, 0),
+                    a: at(0.0, 1),
+                    b: at(0.0, 2),
+                    l: at(0.0, 3),
+                };
+                let moving = Channel::Free {
+                    c: T::zero(),
+                    a: T::zero(),
+                    b: T::zero(),
+                    l: T::one(),
+                };
+                match axis {
+                    ChartAxis::U => Pcurve::Harmonic { u: held, v: moving },
+                    ChartAxis::V => Pcurve::Harmonic { u: moving, v: held },
+                }
+            }
+            let rates = [dc, da, db, dl];
+            let p = image(axis, |x, i| Dual::new(x, rates[i]));
+            let line = p.coordinate_line().expect("the plain build's line").line;
+            assert!(line.axis == axis && line.value.value == 1.0, "{rates:?}");
+            for t in [0.0, 0.6, 2.5] {
+                let at = p.coordinate_line_at(Dual::constant(t)).expect("a line");
+                let (h, stands) = (1e-4, |s: f64| {
+                    let q = image(axis, |x, i| x + s * rates[i]).eval(t);
+                    match axis {
+                        ChartAxis::U => q.x,
+                        ChartAxis::V => q.y,
+                    }
+                });
+                let rate = (stands(h) - stands(-h)) / (2.0 * h);
+                assert!(
+                    at.axis == axis
+                        && at.value.value == 1.0
+                        && (at.value.deriv - rate).abs() < 1e-11,
+                    "{rates:?} at {t}: {:?} against {rate}",
+                    at.value
+                );
+                if [da, db, dl] == [0.0; 3] {
+                    assert_eq!(at.value.deriv, line.value.deriv);
+                }
+            }
+        }
+    }
 }
 
 /// **A zero that does not certify holds no line**: `sqrt([-1, 0])` has
