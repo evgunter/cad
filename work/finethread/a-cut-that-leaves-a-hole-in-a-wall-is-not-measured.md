@@ -38,7 +38,7 @@ order does not say. A test holds a window's volume to a closed form.
 
 ## Closed
 
-`topo::props::quad_lane`'s `stepped_wall` measures a wall of any number of
+`topo::props::quad_lane`'s `screw_wall` (`stepped_wall` above) measures a wall of any number of
 loops of rows and columns. `region_parts` shows first that they bound one
 region, by comparing the lines, each one exact number: no loop meets itself
 or another, one holds all the rest and runs the other way round from them,

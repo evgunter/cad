@@ -34,6 +34,15 @@ comparisons: `region_parts` makes them already. What those two readers ask
 besides is a gap between two loops in metres against the band, and a deck,
 which on a wall that is not closed is none.
 
+**Two proofs of one statement.** `region_parts`, which the volume rests on,
+compares exact numbers. `chains_bound_a_region`, which tier 3 rests on
+(`crates/topo/src/one_region.rs`), asks each of its statements against the band,
+and takes the outline to be `Face::outer`. They were written apart and can drift.
+Two cases tell them apart on purpose today: a wall whose outline is recorded as
+a ring, and one whose loops stand within the band of each other. Each has its
+right volume and is refused at tier 3. So this is no row about time alone: the
+rows and columns want one reading, which both ask.
+
 ## Done when
 
 A window's place and its clearance are read from its rows and columns where
