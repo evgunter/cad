@@ -1,0 +1,30 @@
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 1708b50eaca..9d1eca0fbee 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -1071,6 +1071,25 @@ pub mod test_support {
+     ///
+     /// As [`crate::mass_properties`].
+     pub use crate::props::raw_door::measure_body as measure_unvalidated;
++    /// probe
++    #[allow(clippy::unwrap_used)]
++    pub fn rv_swap_outer(body: &mut crate::Body<f64>, face: crate::FaceKey) {
++        let f = body.get_face_mut(face).unwrap();
++        let outer = f.outer;
++        f.outer = core::mem::replace(&mut f.rings[0], outer);
++    }
++    /// probe
++    #[allow(clippy::unwrap_used)]
++    pub fn rv_move_ring(body: &mut crate::Body<f64>, from: crate::FaceKey, to: crate::FaceKey) {
++        let r = body.get_face_mut(from).unwrap().rings.remove(0);
++        body.get_face_mut(to).unwrap().rings.push(r);
++        body.get_loop_mut(r).unwrap().face = to;
++    }
++    /// probe
++    #[must_use]
++    pub fn rv_region(body: &crate::Body<f64>, band: geom_core::Band) -> String {
++        format!("{:?}", crate::one_region::region_errors(body, band, &[], &[]))
++    }
+ 
+     pub use crate::props::raw_door::question_work;
+ 
