@@ -4394,6 +4394,54 @@ impl Node {
             inner: d::Node::clearance(super::measure::sited(a)?, super::measure::sited(b)?, bounds),
         })
     }
+
+    /// **A recorded requirement that `body` releases along `pull`**
+    /// (DRAFT-DESIGN DR6): some mould in two parts, opening along the
+    /// pull, lets it go. `body` and `pull` are read as `draft` reads its
+    /// target and its pull. It has no bound. Whether the body releases
+    /// does not turn on which way the pull runs, but whether it is decided
+    /// can.
+    ///
+    /// `Value.assertion` answers it: `"Holds"`; `"Violated"`, with the
+    /// line that shows it on `undercut`; or `"NotDecided"`, with `holds`
+    /// `None` and why on `reason`.
+    #[staticmethod]
+    fn releases(body: BodyArg, pull: super::pose::PoseArg) -> Self {
+        Self {
+            inner: d::Node::releases(body.read(), pull.read()),
+        }
+    }
+
+    /// **A recorded requirement that faces lean from `pull` by at least
+    /// `angle` at every point** (DRAFT-DESIGN DR6): the angle `draft`
+    /// leaves a wall at, so one variable can serve both. `faces` is face
+    /// names of `body` as TEXT, or `None` for every face it has.
+    ///
+    /// `Value.assertion` answers it: `"Holds"`; `"Violated"`,
+    /// with a face that falls behind on `short`, of which another may fall
+    /// behind by more, up to about a quarter; or `"NotDecided"`, with
+    /// `holds` `None` and why on `reason`. A claim of no faces is refused
+    /// at the insert (`selection_shape`), and one at an angle that is not
+    /// from 0 to below 90 degrees fails its node (`least_draft`).
+    ///
+    /// `angle` is the node's `least_draft` slot, `faces` its `leaning`
+    /// slot and `pull` its `pull` slot, moved by `DocEdit.set_param`.
+    #[staticmethod]
+    fn least_draft(
+        py: Python<'_>,
+        body: BodyArg,
+        faces: Option<Vec<String>>,
+        pull: super::pose::PoseArg,
+        angle: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        let angle = slot_expr(py, d::SlotId::LeastDraft, &angle)?;
+        let faces = faces
+            .map(|names| names.iter().map(|text| name_from_text(text)).collect())
+            .transpose()?;
+        Ok(Self {
+            inner: d::Node::least_draft(body.read(), faces, pull.read(), angle),
+        })
+    }
 }
 
 /// A document-level parameter name (guide §3.2): one identifier, the

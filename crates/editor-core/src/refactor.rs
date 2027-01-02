@@ -3176,6 +3176,19 @@ fn remap_node(
                 bounds: bounds.clone(),
             })
         }
+        Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+            Node::Assertion(crate::measure::Claim::Releases {
+                body: rd(crate::OperandSlot::Released, *body)?,
+                pull: pull.try_map(|&r| rd(crate::OperandSlot::Pull, r))?,
+            })
+        }
+        Node::Assertion(crate::measure::Claim::LeastDraft { faces, pull, angle }) => {
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces: rd(crate::OperandSlot::Leaning, *faces)?,
+                pull: pull.try_map(|&r| rd(crate::OperandSlot::Pull, r))?,
+                angle: *angle,
+            })
+        }
     })
 }
 

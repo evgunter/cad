@@ -138,7 +138,8 @@ pub const fn var_kind_tag(kind: pncad::document::VarKind) -> &'static str {
 /// ([`var_kind_tag`]), `placeable` (a body or a list of bodies),
 /// `measured` (what a measure's reference reads: a body, a face, an
 /// edge or a vertex), `cleared` (what a clearance assertion's seat
-/// reads: a body or a face), `number` (what a value claim's bound
+/// reads: a body or a face), `leaning` (what a least draft's claim is
+/// of: a body or a selection of faces), `number` (what a value claim's bound
 /// reads, at its value's dimension), or the word of what a pose definition's
 /// read admits ([`pose_admits_tag`]).
 pub const fn slot_kind_tag(kind: pncad::document::SlotKind) -> &'static str {
@@ -148,6 +149,7 @@ pub const fn slot_kind_tag(kind: pncad::document::SlotKind) -> &'static str {
         K::Placeable => "placeable",
         K::Measured(_) => "measured",
         K::Cleared => "cleared",
+        K::Leaning => "leaning",
         K::Number => "number",
         K::Pose(admits) => pose_admits_tag(admits),
     }

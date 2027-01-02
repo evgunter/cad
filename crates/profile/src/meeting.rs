@@ -10,9 +10,9 @@ use geom_brep::curve_pair::{
     SketchSpanRefusal, SpanEnd, SpanRegion,
 };
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide, UnitVec2};
+use geom_core::{Band, Decide};
 
-use crate::seg::{ArcSpan, Closed, PairRefusal, Seg, SegKind, SharedEnds};
+use crate::seg::{ArcSpan, Closed, PairRefusal, Seg, SegKind, SharedEnds, direction_of};
 use crate::validate::{Meeting, ProfileError};
 
 /// **Why how two segments meet was not read**, and no margin says how far
@@ -85,7 +85,8 @@ impl PairUnread {
 }
 
 /// **`seg` as a span of its plane**, its vertices verbatim: the one
-/// lowering, by the kind the segment was classified as. A full turn has no
+/// lowering, by the kind the segment was classified as, with what the segment's checks
+/// showed of its own ends ([`crate::seg::Landed`]). A full turn has no
 /// ends, its vertex joining the carrier to itself.
 fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     let (a, b) = (seg.a, seg.b);
@@ -93,18 +94,24 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
         // `Gate::VertexSeparation` decided the chord a length, so it has a
         // direction.
         SegKind::Line => {
-            let (director, length) = UnitVec2::chord(seg.chord);
+            let (director, length) = direction_of(seg.chord);
             let line = SketchLine::along(a, director, length);
             (Ok(SketchSpan::line(&line, b)), false)
         }
         SegKind::Arc(g) => (
-            SketchSpan::arc(a, b, g.arc),
+            SketchSpan::arc_seamed(a, b, g.arc, direction_of(a - g.arc.centre).0),
             matches!(g.span, ArcSpan::FullTurn),
         ),
         SegKind::Ellipse(g) => (SketchSpan::ellipse(a, b, g.ellipse), g.full_turn),
     };
     let span = span.map_err(|why| PairRefusal::Unread(PairUnread::Span(why)))?;
-    Ok(if whole { span.endless() } else { span })
+    if whole {
+        return Ok(span.endless());
+    }
+    Ok(match seg.landed {
+        Some(landed) => span.landing_within(landed.zeros()),
+        None => span,
+    })
 }
 
 /// **Where each segment of a profile can lie**, read once a segment, so that the
@@ -241,7 +248,32 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 ///   and ε; one between two ellipse arcs, since it has no reading along an ellipse;
 ///   and a touch
 ///   ([row](../../../work/ovoid/a-corners-own-crossing-is-refused-by-the-plane-reader.md)).
+///
+/// **A pair found clear leaves nothing undecided on the record.** The reader clears a
+/// pair only by proofs that hold at every member of a box. On the way it tries roads
+/// that a wide box leaves open, and goes past them: a leg read whole before the half of
+/// it beside the corner, the carriers before the spans. A subdivision takes what is open
+/// on the record as its cue to split, and no split changes this answer: each member is
+/// read clear too (`boxed_joint_fuzz`). A pair that
+/// meets, or that is refused, keeps what it left open: a member may meet in another way,
+/// and a refusal rests on it. What is dropped is what the numbers left undecided: a mark
+/// that a question went unread stays, and a subdivision then splits for nothing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a clear pair's proofs hold at every member, past the roads that a box left open; any other outcome is spliced whole"
+)]
 pub(crate) fn read<T: StoresFoot>(
+    s1: &Seg<T>,
+    s2: &Seg<T>,
+    shared: &[SharedEnds],
+    band: Band,
+) -> Result<Meeting, PairRefusal> {
+    geom_core::k_stats::sealed(|| read_whole(s1, s2, shared, band))
+        .splice_where(|read| !matches!(read, Ok(Meeting::Clear)))
+}
+
+/// [`read`], with every reading on the record.
+fn read_whole<T: StoresFoot>(
     s1: &Seg<T>,
     s2: &Seg<T>,
     shared: &[SharedEnds],

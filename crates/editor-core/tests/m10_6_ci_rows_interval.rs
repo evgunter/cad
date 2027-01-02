@@ -601,6 +601,13 @@ fn every_registered_assertion_holds_over_the_certified_leaves_within_budget() {
                         node.0,
                         report.render()
                     ),
+                    AssertionVerdict::Releases(_) | AssertionVerdict::LeastDraft(_) => assert_eq!(
+                        verdict.holds(),
+                        Some(true),
+                        "{}: claim node {} over a certified leaf: {verdict:?}",
+                        entry.name,
+                        node.0
+                    ),
                 }
             }
         }
