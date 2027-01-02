@@ -349,11 +349,13 @@ fn a_start_on_an_edges_line_past_its_end_still_reads_its_side() {
     assert!(matches!(read, Ok(Some(Strict::Out))), "{read:?}");
 }
 
-/// **A ray that meets an edge at its own start reads no side.**
+/// **A ray that meets an edge at its own start grazes it**, at every ε: how far
+/// the start stands off the edge's line is read as a distance, so no rounding
+/// over the lines' angle leaves it unsettled.
 #[test]
 fn a_ray_that_starts_on_an_edge_reads_no_side() {
     let read = from_the_edges_line(0.5);
-    assert!(read.is_err(), "{read:?}");
+    assert!(matches!(read, Err(RayFault::Graze)), "{read:?}");
 }
 
 /// A brick, a start a few bands from one of its edges, and the ray of the
