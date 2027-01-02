@@ -43,7 +43,7 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 // `Tol` is here for a different reason one rung down: it is the first
 // argument of every authoring call that decides anything, and a
 // prelude that cannot name it is a prelude you cannot author from.
-// `Tol::witness()` is the one line a program writes before modelling
+// `Tol::try_witness()` is the one line a program writes before modelling
 // — see `crate::tolerance`.
 //
 // **`BandField` is NOT here, and that is a measured decision, not an
