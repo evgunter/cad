@@ -12,8 +12,8 @@ use crate::fixture::{self, ang, len};
 use editor_core::test_support::{AnyEvaluate, evaluate_any};
 use editor_core::{
     CancelToken, CapEnd, Coord, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula,
-    FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, SitedRef, TargetAxis, UnitSym, VarName, apply,
+    FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
+    SitedRef, TargetAxis, UnitSym, VarName, apply,
 };
 use geom_core::{Dual64, Tol};
 
@@ -28,15 +28,7 @@ fn insert(doc: &ProfileDoc, edit: DocEdit<ProfileProgram>) -> ProfileDoc {
 }
 
 fn polygon(pts: &[(f64, f64)]) -> LoopProgram<Formula> {
-    let at = |&(x, y): &(f64, f64)| [len(x), len(y)];
-    let mut steps = vec![ProgramStep::At(at(&pts[0]))];
-    steps.extend(
-        pts[1..]
-            .iter()
-            .map(|p| ProgramStep::LineTo(ProgramTarget::Point(at(p)))),
-    );
-    steps.push(ProgramStep::LineTo(ProgramTarget::Start));
-    LoopProgram::Chain(steps)
+    LoopProgram::polygon(pts.iter().copied()).expect("finite corners")
 }
 
 fn disc(x: f64, y: f64, r: f64) -> LoopProgram<Formula> {
