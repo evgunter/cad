@@ -2,8 +2,10 @@
 id: a-chord-minted-over-a-box-stalls-on-its-ellipses-limb-at-any-useful-width
 kind: issue
 title: A cut's chord whose ellipse crosses a wall's seam is refused over any box wider than about eps, on SectionLimbRead::HullSup
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2027-01-02
+pr: 11896
 priority: P2
 cost: M
 ---
@@ -31,3 +33,9 @@ cause is not looked at.
 (0.7, 0.4), which crosses the seam too, refuses a chord only at +-1e-5, on
 `CertifyRead::EndpointEnd` at 1.1e-9 against 1e-9. That narrows with the box, and
 at +-1e-6 the chords mint.
+
+## Cured by PR 11896
+
+The pose above, a lean of 0.1 at azimuth 0.4, splits at +-1e-6 and +-1e-5 with nothing open, on the verdicts of its witness. What stays is
+the other pose, (0.7, 0.4), a lean of 0.7, at +-1e-5:
+`work/boxwidth/a-tilted-cuts-chord-leaves-its-end-undecided-over-a-height-of-ten-microns.md`.
