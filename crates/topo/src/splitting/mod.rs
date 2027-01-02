@@ -724,6 +724,9 @@ pub enum SplitReduceError {
     /// are neither decided to cross at an angle nor decided tangent over its
     /// extent, or it is no longer than its ends stand off them. Its own slope
     /// is not certified, and is not read in their place.
+    ///
+    /// A corner takes the slope of an edge that is merely too short for its
+    /// faces to tell, and does not refuse so for it.
     EdgeDirectionUnread {
         /// The edge.
         edge: EdgeKey,

@@ -17,8 +17,7 @@ corner, for check 9's pinch corners, a loop's crossings
 corners. A spline's direction there is its two faces', as everywhere
 (`star::Departure`). Where the two faces are of kinds that say one and do not
 decide it, an edge a few ε long between them or one between two faces nearly
-tangent there, the Boolean and the splitter refuse the corner. These readers
-cannot yet: a side with no departure is passed over in silence (`Unsided`), so
+tangent there, tier 3′ leaves the touch open. These readers cannot yet: a side with no departure is passed over in silence (`Unsided`), so
 a crossing at it would go unreported. So the fitted slope stands there
 (`Departure::or_by_slope`), as it did for every spline edge.
 
