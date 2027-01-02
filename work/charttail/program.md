@@ -2,7 +2,7 @@
 id: charttail
 kind: program
 title: CHARTTAIL — the chart boundary and its consumers, after CHART's P0 and P1 rows: the region doors' copies, the census's region door, refusals that name their chart and decision, and the docs pcurves outgrew
-status: active
+status: ready
 opened: 2026-10-24
 group: kernel/topo/certify
 prefix: charttail/
@@ -24,8 +24,8 @@ remains:
   spelled three times, the region legs spelling a circle and a line
   beside `Curve3`, and the azimuth inf arm's two homes (CHART's last
   three rows);
-- the census's region door: `declared_pair_overlap`'s gates and conic
-  trims, and the planar face with a conic trim that has no region door;
+- the census's region door: `declared_pair_overlap`'s gates, and the flat
+  face in another's hole that it refuses;
 - refusals that name their chart by string, mint an Indeterminate after
   a definite sign, or end without the decision they come from;
 - the certificates' metres enclosures and roundings;

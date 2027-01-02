@@ -29,6 +29,14 @@ A higher-order area rule (the flux's Taylor remainder has one; the area's Lipsch
 
 (2026-12-24) Banded P3: a wider area bracket on one-span faces, sound, with the flux unmoved.
 
+## The rational half is met (CANAL, `canal/band-measure`, 2026-12-24)
+
+A rational cell of degree at most four is read by the high-order rule of
+`props/quad/ellipse.rs`, whose area is no wider than the grid's and
+usually ten times narrower or more. It is of second order without a kink,
+since it takes the root out: `|M| = (|M|²/σ + σ)/2 − (|M| − σ)²/(2σ)`.
+What is left of this row is the polynomial lane, and the cells that the
+rule declines.
 ## Since `quad/area-refines` (2026-12-26)
 
 **The area half is answered.** The pad of a whole cell takes the mean distance

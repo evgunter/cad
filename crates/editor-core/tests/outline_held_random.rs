@@ -47,15 +47,15 @@ test_utils::gated_to![
 use crate::corpus::eval;
 use crate::fixture::{self, ang, insert, len, len2};
 use editor_core::{
-    AuthoredNode, Dimension, DocEdit, DrawnOn, Formula, LoopProgram, Node, NodeErrorKind,
-    NodeStanding, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepId,
-    TraceCrossing, TracePassage, TraceSense, VarId, load, save,
+    AuthoredNode, Dimension, DocEdit, DrawnOn, Formula, LoopEntry, LoopProgram, Node,
+    NodeErrorKind, NodeStanding, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, StepId, TraceCrossing, TracePassage, TraceSense, VarId, load, save,
 };
 use geom_core::{Interval, Point2, Tol};
 use profile::path::prefix::{Short, read_loop, read_path};
 use profile::{
-    ArcData, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, ProfileError, ReplayErrorKind,
-    SketchPlane, Step, Target, Vocabulary, chain_shape,
+    ArcData, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction,
+    ProfileError, ReplayErrorKind, SketchPlane, Step, Target, Vocabulary, chain_shape,
 };
 use test_utils::fuzz::Rng;
 
@@ -69,6 +69,22 @@ fn target(r: &mut Rng) -> Target<f64> {
         0 => Target::Start,
         1 => Target::StartArriving,
         _ => Target::Point(point(r)),
+    }
+}
+
+/// [`target`], with a direction it is arrived at along.
+fn directed(r: &mut Rng) -> DirectedTarget<f64> {
+    let dir = match r.below(2) {
+        0 => Direction::Angle((r.below(8) as f64) * core::f64::consts::FRAC_PI_4),
+        _ => Direction::Toward {
+            dx: r.below(3) as f64 - 1.0,
+            dy: r.below(3) as f64 - 0.5,
+        },
+    };
+    match target(r) {
+        Target::Point(p) => DirectedTarget::Point { p, dir },
+        Target::Start => DirectedTarget::Start { dir },
+        Target::StartArriving => DirectedTarget::StartArriving,
     }
 }
 
@@ -110,7 +126,10 @@ fn arc(r: &mut Rng) -> ArcData<f64> {
 fn any_recorded(r: &mut Rng) -> Step<f64> {
     let radius = r.range(0.1, 1.0);
     match r.below(20) {
-        0 => Step::At(point(r)),
+        0 => match r.below(2) {
+            0 => Step::Start(point(r)),
+            _ => Step::At(point(r)),
+        },
         1 => Step::Angle((r.below(8) as f64) * core::f64::consts::FRAC_PI_4),
         2 => Step::Toward {
             dx: r.below(3) as f64 - 1.0,
@@ -122,7 +141,7 @@ fn any_recorded(r: &mut Rng) -> Step<f64> {
         6 => Step::Line(r.range(0.5, 5.0)),
         7..=10 => Step::LineTo(target(r)),
         11 => Step::ArcTo(ArcData::End { target: target(r) }),
-        12 => Step::ArcOnto(target(r)),
+        12 => Step::ArcOnto(directed(r)),
         13 => Step::ArcTo(arc(r)),
         14 => Step::Fillet { radius },
         15 => Step::FilletArc {
@@ -273,7 +292,7 @@ fn base() -> Base {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &read,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let on = DrawnOn {
@@ -285,23 +304,26 @@ fn base() -> Base {
 }
 
 impl Base {
-    fn loops(&self, shape: Shape, chains: &Chains) -> Vec<LoopProgram<Formula>> {
-        let mut loops: Vec<_> = (chains.iter())
-            .map(|steps| LoopProgram::Chain(steps.iter().map(|s| s.0.clone()).collect()))
+    fn loops(&self, shape: Shape, chains: &Chains) -> Vec<LoopEntry<Formula>> {
+        let mut loops: Vec<_> = (chains.iter().enumerate())
+            .map(|(at, steps)| {
+                let body = LoopProgram::Chain(steps.iter().map(|s| s.0.clone()).collect());
+                if shape.block && at == 0 {
+                    let index = Formula::var(self.index, Dimension::Count);
+                    LoopEntry::Each { index, body }
+                } else {
+                    body.into()
+                }
+            })
             .collect();
-        if shape.block {
-            let body = Box::new(loops[0].clone());
-            let index = Formula::var(self.index, Dimension::Count);
-            loops[0] = LoopProgram::Each { index, body };
-        }
-        loops.extend(
-            (shape.circles.iter()).map(|&centre| LoopProgram::CircleSplit {
+        loops.extend((shape.circles.iter()).map(|&centre| {
+            LoopEntry::Drawn(LoopProgram::CircleSplit {
                 centre: len2(centre),
                 radius: len(1.0),
                 n: 3,
                 phase: ang(0.0),
-            }),
-        );
+            })
+        }));
         loops
     }
 
@@ -457,10 +479,7 @@ fn answers(
         },
         (Owed::Chain(at, short), Some(said)) => {
             let owed = among(&closed);
-            if short.is_unfinished()
-                && !matches!(said.0, ProfileError::MultipleOuterLoops { .. })
-                && owed.as_ref().is_some_and(|owed| same(said.clone(), owed))
-            {
+            if short.is_unfinished() && owed.as_ref().is_some_and(|owed| same(said.clone(), owed)) {
                 return Ok(State::Beside);
             }
             Err(format!(
@@ -484,7 +503,6 @@ fn answers(
             }
             if short.is_unfinished()
                 && let Some((e, _)) = among(&closed)
-                && !matches!(e, ProfileError::MultipleOuterLoops { .. })
             {
                 return Err(format!("it is unfinished only, and its closed loops: {e}"));
             }
@@ -559,14 +577,24 @@ fn shelled(
     let Some(Node::Profile(held)) = doc.node(outline) else {
         panic!("the outline is a profile")
     };
-    let pieces: Vec<_> = held.structure().ok()?.into_iter().flatten().collect();
+    let pieces: Vec<_> = held
+        .partition()
+        .ok()?
+        .possible_pieces()
+        .iter()
+        .cloned()
+        .collect();
     if pieces.is_empty() {
         return None;
     }
     let piece = pieces[r.below(pieces.len())].clone();
     let wall = fixture::fname(extrude, editor_core::RoleSeg::Lateral(piece.into()));
     let shell = DocEdit::InsertNode {
-        node: Box::new(Node::shell(extrude, len(0.01), vec![wall])),
+        node: Box::new(Node::shell(
+            extrude,
+            len(0.01),
+            crate::fixture::flat(vec![wall]),
+        )),
         fresh: Vec::new(),
     };
     doc.apply(&shell, Tol::witness())
@@ -584,8 +612,8 @@ fn short(path: bool, steps: &[Step<f64>]) -> Option<Box<Short>> {
     }
 }
 
-/// The steps a chain is ended with: each that closes first, then points
-/// all round, near and far.
+/// The steps a chain is ended with: each that closes first, `start` for
+/// a chain of no steps, then points all round, near and far.
 fn ends(path: bool) -> Vec<Step<f64>> {
     let mut ends = Vec::new();
     if !path {
@@ -599,10 +627,15 @@ fn ends(path: bool) -> Vec<Step<f64>> {
                 target: Target::Start,
                 b: 0.4,
             }),
-            Step::ArcOnto(Target::StartArriving),
+            Step::ArcOnto(DirectedTarget::StartArriving),
         ]);
     }
-    ends.extend([Step::Line(1.5), Step::Line(20.0), Step::Tangent]);
+    ends.extend([
+        Step::Start(Point2::new(0.0, 0.0)),
+        Step::Line(1.5),
+        Step::Line(20.0),
+        Step::Tangent,
+    ]);
     for side in [ArcSide::Left, ArcSide::Right] {
         for r in [0.7, 6.0, 40.0] {
             ends.push(Step::ArcTo(ArcData::Sweep {
@@ -653,14 +686,14 @@ fn ended(path: bool, steps: &[Step<f64>], deep: usize) -> Option<Vec<Step<f64>>>
     None
 }
 
-/// Whether `steps` hold a fillet or an arc onto a point that is not drawn
-/// yet: the side it waits for may be one that no value of it can take.
+/// Whether `steps` hold a fillet that is not drawn yet: the side it waits
+/// for may be one that no value of it can take.
 fn waits(path: bool, steps: &[Step<f64>]) -> bool {
     let drawn = short(path, steps)
         .and_then(|short| short.prefix)
         .map_or(0, |prefix| prefix.steps);
     (1..).zip(steps).any(|(end, step)| match step {
-        Step::Fillet { .. } | Step::FilletArc { .. } | Step::ArcOnto(_) => end > drawn,
+        Step::Fillet { .. } | Step::FilletArc { .. } => end > drawn,
         // The last step drawn may be one of these by its arc alone.
         Step::ArcFillet { .. } | Step::ArcFilletArc { .. } => end >= drawn,
         _ => false,
@@ -825,11 +858,11 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
 #[test]
 fn each_state_is_said_of_a_written_outline() {
     let to = |x, y| written(Step::LineTo(Target::Point(Point2::new(x, y))));
-    let at = |x, y| written(Step::At(Point2::new(x, y)));
+    let start = |x, y| written(Step::Start(Point2::new(x, y)));
     let home = || written(Step::LineTo(Target::Start));
     let square = || {
         vec![
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(2.0, 0.0),
             to(2.0, 2.0),
             to(0.0, 2.0),
@@ -850,7 +883,7 @@ fn each_state_is_said_of_a_written_outline() {
         ..shape
     };
     let bowtie = vec![
-        at(0.0, 0.0),
+        start(0.0, 0.0),
         to(2.0, 2.0),
         to(2.0, 0.0),
         to(0.0, 2.0),
@@ -860,7 +893,7 @@ fn each_state_is_said_of_a_written_outline() {
     // from a direction bound along it, or off it.
     let quarter = |heading, spec| {
         vec![
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             written(Step::Angle(heading)),
             written(Step::ArcTo(spec)),
             to(0.0, 1.0),
@@ -894,11 +927,15 @@ fn each_state_is_said_of_a_written_outline() {
         (
             State::OutOfOrder,
             shape,
-            vec![at(0.0, 0.0), written(Step::Line(1.0))],
+            vec![start(0.0, 0.0), written(Step::Line(1.0))],
         ),
-        (State::Geometry, shape, vec![at(0.0, 0.0), to(0.0, 0.0)]),
+        (State::Geometry, shape, vec![start(0.0, 0.0), to(0.0, 0.0)]),
         (State::Beside, crossing, open()),
-        (State::FromThePen, shape, vec![at(0.0, 0.0), from_the_pen]),
+        (
+            State::FromThePen,
+            shape,
+            vec![start(0.0, 0.0), from_the_pen],
+        ),
     ]
     .into_iter()
     .chain(along)

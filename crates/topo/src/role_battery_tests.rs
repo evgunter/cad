@@ -538,7 +538,7 @@ fn the_certificate_is_open_where_the_sum_decides() {
     let body = crate::transform_rigid(&seamless_drum::<f64>(r, 1.0, tol), &turn).unwrap();
     let shell = body.shells().next().unwrap().0;
     let faces = body.get_shell(shell).map_or(&[][..], |s| &s.faces[..]);
-    let sum = SignCertificate::at_round_zero(
+    let sum = SignCertificate::first_read(
         &body,
         faces,
         band,

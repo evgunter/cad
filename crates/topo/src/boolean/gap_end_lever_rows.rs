@@ -333,7 +333,7 @@ fn a_partner_edges_gap_end_off_a_bisector_plane_is_its_vertexs() {
     let (sections, _) = crate::boolean::glue::section_door(
         &crate::face_boxes::Indexed::fresh(&y, band()),
         &crate::face_boxes::Indexed::fresh(&other, band()),
-        &crate::boolean::Glue::none(),
+        (&crate::boolean::Glue::none(), &[]),
         <f64 as crate::props::AtRestPolicy>::ssi_lane(),
         band(),
     );
@@ -360,17 +360,15 @@ fn a_windowed_end_names_no_vertex() {
     let b = band();
     let diag = f64::midpoint(b.zero(), b.escalate())
         .sign_within(b)
-        .unwrap_err();
+        .unwrap_err()
+        .named(geom_core::test_support::StandIn::Reading.erased());
     let keys = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
     let (u, v) = {
         let mut vs = keys.vertex_points().map(|(k, _)| k);
         (vs.next().unwrap(), vs.next().unwrap())
     };
     let face = face_facing(&keys, 1.0);
-    let line = geom::Curve3::line(
-        Point3::origin(),
-        geom_core::UnitVec3::squared(Vec3::unit_x()),
-    );
+    let line = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::along(Vec3::unit_x()));
     let (round, side) = wall(1.0, 1.0, 1.2, (-1.0, 1.0));
     let surface = round.proven_face(side).expect_described().clone();
     let whole = EdgeEnds::of(Operand::A, (face, VertexFaceRead::Curved), [u, v]);

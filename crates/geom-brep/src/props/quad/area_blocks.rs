@@ -83,13 +83,13 @@ pub(super) struct Density<'a> {
     grids: Grids<'a>,
     /// The quotient statement over the whole rectangle, where the lane has
     /// formed it for its flux.
-    given: Option<&'a MeasureCells>,
+    given: Option<&'a MeasureCells<'a>>,
     /// The statement of each knot-span cell a block was bounded in.
-    formed: core::cell::RefCell<std::collections::BTreeMap<(usize, usize), Formed>>,
+    formed: core::cell::RefCell<std::collections::BTreeMap<(usize, usize), Formed<'a>>>,
 }
 
 /// One knot-span cell's quotient statement, or why it has none.
-type Formed = Result<Rc<MeasureCells>, PropsError>;
+type Formed<'a> = Result<Rc<MeasureCells<'a>>, PropsError>;
 
 /// The derivative grids a density's point reads are taken off.
 #[derive(Clone, Copy)]
@@ -136,7 +136,7 @@ impl<'a> Density<'a> {
     }
 
     /// The same density, its statement the one its flux has formed.
-    pub(super) fn measured_by(self, measure: &'a MeasureCells) -> Self {
+    pub(super) fn measured_by(self, measure: &'a MeasureCells<'a>) -> Self {
         Self {
             given: Some(measure),
             ..self
@@ -278,12 +278,12 @@ impl<'a> Density<'a> {
 
 /// A quotient statement a density reads.
 enum Statement<'a> {
-    Given(&'a MeasureCells),
-    Formed(Rc<MeasureCells>),
+    Given(&'a MeasureCells<'a>),
+    Formed(Rc<MeasureCells<'a>>),
 }
 
 impl Statement<'_> {
-    fn get(&self) -> &MeasureCells {
+    fn get(&self) -> &MeasureCells<'_> {
         match self {
             Self::Given(measure) => measure,
             Self::Formed(measure) => measure,
@@ -513,6 +513,9 @@ struct Block {
     pieces: usize,
     /// The work of reading it.
     work: usize,
+    /// Whether the high-order rule read it ([`AreaSource::served`]), whole.
+    /// It is cut in halves that the same rule reads.
+    by_rule: bool,
 }
 
 impl Block {
@@ -604,13 +607,21 @@ impl EndsMove {
     }
 }
 
+/// What a rule of its own reads of the area over `u × v`, and the work.
+pub(super) type Served<'a> = dyn Fn((f64, f64), (f64, f64)) -> (Option<Interval>, usize) + 'a;
+
 /// Where a [`FaceArea`] is read from.
-pub(super) struct AreaSource<'a> {
+pub(super) struct AreaSource<'a, 's> {
     pub(super) density: Density<'a>,
+    /// **The high-order rule of a rational chart** ([`super::ellipse`]): the
+    /// area over a part of one knot-span cell where the rule serves it, and
+    /// the work of finding out. `None` where there is none. It reads a cell
+    /// that the face covers whole, far narrower than blocks do.
+    pub(super) served: Option<&'s Served<'s>>,
     /// The region at a number of pieces an image; `None` for a face that is
     /// its chart rectangle whole.
     #[allow(clippy::type_complexity)]
-    pub(super) region: Option<&'a dyn Fn(usize) -> Result<Region, PropsError>>,
+    pub(super) region: Option<&'s dyn Fn(usize) -> Result<Region, PropsError>>,
     /// The pieces an image of the first reading's polygon.
     pub(super) pieces: usize,
     /// [`FaceArea`]'s `rest`.
@@ -620,7 +631,7 @@ pub(super) struct AreaSource<'a> {
 /// The regions a reading has built, by their pieces an image.
 type Regions = std::collections::BTreeMap<usize, Option<Rc<Region>>>;
 
-impl AreaSource<'_> {
+impl AreaSource<'_, '_> {
     /// The region at `pieces`, built once a reading.
     fn region_at(
         &self,
@@ -638,12 +649,51 @@ impl AreaSource<'_> {
         Ok(region)
     }
 
-    /// **The first reading**: every knot span the rectangle meets in
+    /// The block `u × v` of one knot-span cell as the rule reads it, `None`
+    /// where it declines it or there is none; the work goes on `spent`.
+    fn by_rule(&self, u: (f64, f64), v: (f64, f64), spent: &mut usize) -> Option<Block> {
+        let (area, work) = self.served?(u, v);
+        *spent = spent.saturating_add(work);
+        let area = area?;
+        // Cut across the longer side of its chart.
+        let along_u = f64::from(u.1 - u.0 >= v.1 - v.0);
+        Some(Block {
+            u,
+            v,
+            grid: (1, 1),
+            area,
+            by: [area.width() * along_u, area.width() * (1.0 - along_u), 0.0],
+            above: 0.5,
+            pieces: self.pieces,
+            work,
+            by_rule: true,
+        })
+    }
+
+    /// **The first reading**: a knot-span cell that the high-order rule serves
+    /// by the rule, and every other one that the rectangle meets in
     /// [`AREA_CELLS_PER_SPAN`] cells each way. A trimmed face's chart is
     /// often a fit of many spans, so its spans share twice that many cells
     /// between them, and each has one at least.
     pub(super) fn read(&self) -> Result<FaceArea, PropsError> {
         let (u0, u1, v0, v1) = self.density.rect.corners();
+        let (knots_u, knots_v) = (self.density.net.knots_u(), self.density.net.knots_v());
+        let mut spent = 0;
+        // By where each span starts, which its blocks are found by.
+        let (spans_u, spans_v) = (
+            range_spans(knots_u.knots(), u0, u1),
+            range_spans(knots_v.knots(), v0, v1),
+        );
+        let mut served: Vec<Block> = Vec::new();
+        for &u in &spans_u {
+            for &v in &spans_v {
+                served.extend(self.by_rule(u, v, &mut spent));
+            }
+        }
+        let is_served = |u: (f64, f64), v: (f64, f64)| {
+            let within = |a: (f64, f64), b: (f64, f64)| b.0 <= a.0 && a.1 <= b.1;
+            served.iter().any(|b| within(u, b.u) && within(v, b.v))
+        };
         let lay = |knots: &[f64], lo: f64, hi: f64| {
             let spans = range_spans(knots, lo, hi);
             let cells = if self.region.is_some() {
@@ -662,24 +712,24 @@ impl AreaSource<'_> {
         let (us, nu) = lay(self.density.net.knots_u().knots(), u0, u1);
         let (vs, nv) = lay(self.density.net.knots_v().knots(), v0, v1);
         let asked: Vec<Block> = (us.iter())
-            .flat_map(|&u| {
-                vs.iter().map(move |&v| Block {
-                    u,
-                    v,
-                    grid: (nu, nv),
-                    area: Interval::zero(),
-                    by: [0.0; 3],
-                    above: 0.5,
-                    pieces: self.pieces,
-                    work: 0,
-                })
+            .flat_map(|&u| vs.iter().map(move |&v| (u, v)))
+            .filter(|&(u, v)| !is_served(u, v))
+            .map(|(u, v)| Block {
+                u,
+                v,
+                grid: (nu, nv),
+                area: Interval::zero(),
+                by: [0.0; 3],
+                above: 0.5,
+                pieces: self.pieces,
+                work: 0,
+                by_rule: false,
             })
             .collect();
-        let mut spent = 0;
         let mut built = Regions::new();
         self.region_at(self.pieces, &mut built)?;
-        let blocks = self.read_blocks(&asked, true, &built, &mut spent)?;
-        if !self.density.is_polynomial() {
+        let mut blocks = self.read_blocks(&asked, true, &built, &mut spent)?;
+        if !self.density.is_polynomial() && !asked.is_empty() {
             let spans = |side: &[(f64, f64)], knots: &KnotVector| {
                 let cells = side.iter().map(|&s| range_cell(knots, s).map(|c| c.span));
                 Ok::<_, PropsError>(
@@ -698,6 +748,7 @@ impl AreaSource<'_> {
             let set_up = W_STATEMENT.saturating_mul(self.density.weights().1);
             spent = spent.saturating_add(statements.saturating_mul(set_up));
         }
+        blocks.extend(served);
         Ok(FaceArea {
             blocks,
             rest: self.rest,
@@ -722,6 +773,7 @@ impl AreaSource<'_> {
         let mut built = Regions::new();
         let mut blocks: Vec<Block> = Vec::with_capacity(held.blocks.len() + picks.len());
         let mut asked: Vec<Block> = Vec::with_capacity(2 * picks.len());
+        let mut spent = 0;
         for (&block, picked) in held.blocks.iter().zip(picked) {
             match block.finer().filter(|_| picked).map(|step| step.finer) {
                 None => blocks.push(block),
@@ -740,13 +792,29 @@ impl AreaSource<'_> {
                         });
                     }
                 }
+                // The halves stand where they are the narrower reading; where
+                // they are not, this is as narrow as the rule reads it.
+                Some(cut) if block.by_rule => {
+                    let halves = block.halves(cut == Finer::U).and_then(|[a, b]| {
+                        let a = self.by_rule(a.u, a.v, &mut spent)?;
+                        Some([a, self.by_rule(b.u, b.v, &mut spent)?])
+                    });
+                    match halves {
+                        Some([a, b]) if (a.area + b.area).width() < block.area.width() => {
+                            blocks.extend([a, b]);
+                        }
+                        _ => blocks.push(Block {
+                            by: [0.0; 3],
+                            ..block
+                        }),
+                    }
+                }
                 Some(cut) => {
                     self.region_at(block.pieces, &mut built)?;
                     asked.extend(block.halves(cut == Finer::U).into_iter().flatten());
                 }
             }
         }
-        let mut spent = 0;
         blocks.extend(self.read_blocks(&asked, false, &built, &mut spent)?);
         Ok(FaceArea {
             blocks,
@@ -1033,6 +1101,26 @@ fn pairs(cuts: &[f64]) -> Vec<(f64, f64)> {
 }
 
 impl FaceArea {
+    /// An area known by another rule, that no step narrows.
+    pub(super) fn known(area: Interval) -> Self {
+        Self {
+            blocks: vec![Block {
+                u: (0.0, 1.0),
+                v: (0.0, 1.0),
+                grid: (1, 1),
+                area,
+                by: [0.0; 3],
+                above: 0.5,
+                pieces: 0,
+                work: 0,
+                by_rule: false,
+            }],
+            rest: 0.0,
+            moved: false,
+            spent: 0,
+        }
+    }
+
     /// The face's area (m²).
     #[must_use]
     pub fn enclosure(&self) -> Interval {
@@ -1368,6 +1456,7 @@ mod tests {
                     rect,
                     [su.as_ref(), sv.as_ref(), None, None, None],
                 ),
+                served: None,
                 region: Some(&refusing),
                 pieces: 1,
                 rest: 0.0,

@@ -13,7 +13,7 @@
 //! so that a downstream name EMBEDS this table's row rather than a
 //! copy of it. An emitter reading an operand wants the `_ref` twin.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use topo::{EdgeKey, FaceKey, VertexKey};
 
@@ -186,7 +186,6 @@ pub struct NameTable {
     forward: BTreeMap<NameRef, Row>,
     reverse: BTreeMap<EntityRef, NameRef>,
     left: BTreeMap<NameRef, Left>,
-    bare: Option<super::placed::Bare>,
     sealed: Sealed,
     said: Said,
     lines: Lines,
@@ -209,7 +208,6 @@ impl core::fmt::Debug for NameTable {
             forward,
             reverse,
             left,
-            bare,
             sealed: _,
             said: _,
             lines: _,
@@ -218,7 +216,6 @@ impl core::fmt::Debug for NameTable {
             .field("forward", forward)
             .field("reverse", reverse)
             .field("left", left)
-            .field("bare", bare)
             .finish_non_exhaustive()
     }
 }
@@ -228,7 +225,8 @@ impl core::fmt::Debug for NameTable {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Left {
     /// The edges that hold a stretch of it, each with whether it holds
-    /// more, as a joined edge or a seam does.
+    /// more, as a joined edge or a seam does, or shares the line with an edge
+    /// that is not listed here ([`Stretch::Shared`]).
     stretches: BTreeMap<EntityRef, bool>,
     /// Whether it has a stretch that no record follows, so that the
     /// stretches are not all of them.
@@ -281,18 +279,22 @@ pub(crate) enum Stretch {
     Part(EdgeKey),
     /// A longer edge that covers a stretch of it.
     Merged(EdgeKey),
+    /// A stretch of it, where another edge has a part of what its name cites
+    /// (names README, N2): the name is not that edge's alone.
+    Shared(EdgeKey),
 }
 
 impl Stretch {
     fn edge(self) -> EdgeKey {
         match self {
-            Self::Whole(e) | Self::Part(e) | Self::Merged(e) => e,
+            Self::Whole(e) | Self::Part(e) | Self::Merged(e) | Self::Shared(e) => e,
         }
     }
 
-    /// Whether that edge holds more than a stretch of the parent.
-    fn holds_more(self) -> bool {
-        matches!(self, Self::Merged(_))
+    /// Whether that edge is more or less than all that the parent's name cites,
+    /// so that the name does not denote it.
+    fn not_all(self) -> bool {
+        matches!(self, Self::Merged(_) | Self::Shared(_))
     }
 }
 
@@ -309,6 +311,19 @@ impl EdgeDescent {
         self.0.entry(parent).or_default().push(to);
     }
 
+    /// This descent, each stretch that is one of `shared` said to be so.
+    pub(crate) fn with_shared(&self, shared: &BTreeSet<EdgeKey>) -> Self {
+        let mut out = self.clone();
+        for to in out.0.values_mut().flatten() {
+            if let Stretch::Whole(e) | Stretch::Part(e) = *to
+                && shared.contains(&e)
+            {
+                *to = Stretch::Shared(e);
+            }
+        }
+        out
+    }
+
     /// The descent through this operation and then through `next`.
     pub(crate) fn then(&self, next: &Self) -> Self {
         let mut out = Self::default();
@@ -316,7 +331,8 @@ impl EdgeDescent {
             for &at in on {
                 for &to in next.0.get(&at.edge()).into_iter().flatten() {
                     let to = match (at, to) {
-                        (Stretch::Merged(_), to) | (_, to @ Stretch::Merged(_)) => {
+                        (Stretch::Merged(_) | Stretch::Shared(_), to)
+                        | (_, to @ (Stretch::Merged(_) | Stretch::Shared(_))) => {
                             Stretch::Merged(to.edge())
                         }
                         (Stretch::Whole(_), to) => to,
@@ -925,6 +941,15 @@ impl NameTable {
         }
     }
 
+    /// Every name that [`Self::denotes`] answers for one entity or a tie, each
+    /// row's and each shortened edge's.
+    pub(crate) fn denoting(&self) -> impl Iterator<Item = &StableName> {
+        (self.forward.keys())
+            .chain(self.left.keys().filter(|&n| !self.forward.contains_key(n)))
+            .map(NameRef::name)
+            .filter(|name| self.denotes(name).is_some())
+    }
+
     /// The edges here that hold a stretch of the shortened edge `name`:
     /// all that its record follows. Empty where there is no record of it.
     pub(crate) fn stretches_of(&self, name: &StableName) -> impl Iterator<Item = &EntityRef> {
@@ -934,29 +959,17 @@ impl NameTable {
             .flat_map(|left| left.stretches.keys())
     }
 
-    /// Whose names it holds bare, where they are a placed part's.
-    pub(crate) fn bare(&self) -> Option<&super::placed::Bare> {
-        self.bare.as_ref()
-    }
-
-    /// This table, its names those that `bare` says.
-    pub(crate) fn holding(mut self, bare: Option<super::placed::Bare>) -> Self {
-        self.bare = bare;
-        self
-    }
-
     /// **A table to be made from `source`, row by row**: no row yet, and
     /// what `source` holds beside its rows. That is what is left of each
     /// shortened edge, under `name` of its name there and by `fate` of each
-    /// of its stretches; and whose names it holds bare, `bare`, which has to
-    /// be said. A builder that starts from here can drop neither unsaid.
+    /// of its stretches. A builder that starts from here cannot drop it
+    /// unsaid.
     pub(super) fn made_from(
         source: &NameTable,
-        bare: Option<super::placed::Bare>,
         name: impl Fn(&NameRef) -> NameRef,
         fate: impl Fn(&EntityRef) -> Fate,
     ) -> Self {
-        let mut out = Self::new().holding(bare);
+        let mut out = Self::new();
         out.carry_left(source, name, fate);
         out
     }
@@ -982,7 +995,7 @@ impl NameTable {
             {
                 let left = self.left.entry(name.clone()).or_default();
                 for to in on {
-                    left.add(Fate::Here(at(to.edge())), to.holds_more());
+                    left.add(Fate::Here(at(to.edge())), to.not_all());
                 }
             }
         }
@@ -996,7 +1009,7 @@ impl NameTable {
                 match e.key.edge().and_then(|e| descent.0.get(&e)) {
                     Some(on) => {
                         for to in on {
-                            left.add(Fate::Here(at(to.edge())), *more || to.holds_more());
+                            left.add(Fate::Here(at(to.edge())), *more || to.not_all());
                         }
                     }
                     // An edge that the descent does not list is whole under
@@ -1195,7 +1208,7 @@ impl NameTable {
     /// [`Self::project`]'s.
     pub fn reindex(&self, onto: impl Fn(u32) -> Option<u32>) -> Result<NameTable, SeatingRefusal> {
         let moved = |e: &EntityRef| onto(e.body).map(|body| EntityRef { body, key: e.key });
-        let mut out = NameTable::made_from(self, self.bare.clone(), NameRef::clone, |e| {
+        let mut out = NameTable::made_from(self, NameRef::clone, |e| {
             moved(e).map_or(Fate::Elsewhere, Fate::Here)
         });
         for (name, row) in &self.forward {

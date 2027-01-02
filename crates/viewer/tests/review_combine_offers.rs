@@ -8,7 +8,7 @@
 use crate::common;
 use pncad::document::{Doc, Node, Operand, ProfileProgram, RecipeNodeId, TargetAxis, VarId};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use pncad::topo::BooleanOp;
 use std::collections::BTreeMap;
 use viewer::combine::{
@@ -85,17 +85,22 @@ fn base(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<RecipeNodeId> {
     None
 }
 
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &Doc<ProfileProgram>, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
 fn face_on(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Option<FaceSelection> {
     Some(FaceSelection {
-        name: cap(base(doc, node)?, CapEnd::End),
+        name: cap(doc, base(doc, node)?, CapEnd::End),
         node,
         body,
     })
@@ -175,7 +180,7 @@ fn grown(seed: u64, tol: Tol) -> (DocSession, Vec<String>) {
                 SessionOp::AddShell {
                     target: b,
                     thickness: common::len([0.001, 0.5][dice.roll(2)]),
-                    open: Vec::new(),
+                    open: None,
                 },
             ),
             8 => tried(s, SessionOp::AddDatum { space, seat: None }),
@@ -203,8 +208,14 @@ fn grown(seed: u64, tol: Tol) -> (DocSession, Vec<String>) {
                         SessionOp::AddMate {
                             placement: on,
                             mate: Box::new(crate::fixture::rest(
-                                Operand::select(Operand::Var(source), vec![cap(ob, CapEnd::Start)]),
-                                Operand::select(Operand::Node(to), vec![cap(tb, CapEnd::End)]),
+                                Operand::select(
+                                    Operand::Var(source),
+                                    vec![cap(&doc, ob, CapEnd::Start)],
+                                ),
+                                Operand::select(
+                                    Operand::Node(to),
+                                    vec![cap(&doc, tb, CapEnd::End)],
+                                ),
                             )),
                             values: Vec::new(),
                         },
@@ -274,8 +285,8 @@ fn tense(seed: u64, tol: Tol) -> DocSession {
             SessionOp::AddMate {
                 placement: on,
                 mate: Box::new(crate::fixture::rest(
-                    Operand::select(Operand::Var(source), vec![cap(ob, CapEnd::Start)]),
-                    Operand::select(Operand::Node(to), vec![cap(tb, CapEnd::End)]),
+                    Operand::select(Operand::Var(source), vec![cap(&doc, ob, CapEnd::Start)]),
+                    Operand::select(Operand::Node(to), vec![cap(&doc, tb, CapEnd::End)]),
                 )),
                 values: Vec::new(),
             },
@@ -784,7 +795,7 @@ fn a_unit_picked_over_components_that_differ_is_one_step() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.02, 0.0], 0.005)],
+            loops: vec![common::circle_at([0.02, 0.0], 0.005).into()],
         },
     );
     let node = common::session_insert(
@@ -871,7 +882,7 @@ mod driven {
             SessionOp::AddShell {
                 target: one,
                 thickness: common::len(0.002),
-                open: Vec::new(),
+                open: None,
             },
         )
         .expect("a shell");

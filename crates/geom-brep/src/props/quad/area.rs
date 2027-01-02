@@ -7,7 +7,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::spline::ParamRange;
 
 use super::cells::knot_aligned_cuts;
-use super::net::{RVec3, norm};
+use super::net::{PatchNet, RVec3, norm};
 use crate::props::bracket::lo_or_refuse;
 
 /// Chords per knot span of a rectangle side in the area gauge's
@@ -233,7 +233,7 @@ pub fn boundary_chord_perimeter_lo(
 ///   perimeter is what backstops that, and where a caller supplies a
 ///   number that is neither (issue 1368) the gauge is running on the
 ///   chord bound alone.
-fn area_gauge_ok(area: Interval, perimeter_lo: f64) -> bool {
+pub(super) fn area_gauge_ok(area: Interval, perimeter_lo: f64) -> bool {
     let width = area.width();
     // A certified return whose width is not a number is the clearest
     // form of the bug this tripwire is for — and so is a NaN
@@ -360,13 +360,19 @@ fn area_gauge_failure_message(area: Interval, denominator: f64) -> String {
 /// that costs anything — out of a build that compiles the assertion
 /// away, and the perimeter arrives as a thunk for the same reason.
 /// The message is built only on failure.
+///
+/// **Asked over a net of numbers alone.** Over a net that holds an interval
+/// a wide area is no sign of a defect: a pole or a weight over a box moves
+/// the area itself, so the members' areas may lie as far apart. The
+/// enclosure is the answer there, however wide.
 #[inline]
 pub(super) fn debug_assert_area_gauge(
+    net: &PatchNet<'_>,
     area: Interval,
     perimeter_caller: f64,
     perimeter_lo: &dyn Fn() -> f64,
 ) {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) && net.is_of_numbers() {
         let denominator = area_gauge_denominator(perimeter_lo(), perimeter_caller);
         debug_assert!(
             area_gauge_ok(area, denominator),

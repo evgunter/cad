@@ -302,7 +302,7 @@ fn members_on_two_bodies_refuse_at_a_dual() {
     );
     let round_zero = |body| {
         let faces: Vec<crate::FaceKey> = Body::faces(body).map(|(k, _)| k).collect();
-        SignCertificate::at_round_zero(
+        SignCertificate::first_read(
             body,
             &faces,
             band(),

@@ -1,11 +1,11 @@
-//! **A cone against a cylinder, another cone or a sphere on the section
-//! value** (C5): the pose decided once on closed-form margins
+//! **A cone against a cylinder of either kind, another cone or a sphere on the
+//! section value** (C5): the pose decided once on closed-form margins
 //! over the operation's region (a sphere's pair over the sphere's own
 //! ball, which holds its whole section), and the section's components
 //! the ruling sweep along the cone's rulings counts and cuts by that
-//! region, save a coaxial cylinder's circles, which the closed form
-//! lists whole, save one the region is decided clear of along the cone's
-//! axis or whose ball lies outside the region.
+//! region, save a coaxial cylinder's or cone's circles, which the closed
+//! form lists whole, save one the region is decided clear of along the
+//! cone's axis or whose ball lies outside the region.
 //!
 //! The pose reads, in order: each operand's convention (a cone's
 //! half-angle strictly inside a right angle, a cylinder's radius
@@ -13,7 +13,11 @@
 //! section is their shared rulings, which the value does not build: read
 //! where it was read before) and whether their axes are parallel with one
 //! aperture (one plane's conic, read elsewhere and listed through its
-//! door, [`super::door_value`]); for a cylinder, whether it
+//! door, [`super::door_value`]), or parallel with two and one axis (the
+//! coaxial circles, two crossings in closed form, [`coaxial_cone_circles`],
+//! each radius decided off the band of a point; a pose whose coaxial
+//! reading is in band, or whose region lists no circle, swept as any
+//! parallel pose of two apertures); for a cylinder, whether it
 //! shares the cone's axis (the coaxial circles,
 //! [`crate::cone_cylinder_section`]'s, read over the region from the
 //! apex and listed in closed form, [`ClassCarrier::Closed`]), then
@@ -65,13 +69,13 @@
 //! A loop the region holds whole claims its winding about both carriers:
 //! about the ruled cone where it is one sheet over the whole turn, and
 //! about the partner's axis as the sweep reads it, walking the loop's own
-//! cells ([`ruling::sweep_about`]). A coaxial cylinder's circle claims
-//! both, whether or not the region holds it whole.
+//! cells ([`ruling::sweep_about`]). A coaxial cylinder's or cone's circle
+//! claims both, whether or not the region holds it whole.
 //!
 //! Every component is the general rung's ([`ClassCarrier::General`]),
 //! marched from its witness by [`PairSection::carry`]
 //! (`ssi::march_cone_ruled`), save the points a tangency or a touch
-//! lists and a coaxial cylinder's circles. A crossing tangency is a node
+//! lists and a coaxial cylinder's or cone's circles. A crossing tangency is a node
 //! (C5), its arcs ending at it, one node-joined set; the apex on the
 //! partner is another. The ℝ³ march ends an arc at each node
 //! (C2's node end, `ssi::march::NodeExit`): at the apex's, the apex's
@@ -92,9 +96,9 @@ use super::{
     NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
-use crate::ExtentBall;
 use crate::aperture::decided_open;
 use crate::intersect::SectionError;
+use crate::{ExtentBall, SectionDomain};
 
 geom_core::decisions! {
     /// **The questions a cone pair's pose decides.**
@@ -102,71 +106,38 @@ geom_core::decisions! {
         /// A cone's `sin α` levered across the region, definitely
         /// positive.
         ApertureSin,
-        /// [`ConeDecision::ApertureSin`]'s reading across the
-        /// swing, from below.
-        ApertureSinFloor,
         /// Its `cos α`, likewise.
         ApertureCos,
-        /// [`ConeDecision::ApertureCos`]'s reading across the
-        /// swing, from below.
-        ApertureCosFloor,
         /// `|d·â| − cos α` levered across the region, a generator
         /// along the cylinder's axis at `Zero`.
         GeneratorAlongAxis,
-        /// [`ConeDecision::GeneratorAlongAxis`]'s reading across
-        /// the swing, from below.
-        GeneratorAlongAxisFloor,
+        /// The least angle between a cone's rulings and its partner's,
+        /// levered across the region: positive, their section is bounded.
+        RulingsApart,
         /// Two cones' apexes' distance.
         ApexesApart,
-        /// [`ConeDecision::ApexesApart`]'s reading across the
-        /// swing, from below.
-        ApexesApartFloor,
         /// Two cones' `‖â₁ × â₂‖` levered across the region.
         AxesParallel,
-        /// [`ConeDecision::AxesParallel`]'s reading across the
-        /// swing, from below.
-        AxesParallelFloor,
         /// Parallel axes, `cos²α₁ − cos²α₂` levered.
         ApertureEquality,
-        /// [`ConeDecision::ApertureEquality`]'s reading across
-        /// the swing, from below.
-        ApertureEqualityFloor,
         /// The partner's residual at the ruled cone's apex, in
         /// metres.
         ApexOnPartner,
-        /// [`ConeDecision::ApexOnPartner`]'s reading across the
-        /// swing, from below.
-        ApexOnPartnerFloor,
         /// The ruled cone's residual at the partner cone's apex.
         PartnerApexOnCone,
-        /// [`ConeDecision::PartnerApexOnCone`]'s reading across
-        /// the swing, from below.
-        PartnerApexOnConeFloor,
         /// The determinant of the cone's form on the partner's
         /// tangent plane at the apex, levered.
         ApexForm,
-        /// [`ConeDecision::ApexForm`]'s reading across the swing,
-        /// from below.
-        ApexFormFloor,
         /// The sphere's centre's distance from the cone's axis,
         /// the coaxial pose at `Zero`.
         SphereOnAxis,
-        /// [`ConeDecision::SphereOnAxis`]'s reading across the
-        /// swing, from below.
-        SphereOnAxisFloor,
         /// `|g±| − R`, the sphere's centre's distance from each
         /// of the cone's two lines in its meridian plane, less
         /// the radius.
         SphereTangency,
-        /// [`ConeDecision::SphereTangency`]'s reading across the
-        /// swing, from below.
-        SphereTangencyFloor,
         /// `ρ cos α − |h| sin α`, the sphere's centre's elevation
         /// off the double cone, positive between the nappes.
         SphereBetweenNappes,
-        /// [`ConeDecision::SphereBetweenNappes`]'s reading across
-        /// the swing, from below.
-        SphereBetweenNappesFloor,
         /// Two cones of one aperture on parallel axes, the first
         /// apex's stand-off from their common plane, read across the
         /// plane's rounding: `Zero` puts both apexes on it, the cones
@@ -183,30 +154,32 @@ geom_core::decisions! {
         /// [`ConeDecision::ParallelConicType`]'s reading across the
         /// swing, from below.
         ParallelConicTypeFloor,
+        /// Two cones of two apertures on parallel axes, the second
+        /// apex's distance from the first cone's axis, read across what
+        /// the axes' tilt moves the second cone over the circles listed:
+        /// `Zero` is the coaxial pose, whose circles are closed form
+        /// ([`coaxial_cone_circles`]); off it, or in band, the sweep's.
+        ConesCoaxial,
+        /// [`ConeDecision::ConesCoaxial`]'s reading across the swing,
+        /// from below.
+        ConesCoaxialFloor,
+        /// A coaxial cone pair's circle's radius, `m₁·|h|`: `Zero` is a
+        /// circle shrunk into the band of a point on the axis, refused
+        /// ([`SectionError::Pinched`]).
+        CoaxialCircleRadius,
     }
 }
 
 impl ConeDecision {
-    /// The decision's floor row, where it is read across its rounding
-    /// (`decide_across_reported`): its far row's name, `_floor`.
+    /// The floor row of a decision read across its rounding
+    /// (`decide_across_reported`), which decides its definite side.
     #[must_use]
     pub const fn floor(self) -> Self {
         match self {
-            Self::ApertureSin => Self::ApertureSinFloor,
-            Self::ApertureCos => Self::ApertureCosFloor,
-            Self::GeneratorAlongAxis => Self::GeneratorAlongAxisFloor,
-            Self::ApexesApart => Self::ApexesApartFloor,
-            Self::AxesParallel => Self::AxesParallelFloor,
-            Self::ApertureEquality => Self::ApertureEqualityFloor,
-            Self::ApexOnPartner => Self::ApexOnPartnerFloor,
-            Self::PartnerApexOnCone => Self::PartnerApexOnConeFloor,
-            Self::ApexForm => Self::ApexFormFloor,
-            Self::SphereOnAxis => Self::SphereOnAxisFloor,
-            Self::SphereTangency => Self::SphereTangencyFloor,
-            Self::SphereBetweenNappes => Self::SphereBetweenNappesFloor,
             Self::ParallelApexGap => Self::ParallelApexGapFloor,
             Self::ParallelConicType => Self::ParallelConicTypeFloor,
-            floor => floor,
+            Self::ConesCoaxial => Self::ConesCoaxialFloor,
+            other => other,
         }
     }
 }
@@ -243,13 +216,15 @@ pub struct ConeRuledPose<T: Real> {
     ruled_first: bool,
     ruled: RuledCone<T>,
     region: ExtentBall<T>,
+    domain: SectionDomain<T>,
     apex: Decided,
     stance: ConeStance<T>,
     /// A sphere partner's closed-form tangency, where one is decided.
     tangent: Option<SphereTangency<T>>,
-    /// A cylinder partner on the cone's axis: the circles it admits, the
-    /// one on the cone's `v > 0` nappe first ([`Self::coaxial_wall`]).
-    wall_circles: Option<Vec<geom::Curve3<T>>>,
+    /// A cylinder partner on the cone's axis, or a cone of another
+    /// aperture on it: the circles the pair meets in, closed form
+    /// ([`Self::coaxial_wall`], [`coaxial_cone_circles`]).
+    coaxial_circles: Option<Vec<geom::Curve3<T>>>,
     /// Each whole loop whose winding about the partner did not settle,
     /// by the margin that failed ([`Self::unclaimed_windings`]).
     unclaimed: Vec<&'static str>,
@@ -289,6 +264,9 @@ struct Carrier<T: Real> {
     axis_unit: geom_core::UnitVec3<T>,
     /// The cone's own seam, square to its axis by its frame.
     seam: Vec3<T>,
+    /// The frame the cone is held on, a coaxial circle's
+    /// ([`coaxial_cone_circles`]).
+    frame: geom::Frame<T>,
     slope: geom::ConeSlope<T>,
     sc: (T, T),
 }
@@ -302,7 +280,11 @@ fn read_across<T: Decide>(
     band: Band,
 ) -> Result<Decided, SectionError> {
     decide_across_reported([decision, decision.floor()], datum, swing, band)
-        .map(|(sign, margin)| Decided { sign, margin })
+        .map(|(sign, margin)| Decided {
+            sign,
+            margin,
+            predicate: decision.erased(),
+        })
         .map_err(SectionError::undecided)
 }
 
@@ -322,10 +304,11 @@ fn carrier<T: Decide>(
     region: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Carrier<T>>, SectionError> {
-    let &Surface::Cone { frame, slope } = s else {
+    let &Surface::Cone(cone) = s else {
         return Ok(None);
     };
-    let apex = frame.origin();
+    let slope = cone.slope();
+    let apex = cone.apex();
     let sc = decided_open(
         [ConeDecision::ApertureSin, ConeDecision::ApertureCos],
         slope,
@@ -334,12 +317,74 @@ fn carrier<T: Decide>(
     )?;
     Ok(Some(Carrier {
         apex,
-        axis: frame.axis(),
-        axis_unit: frame.axis_unit(),
-        seam: frame.u_ref(),
+        axis: cone.axis(),
+        axis_unit: cone.axis_unit(),
+        seam: cone.u_ref(),
+        frame: cone.held_frame(),
         slope,
         sc,
     }))
+}
+
+/// **The ball about a cone's apex that holds its whole section with a
+/// cylinder of either kind or another cone** ([`super::whole_section_ball`]):
+/// `None` where a ruling of the one is not decided to stand off every ruling
+/// of the other's direction, levered across `reach`.
+///
+/// With the lines of the axes at `β ≤ π/2` and the half-angles `α₁` and `α₂`,
+/// `0` for a cylinder, the least angle between the two walls' rulings is
+/// `β − α₁ − α₂` where the walls open apart, `|α₁ − α₂| − β` where the one
+/// opens inside the other, and nothing where neither is positive. A point `t`
+/// along a ruling from the apex stands `t·sin δ` or more off the line through
+/// the apex along any ruling of the partner, and within the partner's reach
+/// from there: its radius and its axis's distance from the apex for a
+/// cylinder, the apexes' distance for a cone.
+pub(super) fn whole_ball<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    reach: &crate::extent::Reach<T>,
+    band: Band,
+) -> Option<ExtentBall<T>> {
+    let (cone, partner) = match (a, b) {
+        (Surface::Cone(cone), partner) | (partner, Surface::Cone(cone)) => (cone, partner),
+        _ => return None,
+    };
+    let half_angle = |c: &geom::Cone<T>| {
+        let (sin, cos) = c.slope().sin_cos();
+        // atan2: turn — a ruling's angle from the axis
+        sin.atan2(cos)
+    };
+    let apex = cone.apex();
+    let (axis, open, beside) = match partner {
+        Surface::Cone(other) => (other.axis(), half_angle(other), other.apex().distance(apex)),
+        Surface::Cylinder { frame, radius } => (
+            frame.axis(),
+            T::zero(),
+            radius.get() + (apex - frame.origin()).cross(frame.axis()).norm(),
+        ),
+        Surface::EllipticCylinder { frame, section } => (
+            frame.axis(),
+            T::zero(),
+            section.greatest() + (apex - frame.origin()).cross(frame.axis()).norm(),
+        ),
+        _ => return None,
+    };
+    let own = half_angle(cone);
+    // An arc cosine near one loses half its digits, and a small angle with them.
+    // atan2: turn — between the lines of the two axes
+    let between = (cone.axis().cross(axis).norm()).atan2(cone.axis().dot(axis).abs());
+    let apart = (between - own - open).max((own - open).abs() - between);
+    let lever = reach.ball().lever_from(apex);
+    let decided = read(
+        ConeDecision::RulingsApart,
+        Margin::levered(apart, lever),
+        band,
+    )
+    .ok()?;
+    if decided.sign != Sign::Positive {
+        return None;
+    }
+    Some(ExtentBall::of_rulings_apart(apex, beside, apart.sin()))
 }
 
 /// The cone's rulings against `partner`, the ruling angle from the
@@ -366,6 +411,7 @@ fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
         FormKind::Sphere(_) => w.normalize(),
         FormKind::Cylinder(_) => (w - d * w.dot(d)).normalize(),
         FormKind::Cone(slope) => (w * slope.squares().1 - d * d.dot(w)).normalize(),
+        FormKind::Elliptic(oval) => oval.half_gradient(w).normalize(),
     }
 }
 
@@ -373,6 +419,13 @@ fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
 /// whether it is the first, its rulings against the other, and its apex
 /// margin.
 type RuledSide<T> = (bool, RuledCone<T>, Decided);
+
+/// **Two cones' ruled side** ([`ConeRuledPose::against_cone`]), and the
+/// circles two apertures on one axis meet in ([`coaxial_cone_circles`]).
+struct ConeSide<T: Real> {
+    ruled: RuledSide<T>,
+    circles: Option<Vec<geom::Curve3<T>>>,
+}
 
 /// **The plane two cones of one aperture on parallel axes meet in**
 /// ([`super::ClosedDoor::ConeConeParallel`]), and where it stands.
@@ -425,8 +478,8 @@ pub(super) fn parallel_plane<T: Decide>(
     let mid = two.apex + delta * T::from_f64(0.5);
     let site = crate::intersect::PlaneSite::new(
         mid,
-        // `n / |n|`, a normalization: checked.
-        geom_core::UnitVec3::checked(normal),
+        // `n / |n|`, a normalization.
+        geom_core::UnitVec3::along(normal),
     );
     // The normal is computed from the apexes' coordinates, at most `scale`
     // in size, and its rounding over its length tilts the plane; the
@@ -458,27 +511,51 @@ pub(super) fn parallel_plane<T: Decide>(
 
 impl<T: Decide> ConeRuledPose<T> {
     /// **Decides the pose of `a` and `b`** across `region` (module docs).
-    /// `None` for a pair that is not a cone against a cylinder or a cone.
+    /// `None` for a pair that is not a cone against a cylinder of either kind
+    /// or a cone.
     ///
     /// # Errors
     ///
     /// [`SectionError::ConeAtTheBand`] for a cone at an end of its
     /// convention;
     /// [`SectionError::Pinched`] for a generator along the cylinder's
-    /// axis, both cones' apexes on the other, or a degenerate form at the
-    /// apex; [`SectionError::Escalated`] for a question in the band.
+    /// axis, both cones' apexes on the other, a degenerate form at the
+    /// apex, or a coaxial cone pair's circle shrunk into the band of a
+    /// point (`ConeDecision::CoaxialCircleRadius`);
+    /// [`SectionError::Escalated`] for a question in the band, that
+    /// circle's radius among them. A coaxial cone pair in band is not
+    /// refused: the sweep reads it ([`coaxial_cone_circles`]).
     pub fn decide(
         a: &Surface<T>,
         b: &Surface<T>,
         region: ExtentBall<T>,
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
+        Self::decide_over(a, b, region, region.into(), band)
+    }
+
+    /// [`Self::decide`], the section listed over `domain` and the pose
+    /// levered across `region` all the same.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::decide`].
+    pub(crate) fn decide_over(
+        a: &Surface<T>,
+        b: &Surface<T>,
+        region: ExtentBall<T>,
+        domain: SectionDomain<T>,
+        band: Band,
+    ) -> Option<Result<ConeRead<T>, SectionError>> {
         match (a, b) {
-            (Surface::Cone { .. }, Surface::Cylinder { .. } | Surface::Cone { .. })
-            | (Surface::Cylinder { .. }, Surface::Cone { .. }) => {}
+            (
+                Surface::Cone(_),
+                Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_),
+            )
+            | (Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }, Surface::Cone(_)) => {}
             _ => return None,
         }
-        Some(Self::decide_read(a, b, region, band))
+        Some(Self::decide_read(a, b, (region, domain), band))
     }
 
     /// **Decides the pose of a cone and a sphere**, `a` and `b` in either
@@ -496,18 +573,18 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
         let (sphere, radius) = match (a, b) {
-            (Surface::Cone { .. }, &Surface::Sphere { radius, .. }) => (b, radius),
-            (&Surface::Sphere { radius, .. }, Surface::Cone { .. }) => (a, radius),
+            (Surface::Cone(_), &Surface::Sphere { radius, .. }) => (b, radius),
+            (&Surface::Sphere { radius, .. }, Surface::Cone(_)) => (a, radius),
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
-        Some(Self::decide_read(a, b, ball, band))
+        Some(Self::decide_read(a, b, (ball, ball.into()), band))
     }
 
     fn decide_read(
         a: &Surface<T>,
         b: &Surface<T>,
-        region: ExtentBall<T>,
+        (region, domain): (ExtentBall<T>, SectionDomain<T>),
         band: Band,
     ) -> Result<ConeRead<T>, SectionError> {
         let (one, two) = (carrier(a, region, band)?, carrier(b, region, band)?);
@@ -541,7 +618,13 @@ impl<T: Decide> ConeRuledPose<T> {
                 (false, Self::against_wall(cone, a, region, band)?)
             }
             (Some(one), Some(two)) => match Self::against_cone(one, two, region, band)? {
-                Ok((first, ruled, apex)) => (first, (ruled, apex)),
+                Ok(ConeSide {
+                    ruled: (first, ruled, apex),
+                    circles: coaxial,
+                }) => {
+                    circles = coaxial;
+                    (first, (ruled, apex))
+                }
                 Err(door) => return Ok(ConeRead::Elsewhere(door)),
             },
             (None, None) => unreachable!("`decide` admits only pairs with a cone"),
@@ -556,10 +639,11 @@ impl<T: Decide> ConeRuledPose<T> {
             ruled_first,
             ruled,
             region,
+            domain,
             apex,
             stance,
             tangent,
-            wall_circles: circles,
+            coaxial_circles: circles,
             unclaimed: Vec::new(),
         }))
     }
@@ -584,8 +668,24 @@ impl<T: Decide> ConeRuledPose<T> {
         region: ExtentBall<T>,
         band: Band,
     ) -> Result<Option<Vec<geom::Curve3<T>>>, SectionError> {
+        // An elliptic wall shares no circle with a cone on its axis, whose
+        // rulings the sweep reads as any other's.
+        if matches!(wall, Surface::EllipticCylinder { .. }) {
+            return Ok(None);
+        }
         match crate::intersect::cone_cylinder_section(cone, wall, region, band) {
-            Ok(crate::intersect::ConeCylinderSection::CoaxialCircles(circles)) => Ok(Some(circles)),
+            Ok(crate::intersect::ConeCylinderSection::CoaxialCircles(circles)) => Ok(Some(
+                circles
+                    .into_iter()
+                    .filter(|circle| {
+                        super::locus_listed(
+                            Some(region),
+                            super::cylinders::closed_form_ball(circle),
+                            band,
+                        )
+                    })
+                    .collect(),
+            )),
             Err(SectionError::RoutesToGeneralRung { .. }) => Ok(None),
             Err(e) => Err(e),
         }
@@ -605,22 +705,13 @@ impl<T: Decide> ConeRuledPose<T> {
         };
         let c = frame.origin();
         let (w, h, out, rho) = off_the_cone_axis(c, cone.apex, cone.axis);
-        // `w`, `h` and `ρ` are read off the centre and the apex, and the
-        // axis's rounding moves them by its size times `|w|`: each length
-        // here is read across that charge.
-        // Twice the charge at the larger of the two scales bounds the
-        // charge at their sum.
-        let at = (c - Point3::origin()).norm() + (cone.apex - Point3::origin()).norm();
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let swing = geom_core::rounding_charge(at.max(radius.get())) * T::from_f64(2.0);
-        if read_across(ConeDecision::SphereOnAxis, rho, swing, band)?.sign == Sign::Zero {
+        if read(ConeDecision::SphereOnAxis, Margin::of(rho), band)?.sign == Sign::Zero {
             return Ok(None);
         }
         let ruled = ruled(cone, Form::sphere(c, cone.axis, radius.get()), region);
-        let apex = read_across(
+        let apex = read(
             ConeDecision::ApexOnPartner,
-            ruled.partner_residual(ruled.apex),
-            swing,
+            Margin::of(ruled.partner_residual(ruled.apex)),
             band,
         )?;
         if apex.sign == Sign::Zero {
@@ -633,10 +724,9 @@ impl<T: Decide> ConeRuledPose<T> {
             // The line `apex + t·v`, `v = cos α·â ± sin α·ê`, at distance
             // `|ρ cos α ∓ h sin α|` from the centre.
             let g = generator_stand_off((rho, h), (s, co), side);
-            let decided = read_across(
+            let decided = read(
                 ConeDecision::SphereTangency,
-                g.abs() - radius.get(),
-                swing,
+                Margin::of(g.abs() - radius.get()),
                 band,
             )?;
             match decided.sign {
@@ -653,10 +743,9 @@ impl<T: Decide> ConeRuledPose<T> {
         // `δ`; inside a nappe one is the most, `δ` within the band of `R`
         // round the whole turn, which no two points describe.
         if zeros.len() == 2
-            && read_across(
+            && read(
                 ConeDecision::SphereBetweenNappes,
-                generator_stand_off((rho, h.abs()), (s, co), T::one()),
-                swing,
+                Margin::of(generator_stand_off((rho, h.abs()), (s, co), T::one())),
                 band,
             )?
             .sign
@@ -689,8 +778,9 @@ impl<T: Decide> ConeRuledPose<T> {
         region: ExtentBall<T>,
         band: Band,
     ) -> Result<(RuledCone<T>, Decided), SectionError> {
-        let &Surface::Cylinder { frame, radius } = wall else {
-            unreachable!("`decide` pairs a cone with a cylinder or a cone")
+        let frame = match wall {
+            Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. } => *frame,
+            _ => unreachable!("`decide` pairs a cone with a cylinder of either section or a cone"),
         };
         let d = frame.axis();
         let along = d.dot(cone.axis).abs() - cone.sc.1;
@@ -715,11 +805,14 @@ impl<T: Decide> ConeRuledPose<T> {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let slack =
             geom_core::rounding_charge((o - Point3::origin()).norm() + (cone.apex - o).norm());
-        let ruled = ruled(
-            cone,
-            Form::cylinder(axis, radius.get()).with_slack(slack),
-            region,
-        );
+        let form = match *wall {
+            Surface::EllipticCylinder { section, .. } => {
+                Form::elliptic(axis.origin, &frame, section)
+            }
+            Surface::Cylinder { radius, .. } => Form::cylinder(axis, radius.get()),
+            _ => unreachable!("read as a cylinder of either kind above"),
+        };
+        let ruled = ruled(cone, form.with_slack(slack), region);
         let apex = read(
             ConeDecision::ApexOnPartner,
             Margin::of(ruled.partner_residual(ruled.apex)),
@@ -731,13 +824,14 @@ impl<T: Decide> ConeRuledPose<T> {
     /// **Two cones' ruled side**: the door where the value does not
     /// sweep the pose ([`ConeRead::Elsewhere`]: through one apex, or of one
     /// aperture on parallel axes); else which is ruled, the first unless
-    /// only the second's apex lies on the other.
+    /// only the second's apex lies on the other, and, for two apertures on
+    /// one axis, the circles they meet in ([`coaxial_cone_circles`]).
     fn against_cone(
         one: Carrier<T>,
         two: Carrier<T>,
         region: ExtentBall<T>,
         band: Band,
-    ) -> Result<Result<RuledSide<T>, super::ClosedDoor>, SectionError> {
+    ) -> Result<Result<ConeSide<T>, super::ClosedDoor>, SectionError> {
         let apart = (one.apex - two.apex).norm();
         if read(ConeDecision::ApexesApart, Margin::of(apart), band)?.sign == Sign::Zero {
             return Ok(Err(super::ClosedDoor::Unclassified {
@@ -749,6 +843,7 @@ impl<T: Decide> ConeRuledPose<T> {
             .twice_lever_from(one.apex)
             .max(region.twice_lever_from(two.apex));
         let tilt = one.axis.cross(two.axis).norm();
+        let mut circles = None;
         if read(
             ConeDecision::AxesParallel,
             Margin::levered(tilt, lever),
@@ -768,6 +863,8 @@ impl<T: Decide> ConeRuledPose<T> {
             {
                 return Ok(Err(super::ClosedDoor::ConeConeParallel));
             }
+            circles = coaxial_cone_circles((one, two), tilt, region, band)?
+                .map(|listed| listed.into_iter().map(geom::Curve3::Circle).collect());
         }
         let form = |c: Carrier<T>| {
             Form::cone(
@@ -790,7 +887,7 @@ impl<T: Decide> ConeRuledPose<T> {
             Margin::of(on_one.partner_residual(two.apex)),
             band,
         )?;
-        Ok(Ok(match (first_on.sign, second_on.sign) {
+        let side = match (first_on.sign, second_on.sign) {
             (Sign::Zero, Sign::Zero) => {
                 return Err(SectionError::Pinched {
                     predicate: ConeDecision::PartnerApexOnCone.erased(),
@@ -798,6 +895,10 @@ impl<T: Decide> ConeRuledPose<T> {
             }
             (_, Sign::Zero) => (false, on_one, second_on),
             _ => (true, on_two, first_on),
+        };
+        Ok(Ok(ConeSide {
+            ruled: side,
+            circles,
         }))
     }
 
@@ -880,10 +981,17 @@ impl<T: Decide> ConeRuledPose<T> {
         (&self.first, &self.second)
     }
 
-    /// **The region the pose was read across**: the ball the sweep cuts
-    /// the section by and the march ends at.
+    /// **The region the pose was read across**: the ball its angles are
+    /// levered at.
     pub fn region(&self) -> ExtentBall<T> {
         self.region
+    }
+
+    /// **The ball the section is listed over**, which the sweep cuts it by
+    /// and the march ends at: the region, or a wider one
+    /// ([`crate::section_domain`]).
+    pub fn domain(&self) -> SectionDomain<T> {
+        self.domain
     }
 
     /// How the ruled cone's apex stands to the partner.
@@ -946,18 +1054,19 @@ impl<T: Decide> ConeRuledPose<T> {
 
 impl<T: Real> RuledCone<T> {
     /// **The partner's residual at `p`, in metres**: its distance from
-    /// the cylinder's axis less the radius, or its signed distance from
-    /// the partner's double cone ([`crate::cone_elevation`]).
-    fn partner_residual(&self, p: Point3<T>) -> T {
+    /// the cylinder's axis less the radius, its signed distance from
+    /// the partner's double cone ([`crate::cone_elevation`]), or an elliptic
+    /// wall's floor on it.
+    pub(crate) fn partner_residual(&self, p: Point3<T>) -> T {
         let Form { at, d, .. } = self.partner;
         match self.partner.kind {
             FormKind::Sphere(r) => (p - at).norm() - r,
             // `d` is the partner line's own unit direction, as `Form`
-            // took it ([`Form::cylinder`]): checked, its bits kept.
+            // took it ([`Form::cylinder`]).
             FormKind::Cylinder(r) => {
                 geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }
                 .distance(p)
                     - r
@@ -965,12 +1074,139 @@ impl<T: Real> RuledCone<T> {
             FormKind::Cone(slope) => {
                 let axis = geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 };
-                crate::cone_elevation(axis, slope, None, p)
+                crate::implicit::elevation_from_apex(axis, slope, None, p)
             }
+            FormKind::Elliptic(oval) => oval.residual(p - at),
         }
     }
+}
+
+/// **The circles two cones of two apertures on one axis meet in**
+/// (module docs), on the first cone's frame, each listed whole: those
+/// whose plane the region's window along the axis holds, widened by the
+/// circle's pad, and whose ball meets the region. `None` where the sweep
+/// reads the pose, as it reads any parallel pose of two apertures: where
+/// the second apex is decided off the first cone's axis, where that
+/// reading is in band, and where no circle is listed, which no reading is
+/// asked for. The axes are decided parallel and the apertures and apexes
+/// apart before this.
+///
+/// The first cone's apex at the origin of its axis, the second's at
+/// station `c` along it, the meridians are `ρ = m₁|h|` and `ρ = m₂|h − c|`
+/// (`m` each slope, `tan α`), which meet at `h = m₂c/(m₂ − m₁)` and at
+/// `h = m₂c/(m₁ + m₂)`, the second between the apexes: two circles of
+/// radius `m₁|h|`, each crossing, since the meridians cross at the angle
+/// the apertures part by.
+///
+/// The coaxial pose is read on the second apex's distance from the first
+/// axis, across what the axes' tilt moves the second cone over the listed
+/// circles (`ConeDecision::ConesCoaxial`): a point of a circle stands off
+/// the second cone by at most that distance and the tilt times its own
+/// distance from the second apex. It is read off the first operand's
+/// axis, so on a pose that is not coaxial to rounding the two orders read
+/// two margins, and one may list the circles where the other sweeps; both
+/// are the section.
+///
+/// **The pad.** Decided coaxial, the second cone stands within
+/// `d + tilt·|x − apex₂|` of its image on the first axis at each point `x`
+/// of the region: `d ≤ ε`, the band's zero (this row's `Zero`), and
+/// `tilt·|x − apex₂| ≤ ε/2` (`ConeDecision::AxesParallel`'s `Zero`, levered
+/// over twice the region's reach from either apex). In the meridian plane
+/// through a point of the section in the region, that point is on the
+/// first cone's meridian, which crosses each of the image's at a circle's
+/// point at the angle `θ` the two meridians part by, so it stands within
+/// `(3/2)·ε / sin θ` of one of those points. A circle whose plane is clear
+/// of the region's window by that pad holds no point of the section the
+/// region holds. The ball's test carries no pad: it reads the circle's own
+/// ball, as a coaxial wall's does
+/// (`work/sectcone/a-coaxial-cone-pairs-circle-pad-grows-without-bound-as-its-apertures-close.md`).
+/// A station at the first apex (`c = 0`, its radius no
+/// length) stands the second apex its whole distance off the first axis,
+/// which [`ConeDecision::ApexesApart`] decided past the band: the sweep's
+/// pose.
+fn coaxial_cone_circles<T: Decide>(
+    (one, two): (Carrier<T>, Carrier<T>),
+    tilt: T,
+    region: ExtentBall<T>,
+    band: Band,
+) -> Result<Option<Vec<geom::Circle<T>>>, SectionError> {
+    let c = (two.apex - one.apex).dot(one.axis);
+    let (m1, m2) = (one.slope.get(), two.slope.get());
+    let ((s1, c1), (s2, c2)) = (one.sc, two.sc);
+    let window = region.range_along(one.apex, one.axis);
+    // `(3/2)·ε`, the most a point of the section stands off the image cone
+    // (the pad, above).
+    let off_image = band.zero_width().times(geom_core::lit!(1.5)).at::<T>();
+    let mut circles = Vec::new();
+    // Each station with the sine of the angle its meridians cross at: the
+    // same way round, `α₁ − α₂`; opposite, `α₁ + α₂`.
+    for (h, crossing) in [
+        (m2 * c / (m2 - m1), s1 * c2 - c1 * s2),
+        (m2 * c / (m1 + m2), s1 * c2 + c1 * s2),
+    ] {
+        let pad = off_image / crossing.abs();
+        if super::SectionChoice::station_clear(window, h, pad, band) {
+            continue;
+        }
+        let Ok(radius) = geom_core::Size::new(m1 * h.abs()) else {
+            return Ok(None);
+        };
+        let circle = geom::Circle::new(one.frame.with_origin(one.apex + one.axis * h), radius);
+        let ball = super::cylinders::closed_form_ball(&geom::Curve3::Circle(circle));
+        if super::locus_listed(Some(region), ball, band) {
+            circles.push((
+                circle,
+                (one.apex + one.axis * h - two.apex).norm() + m1 * h.abs(),
+            ));
+        }
+    }
+    if circles.is_empty() {
+        return Ok(None);
+    }
+    let off = geom::Line {
+        origin: one.apex,
+        dir: one.axis_unit,
+    }
+    .distance(two.apex);
+    // The farthest a listed circle's point stands from the second apex.
+    let reach = circles.iter().map(|&(_, r)| r).fold(T::zero(), T::max);
+    match read_across(ConeDecision::ConesCoaxial, off, tilt * reach, band) {
+        Ok(coaxial) if coaxial.sign == Sign::Zero => {}
+        // Off the axis, or in band: the sweep's, as before the closed form.
+        // The closed form is a second reading of a pose the sweep reads
+        // whole, so a margin it cannot decide hands the pose back, no
+        // search's kept reading.
+        Ok(_) | Err(SectionError::Escalated(_)) => return Ok(None),
+        Err(e) => return Err(e),
+    }
+    let circles: Vec<geom::Circle<T>> = circles.into_iter().map(|(circle, _)| circle).collect();
+    coaxial_radii(&circles, band)?;
+    Ok(Some(circles))
+}
+
+/// **Each coaxial circle's radius decided off the band**
+/// (`ConeDecision::CoaxialCircleRadius`): one decided `Zero` has shrunk
+/// into the band of a point on the axis and refuses
+/// ([`SectionError::Pinched`]). The near radius, `c·m₁m₂/(m₁ + m₂)`, is at
+/// least half the nearer apex's stand-off from the other cone, so a pose
+/// with an apex in the band of the other cone refuses here, by the
+/// circle, before the apex margins are read.
+fn coaxial_radii<T: Decide>(circles: &[geom::Circle<T>], band: Band) -> Result<(), SectionError> {
+    for circle in circles {
+        let radius = read(
+            ConeDecision::CoaxialCircleRadius,
+            Margin::of(circle.radius()),
+            band,
+        )?;
+        if radius.sign == Sign::Zero {
+            return Err(SectionError::Pinched {
+                predicate: ConeDecision::CoaxialCircleRadius.erased(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// A cone's rulings against a sphere, the apex margin, and the tangency.
@@ -1012,7 +1248,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     let apex = pose.ruled.apex.projected();
     let mut decided = Vec::new();
     let mut listed = Vec::new();
-    let within = region.projected();
+    let within = pose.domain.projected();
     let held = |p: Point3<T::Value>| {
         super::cylinders::placement(super::cylinders::Occupant::point(p), within, band)
             != RegionPlacement::Outside
@@ -1033,20 +1269,16 @@ pub(crate) fn cone_ruled<T: Decide>(
     // The axis a loop winds about on the partner: a cylinder's or a
     // cone's. A partner with no essential channel claims none.
     let about = match partner {
-        Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. } => Some(*frame),
+        Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. } => Some(*frame),
+        Surface::Cone(cone) => Some(cone.held_frame()),
         _ => None,
     };
     let unclaimed;
     let (arcs, found): (Vec<Swept<T::Value>>, _) = match pose.stance {
         // The coaxial circles, winding about both axes.
-        ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
+        // Each was listed against the region where its pose was read.
+        ConeStance::Sheets if let Some(circles) = &pose.coaxial_circles => {
             for circle in circles {
-                let ball = super::cylinders::closed_form_ball(circle);
-                if super::cylinders::placement(super::cylinders::Occupant::ball(ball), region, band)
-                    == RegionPlacement::Outside
-                {
-                    continue;
-                }
                 listed.push(SectionComponent::closed_form(
                     ComponentShape::Loop,
                     [true, true],
@@ -1076,7 +1308,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets => {
             let swept = ruling::sweep_about(
                 &pose.ruled.projected(),
-                region.projected(),
+                within,
                 band,
                 about.map(|f| f.projected()),
             )?;
@@ -1109,7 +1341,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             });
             let divided = ruling::sweep_divided(
                 &pose.ruled.projected(),
-                region.projected(),
+                within,
                 band,
                 about.map(|f| f.projected()),
             )?;
@@ -1139,6 +1371,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     };
     let partner_arm = match partner {
         Surface::Cylinder { .. } | Surface::Sphere { .. } => crate::uniform_curvature_arm(partner),
+        Surface::EllipticCylinder { section, .. } => crate::curvature_arm::section_arm(*section),
         _ => region.lever_from(pose.ruled.partner.at),
     };
     let lever = pose.ruled.lever.min(partner_arm);
@@ -1187,7 +1420,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     let node_sets = node_joined(&listed, nodes.len(), [false, false]);
     pose.unclaimed = unclaimed;
     let pose = match (&pose.first, &pose.second) {
-        (Surface::Cone { .. }, Surface::Cone { .. }) => PairPose::ConeCone(pose),
+        (Surface::Cone(_), Surface::Cone(_)) => PairPose::ConeCone(pose),
         (Surface::Sphere { .. }, _) | (_, Surface::Sphere { .. }) => PairPose::ConeSphere(pose),
         _ => PairPose::ConeCylinder(pose),
     };
@@ -1195,6 +1428,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         lever,
         nodes,
         node_sets,
+        joints: Vec::new(),
         decided,
         components: Components::Counted(listed),
         pose,
@@ -1590,7 +1824,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(in_band())], n, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingTurn.erased())
+                Err(SectionError::Escalated(why)) if why.predicate == RulingRead::CrossingTurn.erased()
             ),
             "a sine in band"
         );
@@ -1647,7 +1881,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingSide.erased())
+                Err(SectionError::Escalated(why)) if why.predicate == RulingRead::CrossingSide.erased()
             ),
             "a sagitta in band"
         );
@@ -1715,6 +1949,225 @@ mod crossing_rows {
                     sign * form
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod wall_rows {
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::ConeRuledPose;
+    use crate::ExtentBall;
+
+    /// **A wall framed far along its axis is charged its foot's rounding**, an
+    /// elliptic one as a round one is.
+    ///
+    /// Mutant, red: the elliptic wall's form left with no slack.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_far_frame_is_charged_on_either_wall() {
+        let tol = Tol::witness();
+        let axis = Vec3::new(0.3, 0.1, 1.0).normalize();
+        let far = Point3::origin() + axis * 1e6;
+        let frame = geom::Frame::new(far, axis, Vec3::new(1.0, 0.4, 0.0));
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.1, -1.5, 0.1), Vec3::unit_y(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.1),
+        ));
+        let region = ExtentBall::fixture(Point3::origin(), 2.5);
+        let band = Band::linear(tol).unwrap();
+        let cone = super::carrier(&cone, region, band).unwrap().unwrap();
+        for wall in [
+            Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(0.3, tol),
+            },
+            Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::fixture(0.5, 0.3, tol),
+            },
+        ] {
+            let (ruled, _) = ConeRuledPose::against_wall(cone, &wall, region, band).unwrap();
+            let charged = ruled.partner.slack;
+            assert!(charged > 1e-10, "{wall:?}: {charged:e}");
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod whole_ball_rows {
+    use geom::{Cone, ConeSlope, Frame, Radius, Surface};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use crate::pair_section::whole_section_ball;
+    use crate::{ExtentBall, Reach};
+
+    /// A frame at `at`, its axis leaned `lean` from `z` toward `x`.
+    fn frame(at: [f64; 3], lean: f64) -> Frame<f64> {
+        let (s, c) = lean.sin_cos();
+        let [x, y, z] = at;
+        let axis = Vec3::new(s, 0.0, c);
+        Frame::new(Point3::new(x, y, z), axis, Vec3::unit_y())
+    }
+
+    fn cone(at: [f64; 3], lean: f64, half_angle: f64) -> Surface<f64> {
+        let slope = ConeSlope::fixture_half_angle(half_angle);
+        Surface::Cone(Cone::at_apex(frame(at, lean), slope))
+    }
+
+    fn rod(at: [f64; 3], lean: f64, radius: f64) -> Surface<f64> {
+        let radius = Radius::fixture(radius, Tol::witness());
+        Surface::Cylinder {
+            frame: frame(at, lean),
+            radius,
+        }
+    }
+
+    /// The ball for the pair, read about the origin over a unit region.
+    fn ball(a: &Surface<f64>, b: &Surface<f64>) -> Option<ExtentBall<f64>> {
+        let about = Reach::Ball(ExtentBall::fixture(Point3::origin(), 1.0));
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        whole_section_ball(a, b, &about, band)
+    }
+
+    /// Every point where a ruling of `a` meets `b`: each surface's form is a
+    /// quadratic along a line, read off three of its values.
+    fn meetings(a: &Surface<f64>, b: &Surface<f64>) -> Vec<Point3<f64>> {
+        let form = |p: Point3<f64>| match b {
+            Surface::Cone(c) => {
+                let w = p - c.apex();
+                w.dot(c.axis()).powi(2) - c.slope().cos().powi(2) * w.norm_squared()
+            }
+            Surface::Cylinder { frame, radius } => {
+                let w = p - frame.origin();
+                w.cross(frame.axis()).norm_squared() - radius.get().powi(2)
+            }
+            _ => unreachable!("a cone or a rod"),
+        };
+        let ruling = |phi: f64| {
+            let (s, c) = phi.sin_cos();
+            match a {
+                Surface::Cone(w) => {
+                    let (sin, cos) = w.slope().sin_cos();
+                    let f = w.held_frame();
+                    let out = f.u_ref() * c + f.v_ref() * s;
+                    (w.apex(), w.axis() * cos + out * sin)
+                }
+                Surface::Cylinder { frame, radius } => {
+                    let out = frame.u_ref() * c + frame.v_ref() * s;
+                    (frame.origin() + out * radius.get(), frame.axis())
+                }
+                _ => unreachable!("a cone or a rod"),
+            }
+        };
+        let mut met = Vec::new();
+        for k in 0..720 {
+            let (from, way) = ruling(core::f64::consts::TAU * f64::from(k) / 720.0);
+            let at = |t: f64| form(from + way * t);
+            let (less, here, more) = (at(-1.0), at(0.0), at(1.0));
+            let (q, l) = (0.5 * (more + less) - here, 0.5 * (more - less));
+            let under = l * l - 4.0 * q * here;
+            if under >= 0.0 {
+                met.extend([1.0, -1.0].map(|s| from + way * ((s * under.sqrt() - l) / (2.0 * q))));
+            }
+        }
+        met
+    }
+
+    /// **The ball holds every meeting of the two walls**, in either order,
+    /// and is not many times too wide: rods crossing at a slant and off each
+    /// other, a slender cone through a rod with its apex far off, a rod
+    /// inside a wide cone's opening, and two cones, side by side and one
+    /// opening inside the other. Red where the angle between the walls'
+    /// rulings leaves out a cone's own, or the partner's radius is left out.
+    #[test]
+    fn a_ball_holds_the_whole_section_of_two_ruled_walls() {
+        for (label, a, b) in [
+            (
+                "rods",
+                rod([0.0; 3], 0.0, 1.0),
+                rod([0.0, 0.6, 0.0], 0.25, 0.3),
+            ),
+            (
+                "a slender cone",
+                cone([-6.0, 0.2, -9.0], 0.5, 0.04),
+                rod([0.0; 3], 0.0, 1.0),
+            ),
+            (
+                "a leaned cone",
+                cone([0.0; 3], 0.0, 0.3),
+                rod([0.4, 0.1, 0.0], 0.5, 0.5),
+            ),
+            (
+                "a rod in a wide cone",
+                cone([0.0; 3], 0.0, 0.7),
+                rod([0.3, 0.2, 0.0], 0.3, 0.4),
+            ),
+            (
+                "two cones",
+                cone([0.0; 3], 0.0, 0.2),
+                cone([1.0, 0.3, 0.5], 1.1, 0.4),
+            ),
+            (
+                "a cone in a cone",
+                cone([0.0; 3], 0.0, 0.9),
+                cone([0.2, 0.1, 0.5], 0.2, 0.3),
+            ),
+        ] {
+            let met = meetings(&a, &b);
+            assert!(met.len() > 20, "{label}: the walls meet");
+            for (a, b) in [(&a, &b), (&b, &a)] {
+                let ball = ball(a, b).unwrap_or_else(|| panic!("{label}: it is bounded"));
+                let far = met
+                    .iter()
+                    .map(|p| p.distance(ball.center()))
+                    .fold(0.0, f64::max);
+                let held = ball.radius() / 1.25;
+                assert!(far <= held, "{label}: a meeting {far} off, held to {held}");
+                assert!(held < 12.0 * far, "{label}: {held} about {far}");
+            }
+        }
+    }
+
+    /// **Walls that share a ruling's direction have no such ball**, nor does
+    /// a pair with a plane, whose section is a closed form.
+    #[test]
+    fn a_section_that_runs_off_has_no_ball() {
+        let still = [0.0; 3];
+        for (label, a, b) in [
+            (
+                "parallel rods",
+                rod(still, 0.2, 1.0),
+                rod([0.5, 0.0, 0.0], 0.2, 0.7),
+            ),
+            (
+                "a rod along a ruling",
+                cone(still, 0.0, 0.3),
+                rod([0.1, 0.2, 0.0], 0.3, 0.5),
+            ),
+            (
+                "two cones that share one",
+                cone(still, 0.0, 0.3),
+                cone([1.0, 0.0, 0.0], 0.5, 0.2),
+            ),
+            (
+                "cones that cross twice",
+                cone(still, 0.0, 0.4),
+                cone([1.0, 0.0, 0.0], 0.3, 0.4),
+            ),
+            (
+                "a flat wall",
+                rod(still, 0.0, 1.0),
+                Surface::Plane {
+                    frame: frame(still, 0.4),
+                },
+            ),
+        ] {
+            assert!(ball(&a, &b).is_none(), "{label}");
+            assert!(ball(&b, &a).is_none(), "{label}, turned round");
         }
     }
 }

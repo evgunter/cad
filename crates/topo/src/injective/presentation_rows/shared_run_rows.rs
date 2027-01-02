@@ -27,10 +27,10 @@ impl On {
     fn surface(self) -> Surface<Interval> {
         match self {
             On::Cylinder => cylinder(),
-            On::Cone => Surface::Cone {
-                frame: geom::Frame::new(origin(), ez(), ex()),
-                slope: geom::ConeSlope::fixture_half_angle(iv0(0.5)),
-            },
+            On::Cone => Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(origin(), ez(), ex()),
+                geom::ConeSlope::fixture_half_angle(iv0(0.5)),
+            )),
             On::Sphere => unit_sphere(),
             On::Torus => ring(2.0),
             On::Lemon => Surface::Spindle {
@@ -125,6 +125,7 @@ impl Drawn {
             extent: None,
             walk: None,
             facts: None,
+            posed: false,
         }
         .with_tier_3_read()
     }
@@ -938,6 +939,7 @@ fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
                 extent: None,
                 walk: None,
                 facts: None,
+                posed: false,
             }
             .with_tier_3_read();
             assert!(

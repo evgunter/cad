@@ -124,6 +124,20 @@ impl RoundWindow {
         }
     }
 
+    /// **A face's first reading**: round 0, and past it only the rounds that a
+    /// ring undecided there takes to be decided ([`Run::ringed`]).
+    ///
+    /// Until its rings are decided a face has no enclosure, and no question
+    /// about a surface has an answer without one for each of its faces. So no
+    /// budget refuses those rounds. They are spent all the same, and are no part
+    /// of the unit that a budget is a multiple of ([`LaneRun::first_cost`]): how
+    /// many there are depends on how the surface is cut into faces. The
+    /// kernel's own constant bounds them, a face at a time.
+    #[must_use]
+    pub const fn first_enclosure() -> Self {
+        Self::at(0).within(KERNEL_QUESTION_WORK)
+    }
+
     /// The same rounds, spending at most `budget` on them.
     #[must_use]
     pub const fn within(self, budget: usize) -> Self {
@@ -196,6 +210,9 @@ pub struct LaneRun {
     /// The work the call spent: its rounds, and what it spent on
     /// entering the face.
     pub spent: usize,
+    /// The work of the window's first round, with what entering the face
+    /// costs: of `spent`, all but the rounds past it.
+    pub first_cost: usize,
     /// The work of the round after the last one the call ran, with what
     /// entering the face costs: what a caller resuming the face admits.
     pub next_cost: usize,
@@ -387,7 +404,8 @@ pub fn rounds_run_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
 /// [`FLOOR_SHARE`] of the width, [`LaneStop::Wall`] when the next round
 /// would take the call's rounds past its budget, and
 /// [`LaneStop::Refinable`] otherwise. `cost` states a round's work
-/// without running it, so the call answers what the round after its last
+/// without running the round (a lane whose work depends on how it cuts its
+/// cells reads them at round 0 first, once a call), so the call answers what the round after its last
 /// one costs ([`LaneRun::next_cost`]), and a caller resuming the face
 /// admits that round against its own budget.
 pub(in crate::props) struct Run<'c> {
@@ -617,6 +635,7 @@ impl<'c> Run<'c> {
                 }
             })
         };
+        let first_cost = (self.cost)(self.window.first).saturating_add(self.entry);
         if accepted {
             return Some(LaneRun {
                 bounds,
@@ -624,6 +643,7 @@ impl<'c> Run<'c> {
                 rounds,
                 end: LaneEnd::Accepted(stop),
                 spent,
+                first_cost,
                 next_cost,
                 removable,
                 area_removable,
@@ -647,6 +667,7 @@ impl<'c> Run<'c> {
             rounds,
             end,
             spent,
+            first_cost,
             next_cost,
             removable,
             area_removable,
@@ -674,7 +695,16 @@ impl<'c> Run<'c> {
     ///
     /// "Can refine past" is [`LaneStop::Refinable`]: the next round fits
     /// the call's budget. A window with no budget past its first round
-    /// ([`RoundWindow::at`]) stands on its ring reading there.
+    /// ([`RoundWindow::at`]) stands on its ring reading there, so a face is
+    /// first read over [`RoundWindow::first_enclosure`].
+    ///
+    /// **What still refuses**, over that window too: a ring wholly inside the
+    /// band, or undecided at the lane's floor, which no round decides; one whose
+    /// rounds pass the kernel's constant, as the ring's own escalation
+    /// (`work/quad/a-ring-stopped-by-the-kernels-constant-does-not-name-the-cap.md`);
+    /// and a ring that reads as a sliver only against a length bounded far too
+    /// long
+    /// (`work/quad/a-small-loop-far-wider-than-the-band-reads-as-degenerate.md`).
     pub(in crate::props) fn ringed(
         &self,
         round: usize,
@@ -709,10 +739,12 @@ impl<'c> Run<'c> {
 /// the face's cell order ([`CellsRun::cells`]).
 #[derive(Clone, Copy, Debug)]
 pub enum CellRounds<'a> {
-    /// Every cell at one round.
+    /// Every cell at one round: a face's first reading, which reads its
+    /// area too ([`CellsRun::area`]).
     Every(usize),
     /// Each cell at its own round, `None` for a cell not read; one slot
-    /// per cell.
+    /// per cell. The area is not read: the caller holds the first
+    /// reading's, which no round narrows.
     Each(&'a [Option<usize>]),
 }
 
@@ -724,6 +756,12 @@ impl CellRounds<'_> {
             Self::Every(round) => Some(round),
             Self::Each(rounds) => rounds.get(cell).copied().flatten(),
         }
+    }
+
+    /// Whether the reading reads the face's area.
+    #[must_use]
+    pub fn read_the_area(self) -> bool {
+        !matches!(self, Self::Each(_))
     }
 }
 
@@ -1285,21 +1323,16 @@ mod tests {
         let composite = OuterRule::Composite(Box::new(poly.integrand()));
         let rational = OuterRule::Rational(Box::new(quotient.integrand()));
         let unit = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
-        let rows: [(&str, Cost<'_>, usize); 14] = [
+        let rows: [(&str, Cost<'_>, usize); 13] = [
             (
                 "rational composite",
-                &|r| rational::round_cost(unit, bare, false, r),
+                &|r| rational::grid_cost(((0.0, 1.0), (0.0, 1.0)), bare, r),
                 7,
             ),
             (
                 "integral composite",
                 &|r| patch::composite_round_cost(unit, bare, r),
                 6,
-            ),
-            (
-                "rational exact-v, its 4 v block cells",
-                &|r| rational::round_cost(unit, bare, true, r),
-                11,
             ),
             ("cylinder, 4 edges", &|r| rotational::round_cost(4, r), 15),
             ("spiric, 1 edge", &|r| spiric::round_cost(1, 0, r), 13),

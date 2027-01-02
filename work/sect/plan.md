@@ -44,36 +44,44 @@ zip. PR 4364 merged 2026-10-09T21:06Z.
 
 ## Where it stands
 
-Handed back 2026-11-21 (`ready`). The 2026-11-20 sitting closed the P0
-(PR 7181, the coaxial union's ring re-homing), the closed edge on a wall's
-wrap edge (PR 7177), `RimSide`'s retirement into one reader (PRs 7187,
-7220), the endpoint-census red (PR 7218), and on the ball × cylinder
-latency row two levers: closed forms in `section_bounds` (PR 7173) and a
-certificate read by its support, with its decisions replayed (Ev's ruling
-PR 7182, built in PR 7193).
+**2026-12-28, handed back `ready`, for whoever takes this up cold.** The
+sitting of 2026-12-24 finished what it had begun and began nothing new (Ev, in
+chat). Nothing of it is in flight: PR 11177 (a corner that moves is placed on
+the edge that holds it) and PR 11224 (a fitted section holds only the spans
+that its proof needs) are in. The last review's probes for the second are on
+`sect/review-11224-r1`, `review-11224-r1/`.
 
-**Left at P1: the ball × cylinder latency** (target ~0.5 s per operation).
-Measured on 2026-12-24 with every SECT lever in: 2.2 to 2.9 s an
-operation, and no repeated work of any size left. The rows still open
-elsewhere (SSIARITH's one-arc walk and narrow rung) cannot reach the
-target alone, so
-`a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
-is a design question now. A chord on a spline wall stores its section
-component's whole curve and reads its proof, as every other chord does
-(PR 10717).
+**In order:**
 
-## The slate
+1. `a-path-reading-offers-no-detour-on-a-sphere-a-torus-a-spline-wall-or-to-an-island-chord`
+   (P0): plain bodies reach it, among them a ball bored square to its poles
+   and a ball with a drum. The row names the readings that lack a detour and
+   the candidate.
+2. `one-kind-for-the-square-root-curves-is-timed-beside-the-fit` (P1). It no
+   longer waits: ten pins through a cylinder, timed again on the compact fit.
+   By PR 10856 a curve has a kind where the kind is worth its cost, and speed is
+   measured. One ball and rod take about 1.3 s at 1e-9 where they took 3.2, and
+   half a second was the aim. The latency row waits for this alone.
+3. **Two rows on carriers past ε of the section**, each certified against either
+   surface alone, and read together:
+   `a-one-span-branch-is-carried-hundreds-of-eps-off-its-section-at-a-small-angle`
+   (P1, the one-span Hermite door) and
+   `the-gaps-left-unmeasured-out-of-a-node-stand-a-branch-past-eps` (P1). The
+   pass that measures the gaps between samples (`sampled_between`,
+   `crates/geom-brep/src/ssi/refine.rs`) is what neither door runs in full.
+4. What PR 11224 made worse than it was, none of it a wrong body:
+   `a-short-loops-last-chart-window-spans-two-rays-of-its-node` (P2),
+   `a-long-spans-image-envelope-is-left-near-eps-so-a-volumes-pad-stands-there`
+   (P2), `two-builds-at-the-least-eps-refuse-on-fitted-spans` (P3) and
+   `what-the-fitted-spans-left` (P3).
+5. The three rod and cone rows at the least ε are timed again
+   (`work/green/main-red-seventeen-slow-rows-no-row-holds-at-d35fffba5b.md`).
 
-| pri | item | cost | status | title |
-|---|---|---|---|---|
-| P3 | `a-surface-pairs-section-is-carried-in-operand-order` | M | open | A surface pair's section is carried in operand order, so A∪B and B∪A march different carriers and cut different chord bits from one pose |
-
-## Order
-
-The build's steps are closed. What is left at P1 is the latency under
-"Where it stands". The row above also holds the sharing of a carried
-section across operations; PR 6056 measured the march at 3–16 % of the
-rows' time.
+**Two things that this sitting learned late.** A unit that changes a carrier
+runs the default set of every crate that depends on `geom-brep`, `topo` first,
+before its review, and the whole of `sweep` at 1e-9 and 1e-6: the reviews of
+PR 11224 found none of the five losses that those runs found. And a merge of main
+is made just before the last runs, not after them.
 
 ## The rows merged back (2026-11-02)
 

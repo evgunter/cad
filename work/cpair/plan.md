@@ -8,7 +8,7 @@ in their files.
 | row | cost | waits on |
 |---|---|---|
 | `the-plane-instance-refuses-plain-crossings-at-interval-and-a-fine-band` | M | nothing |
-| `a-donut-unites-with-a-prism-in-one-operand-order-only` | M | nothing |
+| `a-cut-within-a-thousand-epsilon-of-a-cones-axis-runs-the-meeting-walk-out` | M | nothing |
 | `check-9-reads-ring-against-outer-through-the-plane-instance` | H | the first row |
 | `the-census-reads-one-plane-records-pairs-through-the-plane-instance` | H | the first row |
 | `both-planar-ray-walks-share-one-driver-beside-the-reader` | H | OVOID's `the-seg-differential-agrees-with-the-plane-instance` |
