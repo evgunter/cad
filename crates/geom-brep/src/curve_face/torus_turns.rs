@@ -196,7 +196,10 @@ impl<T: Decide> LineOnTorus<T> {
     /// of the concave stretch that it is not beside.
     fn seeds(&self, shape: &Shape) -> Vec<Seed> {
         let Shape {
-            nearest, within, ..
+            nearest,
+            within,
+            clear,
+            ..
         } = *shape;
         let (lo, hi) = shape.clear();
         let turn = |at: f64, ends: (f64, f64), falls: bool| {
@@ -206,7 +209,11 @@ impl<T: Decide> LineOnTorus<T> {
             });
             let here = self.lean(placed(at));
             let miss = (here.slope / here.bend).structure_ends();
-            let grain = miss.map_or(0.0, |miss| 2.0 * miss.lo().abs().max(miss.hi().abs()));
+            // Where `D″` is near zero it says nothing of where the next turn is.
+            let grain = miss.map_or(0.0, |miss| {
+                let miss = 2.0 * miss.lo().abs().max(miss.hi().abs());
+                miss.min(clear * 2.0_f64.powi(-20))
+            });
             Seed {
                 at,
                 turns: true,
