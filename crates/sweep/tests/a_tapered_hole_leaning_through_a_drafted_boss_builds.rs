@@ -13,9 +13,8 @@
 //! slices across the boss's axis. In a slice the hole is the region between
 //! two lines in `z`, and it and the boss's disc each give an interval of `x`.
 //!
-//! Mutant, red at each: the partner's form about the boss's apex, or a
-//! ruling's clearance over the distance between the apexes alone
-//! (`RuledCone::clearance_length`).
+//! Mutant, red at each (the two together): the rulings measured from the cone's apex, and a
+//! clearance over the distance between the apexes alone.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
