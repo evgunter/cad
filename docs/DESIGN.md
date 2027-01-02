@@ -139,6 +139,21 @@ thing it is about.
   floating-point arithmetic happened to round, the order things were
   built, enumerated or listed in, the frame something was computed in,
   how a value was spelled, a hash map's iteration order.
+- **What was written, not what the kernel picked.** `[intrinsic.picked]`
+  No answer about a part turns on something the kernel picked. A place or a
+  direction is fixed by what was written, and by what follows from it under
+  the design's own rules. The order in which a union's members are listed
+  was written too, and decides only what [operations.operators] says. Where
+  nothing fixes a place or a direction and the kernel has to have one, its
+  choice is a convention: nothing told about the part reads it, though a file
+  may hold it. Today such choices are the point that a plane is stored about
+  where nobody stated one, which way an edge's line runs, and where a closed
+  edge's vertex stands.
+  Where ε leaves an edge's place open, an answer that reads the place says
+  how far off it may be ([tolerance.measure]). An answer may say less because
+  a search stopped, and never something different. *Not yet* everywhere:
+  `work/topo/answers-that-turn-on-something-the-kernel-picked.md` lists the
+  answers known to break this, by cause.
 - **Don't guess.** `[intrinsic.no-guess]` Where the geometry does not
   determine an answer at the tolerance in force, the kernel does not
   pick one. Today that is the sliver band: a margin between ε and K·ε
@@ -155,7 +170,10 @@ thing it is about.
   ε" means every point lies within distance ε of where it should; a
   margin is a distance at which that does or does not hold
   ([tolerance.margins]). A quantity that is not such a distance (a mean
-  width 2A/P, a mean thickness V/A) decides nothing against ε. ε reaches
+  width 2A/P, a mean thickness V/A) decides nothing against ε. An edge
+  can slide much farther than ε along two faces that barely part while every
+  point of the solid's boundary stays within ε, so its place is owed with a
+  width and not to ε ([tolerance.measure]). ε reaches
   a derived quantity through the points alone: the model fixes a volume
   only as finely as moving every point by less than ε leaves it, and
   whether that is fine enough is for whoever asks to say
@@ -753,6 +771,19 @@ closed-form reading, which has no width to state, stands outside the rule. *Not
 yet:* a volume's answer still carries the area, and no question asks for one
 (`work/quad/a-measured-area-has-no-width-asked-of-it.md`).
 
+- **A length read off an edge or a vertex is an enclosure too**, as wide as
+  its place may be off. An edge that a sketch or a file states has no such
+  width, and where a part's numbers meet exactly the width is far below ε.
+  The enclosure goes to two readers and no further: whoever asked for the
+  length, and a claim on it, which is decided on the whole enclosure and is
+  undetermined where the bound lies inside. A definition over measured
+  lengths is evaluated on their enclosures. A construction has to have one
+  place, so a pose read off such an edge refuses where the width is more than
+  ε, and names what the author could position from instead. *Today's means*,
+  between two planes: the width is the distance that the edge stands off
+  them, over the sine of their angle. *Not yet*: a length is told as a bare
+  number, and a pose takes the stored place
+  (`work/topo/a-split-puts-its-edge-at-a-corner-within-epsilon-however-far-the-exact-edge-is.md`).
 - **A consumer that decides something passes its predicate**: a sign, a
   relation against a bound, or a containment. It is a named predicate
   ([verdicts]), and closed data at the public doors. A sign is read off
@@ -1264,9 +1295,9 @@ The type is `EdgeDescription<T>`
   has a closed form in both charts is stated in them, at whatever angle the
   surfaces meet. The statement is where this body trims its two faces, and
   every step of the kernel takes the edge to be there. It is no claim that
-  the part fixes the place: within ε the kernel may have had to choose it.
-  Today's form is one image in each chart. *Not yet* for a line between two
-  planes
+  the part fixes the place: within ε the kernel may have had to choose it,
+  and what may be told of it is [intrinsic.picked]'s. Today's form is one
+  image in each chart. *Not yet* for a line between two planes
   (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
 - **What is measured needs its margin; what is true by construction is
   not measured.** A structural selector's curve is known, so it owes no
