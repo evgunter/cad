@@ -4674,16 +4674,17 @@ impl VarDecl {
         py: Python<'_>,
         table: VarArg,
         name: Option<String>,
-        diameter: Option<super::expr::Formula>,
-        pitch: Option<super::expr::Formula>,
+        diameter: Option<super::expr::SlotArg>,
+        pitch: Option<super::expr::SlotArg>,
     ) -> PyResult<Self> {
+        let length = |slot: super::expr::SlotArg| slot.formula(py, d::Dimension::Length);
         let size = match (name, diameter, pitch) {
             (Some(name), None, None) => {
                 d::ThreadSize::Row(d::ThreadName::new(name).map_err(|fault| table_err(py, &fault))?)
             }
             (None, Some(diameter), Some(pitch)) => d::ThreadSize::Written {
-                diameter: diameter.0,
-                pitch: pitch.0,
+                diameter: length(diameter)?,
+                pitch: length(pitch)?,
             },
             _ => {
                 return Err(pyo3::exceptions::PyTypeError::new_err(
