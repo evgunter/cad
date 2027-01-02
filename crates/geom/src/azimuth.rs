@@ -603,10 +603,16 @@ impl Window {
 /// `(start, start + τ]`, and one in band in `[0, τ]` (`Azimuth::principal`'s
 /// doc says what follows); the geom-brep README's C4
 /// says why the windows' starts are generic angles.
+///
+/// A direction decided on one side of the line has a length, and its angle
+/// says so ([`Real::direction_angle`]): the sine and cosine of the answer
+/// are then the direction's own at a symbolic scalar. In band or undecided
+/// it may have none, and the bare `atan2` stays.
 fn azimuth_at<T: Real>(side: Option<Sign>, y: T, x: T) -> T {
     match side {
-        Some(Sign::Positive) => y.atan2(x),
-        Some(Sign::Negative | Sign::Zero) | None => (T::zero() - y).atan2(T::zero() - x) + T::pi(),
+        Some(Sign::Positive) => y.direction_angle(x),
+        Some(Sign::Negative) => (T::zero() - y).direction_angle(T::zero() - x) + T::pi(),
+        Some(Sign::Zero) | None => (T::zero() - y).atan2(T::zero() - x) + T::pi(),
     }
 }
 
@@ -624,6 +630,7 @@ mod tests {
     use geom_core::Real;
 
     use super::*;
+    use geom_core::UnitVec3;
 
     /// **A poisoned direction names no angle**: a NaN or infinite
     /// component reads NaN through the principal read and through `near`
@@ -647,6 +654,60 @@ mod tests {
             0.0,
             "no length reads u_ref"
         );
+    }
+
+    /// **An angle's sine and cosine are the direction's own only where a
+    /// side was decided**: over a box on one side of the window's line, and
+    /// at a point past the band. Where the side changes inside the box, the
+    /// length is in band, a member of the box has its length in band, or
+    /// there is none, the expression stays the bare `atan2`, of which
+    /// nothing is proven.
+    #[test]
+    fn an_angle_is_its_directions_only_where_its_side_is_decided() {
+        use geom_core::sym::{SymBudget, with_session};
+        use geom_core::{Expression, Interval, ParamSymbol, Sym};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 64,
+        };
+        // Whether `sin θ = y/ρ` and `cos θ = x/ρ` are proven of the angle.
+        let own = |window: Window, y: [f64; 2], x: [f64; 2]| {
+            let over = |key, [lo, hi]: [f64; 2]| {
+                Sym::param_over(ParamSymbol::new(key), Interval::from_bounds(lo, hi), lo, hi)
+            };
+            with_session(budget, || {
+                let (y, x) = (over(1, y), over(2, x));
+                let rho = (x * x + y * y).sqrt();
+                let (s, c) = Azimuth::of(y, x).principal_in(window, band).sin_cos();
+                [s - y / rho, c - x / rho]
+                    .map(|gap| gap.expression().and_then(Expression::proves_zero).is_some())
+            })
+            .0
+        };
+        for window in [Window::Angle, Window::Latitude] {
+            let start = window.start::<f64>();
+            for (off, decided) in [(0.4, true), (1.5, true), (-0.4, true), (0.0, false)] {
+                let (s, c) = (start + off).sin_cos();
+                for (w, length) in [(0.0, 1.0), (1e-3, 1.0), (1e-3, 50.0)] {
+                    let about = |v: f64| [v * length - w, v * length + w];
+                    assert_eq!(
+                        own(window, about(s), about(c)),
+                        [decided; 2],
+                        "{window:?}, {off} past the cut, ±{w} at {length}"
+                    );
+                }
+            }
+        }
+        for (y, x, what) in [
+            ([0.6e-9; 2], [0.8e-9; 2], "a length in band"),
+            ([0.0; 2], [0.0; 2], "no length"),
+            ([-1e-3, 1e-3], [-1e-3, 1e-3], "a box about the origin"),
+            ([0.0, 1.0], [0.0, 1.0], "a member at the origin"),
+            ([1e-10, 1.0], [0.0, 1e-3], "a member of a length in band"),
+        ] {
+            assert_eq!(own(Window::Angle, y, x), [false; 2], "{what}");
+        }
     }
 
     /// The two doors agree **bit for bit** with the formula
@@ -714,13 +775,13 @@ mod tests {
                 "tangential at {u}"
             );
             assert_eq!(
-                bits(placed.radial(u)),
-                bits(f.radial.0),
+                bits(placed.radial(u).get()),
+                bits(UnitVec3::along(f.radial.0).get()),
                 "Frame::radial at {u}"
             );
             assert_eq!(
-                bits(placed.tangential(u)),
-                bits(f.tangential.0),
+                bits(placed.tangential(u).get()),
+                bits(UnitVec3::along(f.tangential.0).get()),
                 "Frame::tangential at {u}"
             );
             assert_eq!(

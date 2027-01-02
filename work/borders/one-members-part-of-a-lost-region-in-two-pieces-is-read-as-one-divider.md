@@ -2,11 +2,12 @@
 id: one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider
 kind: issue
 title: Where a region was lost from merged tops, one member's part of it that is in two pieces is read as one divider
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
 refs: [two-parts-of-one-lost-region-that-stand-apart-are-one-divider]
+closed: 2026-12-26
 ---
 
 
@@ -42,7 +43,7 @@ The order `m0 m2 m1 m3 m4` cites `x = 7` and `y = 1` too many (the review of #11
 
 ## Why
 
-`Obstacles::nodes_of` (`crates/editor-core/src/names/borders.rs`) makes one obstacle of
+`Obstacles::losses_of` (`crates/editor-core/src/names/borders.rs`) makes one obstacle of
 each member's part, whatever pieces it is in. The part is held by its outline
 (`topo::HeldPart`), whose stretches fall into closed loops. Two loops that do not touch
 are two pieces, or a piece and its hole, and the part does not say which.

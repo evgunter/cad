@@ -2,10 +2,12 @@
 id: a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it
 kind: issue
 title: A face's cone at a point is read from one of its cells there, so a corner on another of the face's own edges can read as no shared area
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
+pr: 11369
 ---
 
 `census::face_cone` (`crates/topo/src/census.rs`) says what a face holds about
@@ -66,44 +68,43 @@ line for line. `joined_rest` still answers `Rests` of the triangle standing on
 the slab: `rest_witness` finds the area before the wrong `false` is asked for.
 
 So nothing downstream relied on the wrong answer in what was tried. That is
-**one shape at one tolerance**, with and without holes. Which reading finds each
-`SameSideInterference` was not traced. The touch of two keys at one place is itself reported
+one shape at one tolerance.
+
+The touch of two keys at one place is itself reported
 (`UnrecordedContact`, `VertexVertex`) unless it is on the record.
 
 ## First, before the mend
 
-- **Trace what names the flush pairs, and look for a position that nothing
-  names.** By reading, `shared_interior` asks the region door first, in both
-  orders, and the faces' own reading (the one with the wrong `false`) only where
-  that door refuses: at a touching boundary, or where holes leave its area no
-  sign that its gate can use. A wrong `false` that only its neighbours cover is
-  P0 the day one position uncovers it. What decides that is a position where the
-  region door refuses, no vertex of either solid is strictly inside the other,
-  and the overlap is flush.
+- **What names the flush pairs: the region door, and never the reading that is
+  wrong.** `shared_interior` was traced through public doors at `42a4d5245da`,
+  ε 1e-9.
+  - *Polygons on one carrier.* 536 assemblies, both orders: the slab and the
+    triangle of above, and two bars that cross like a plus sign, so that no
+    vertex of either is inside the other, each with none or one of up to six
+    square holes, flush at one end or both. The door's first order certified the
+    shared area every time it was asked, and `planar_interiors_meet` was not
+    asked once. By reading, the door's last step there is the interior witness,
+    whose search covers every cell of the two outlines, so what the door leaves
+    has no area wider than the band. `SameSideInterference` or
+    `InstanceInterference` (a vertex of one strictly inside the other, which
+    stands in for the flush finding) names each.
+  - *Carriers a hair apart*, 0.5 to 50 times ε, 1,584 assemblies: in the band
+    the door escalates, which does not hand the question on, and the pair is
+    `CensusUndecidable`.
+  - *A face with an arc.* The door refuses `NonPlanarTrim` and the faces' own
+    reading decides alone. With a round hole in either solid or both, 190
+    assemblies: it read `true` all 380 times it was asked. By reading its `false` holds,
+    since `arc_interiors_meet` asks the middle of every piece of every edge, and
+    not the corners alone.
 
-  Read through public doors at `188a3a73f57`, ε 1e-9, with the slab and the
-  triangle of above. A hole is a square prism cut right through, given by its
-  centre and half its side. In the slab: none; (0, 4.5), 0.3, clear of the
-  triangle; (0, 1), 0.1; (0, 1), 0.2; (0, 1), 0.05. In the block: none or
-  (0, 1), 0.1. Eight pairings of the two. What `finish_assembled` names beside
-  the unrecorded contacts (each position has at least 24):
-
-  | block, `z` (the slab is 0 to 1) | named |
-  |---|---|
-  | 0 to 1, flush at both ends | `SameSideInterference` in all eight |
-  | 0.4 to 1, flush on top | the same in five; `InstanceInterference` in three: the block with the hole, the slab's none, clear of it, or the smaller |
-  | -0.5 to 1 and 0 to 1.5, flush at one end and out at the other | `SameSideInterference` in six; `InstanceInterference` in two: the slab's 0.1 with a whole block, and its 0.2 |
-  | -0.5 to 1.5, through both | nothing in three (the block with the hole, the slab's none, clear of it, or the smaller), 32 unrecorded contacts; no two flats are flush there |
-
-  `InstanceInterference` is the vertex probe: a vertex of one strictly inside the
-  other. So in seven of the 32 flush positions the flush pair is not named and
-  the probe names the overlap; whether the pair was read as sharing nothing, or
-  the one finding stands in for the other, was not traced. Every union of the last two rows builds one solid
-  that `validate_pseudomanifold` passes, in both orders. Two solids that cross like
-  a plus sign have no vertex inside each other: ask what names that one with a
-  hole in both.
-- The triangle standing on the slab leaves nine contacts off the record beside
-  its seat. Say whether the body passes once those nine are on it too.
+  So P1 stands. An assembly is never refused for what its census finds, and two
+  bars crossing with no flat flush are named by `EdgeFacePierce` contacts alone,
+  whatever their outlines.
+- **The nine contacts are the slab's own.** The triangle standing on the slab
+  left nine contacts off the record. The slab alone reports the same nine, its
+  tips on its own walls: a graft of bare bodies carries no records. None is
+  between the two solids. With the mend the seat answers for the six touches at
+  the tips as well, so the assembly holds 1 record where it held 7.
 
 ## The mend
 
@@ -125,3 +126,36 @@ To weigh:
 
 `planar_interiors_meet` and `face_cone` each say *Not yet* with a link here.
 Both sentences go with the mend.
+
+## Two sides that cross were taken for a shared quadrant (2026-12-26)
+
+`planar_interiors_meet` answered `Ok(true)` wherever a side of one face crosses
+a side of the other. A face cut away up to the crossing holds only slivers beside
+its side there. Two such faces, each (-3, 0), (3, 0), (3, 1), (0, 0), (-3, 1) and
+the second turned by a quarter, cross at the origin and share nothing, and the
+answer was `true`. The cones answer there now, as in the witness search.
+
+**The wrong `true` reached a finding.** Two prisms with those outlines, side by
+side over z 0 to 1, are disjoint, and main's `finish_assembled` says
+`SameSideInterference` of their tops (seen on main at `7686611d88e`). With the mend
+it says `TouchInterference` of the two upright edges at the origin instead, which
+is wrong too and another reading's:
+`work/censusread/a-solids-material-about-an-edge-is-read-without-its-other-wall-there.md`.
+
+## Later operations do read the records that are no longer made (2026-12-26)
+
+Found by the review of PR 11369, and seen again on both trees.
+
+- **A cut that main refuses builds.** A slab with a spike's tip on its own wall,
+  its touch on record, and a triangle standing on the tip: as the tool of a cut,
+  main refuses `ToolSeatUnread`, for the triangle's own record of the tip. It
+  builds, at the volume worked out by hand
+  (`a_cut_by_what_stands_on_a_slabs_own_touch_builds`). The review tried seven such
+  cuts of the slab above, and all seven build.
+- **An intersection that main builds is refused.** The slab above grafted bare, so
+  that its own nine touches are findings and on no record, with the triangle on it,
+  met with a box over z 0.5 to 1.5. Main builds it, since the triangle's records at
+  the tips stood in for the slab's own. It now refuses `ResultInvalid`, for three
+  `VertexOnEdge` of the slab at its own tips that no record holds. The refusal is
+  true of that operand. The review met no such refusal where the slab's touches
+  are on record.

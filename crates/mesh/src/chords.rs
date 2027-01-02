@@ -84,7 +84,7 @@ use geom_core::Bounds;
 use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::ChartRow;
-use crate::nurbs_cert::{FaceBounds, face_bound};
+use crate::nurbs_cert::{FaceBounds, Lean, face_bound};
 use crate::sizing::{
     ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step, turn_count,
 };
@@ -471,7 +471,7 @@ fn carrier_count(
         // rational-walled body's seam edges read back rational,
         // so this gate is what makes the face bound reachable).
         Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, delta, ek)?,
-        // An edge on a periodic cubic is read on its clamped view
+        // An edge on a periodic spline is read on its clamped view
         // over the edge's span (`EdgeCurve::carrier`), the arm
         // above; the loop itself is no edge's reading.
         Curve3::Periodic(_) => {
@@ -577,6 +577,7 @@ fn rule_sides<'a>(
             span: (t0, t1),
             speeds: ask.speeds,
             image: ask.image,
+            lean: lattice.lean,
         });
     }
     Ok((sides, joints, cuts))
@@ -596,6 +597,9 @@ struct Side<'a> {
     span: (f64, f64),
     speeds: (f64, f64),
     image: Option<&'a Pcurve<f64>>,
+    /// The chart that the face is laid on, which the steps are along and
+    /// `speeds` are read on; `image` is on the surface's own.
+    lean: Lean,
 }
 
 impl Side<'_> {
@@ -612,7 +616,7 @@ impl Side<'_> {
     fn over(&self, a: f64, b: f64) -> SideAsk {
         let speeds = match self.image {
             Some(image) => match image.speed_bound(a, b) {
-                Ok(speeds) => speeds,
+                Ok(speeds) => self.lean.speeds(speeds),
                 Err(_) => return Ok((f64::INFINITY, 0.0)),
             },
             None => self.speeds,
@@ -645,8 +649,12 @@ impl Side<'_> {
         let floor = match self.image {
             None => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
             Some(image) => {
-                let (p, q) = (image.eval(a), image.eval(b));
-                share((q.x - p.x).abs(), hu).max(share((q.y - p.y).abs(), hv))
+                let at = |t: f64| {
+                    let p = image.eval(t);
+                    self.lean.laid((p.x, p.y))
+                };
+                let (p, q) = (at(a), at(b));
+                share((q.0 - p.0).abs(), hu).max(share((q.1 - p.1).abs(), hv))
             }
         };
         Ok((ask, floor))
@@ -840,6 +848,8 @@ struct FaceLattice {
     /// [`axis_count`] refuses it on the piece it was asked of.
     widths: (f64, f64),
     reads: Reads,
+    /// The chart that those steps are along ([`ChartRow::lean`]).
+    lean: Lean,
 }
 
 /// Which image of a half-edge a face's lane reads.
@@ -884,10 +894,21 @@ impl FaceLattice {
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
             row @ ChartRow::Spline { .. } => {
+                // What a triangle too small to sag is charged: a δ no greater
+                // is met by no lattice, however fine.
+                let least = row.lean().charged(0.0);
+                if delta <= least {
+                    return Err(TessellateError::CertificateExceeded {
+                        face: fk,
+                        bound: least,
+                        requested: delta,
+                    });
+                }
                 let steps = row.steps(delta);
                 Some(Self {
                     widths: steps,
                     reads: Reads::SplineRows,
+                    lean: row.lean(),
                 })
             }
             ChartRow::Analytic(row) if row.chorded_to_lattice() => {
@@ -897,6 +918,7 @@ impl FaceLattice {
                     reads: Reads::ChartRows {
                         singular: !row.singular_points().is_empty(),
                     },
+                    lean: Lean::default(),
                 })
             }
             ChartRow::Analytic(_) => None,
@@ -950,7 +972,9 @@ impl FaceLattice {
             (e, _) => refuse(no_speed_note(e)),
         };
         let image = cache.pcurve();
-        let speeds = image.speed_bound(t0, t1).map_err(unbounded)?;
+        let speeds = self
+            .lean
+            .speeds(image.speed_bound(t0, t1).map_err(unbounded)?);
         let image = reads_the_span(image).then_some(image);
         Ok(Ask {
             speeds,
@@ -1291,6 +1315,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: None,
+            lean: Lean::default(),
         }
     }
 
@@ -1350,6 +1375,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: None,
+            lean: Lean::default(),
         };
         for step in [f64::NAN, -0.0, -1.0, f64::NEG_INFINITY] {
             for steps in [(step, 1.0), (1.0, step)] {
@@ -1441,7 +1467,7 @@ pub(crate) mod tests {
         let tilt = (0.2 * eps).sqrt() / 0.2;
         let skew = Curve3::line(
             Point3::new(1.0, 0.0, 0.0),
-            geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, tilt, 1.0)),
+            geom_core::UnitVec3::along(geom_core::Vec3::new(0.0, tilt, 1.0)),
         );
         let image = geom_brep::chart_pcurve_over(&skew, -0.2, 0.2, &cylinder, band)
             .expect("a line off a ruling has a projected image");
@@ -1559,14 +1585,17 @@ pub(crate) mod tests {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Cone { slope, .. }) => (
-                        turn_step(cone_grid_step(
-                            delta,
-                            *slope,
-                            cone_face_rho_max(body, s.face, *slope).unwrap(),
-                        )),
-                        f64::INFINITY,
-                    ),
+                    (Reads::ChartRows { .. }, geom::Surface::Cone(cone)) => {
+                        let slope = cone.slope();
+                        (
+                            turn_step(cone_grid_step(
+                                delta,
+                                slope,
+                                cone_face_rho_max(body, s.face, cone).unwrap(),
+                            )),
+                            f64::INFINITY,
+                        )
+                    }
                     (Reads::ChartRows { .. }, _) => {
                         panic!("{ek:?}: an analytic chart the row has no step for")
                     }
@@ -2048,7 +2077,7 @@ pub(crate) mod tests {
                 matches!(
                     &refused,
                     Err(topo::boolean::BooleanError::CurvedPierceEscalated { asked: diag, .. })
-                        if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                        if diag.predicate == geom_brep::EndRunRead::Off.erased()
                 ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
@@ -2185,6 +2214,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: Some(&image),
+            lean: Lean::default(),
         };
         let past = side.over(0.5, 1.5).unwrap();
         assert!(
@@ -2193,6 +2223,43 @@ pub(crate) mod tests {
         );
         let inside = side.over(0.0, 0.5).unwrap();
         assert!(inside.0.is_finite(), "a piece inside it reads: {inside:?}");
+    }
+
+    /// **A piece's floor is what its image covers of the chart its face is
+    /// laid on.** An image straight along the way that the chart leans moves
+    /// along `u` alone there, a tenth of it a step, however fine the step
+    /// across: ten chords. On the surface's own chart it would ask three
+    /// thousand, which a partition need not. What it asks is bounded by its
+    /// speed on that chart too, `s_v + |slope|·s_u` along `w`: 6 a unit here,
+    /// where its own chart's is 3. *Red where* a piece's floor or its speed is
+    /// read on the surface's chart.
+    #[test]
+    fn a_leaning_faces_floor_is_read_on_its_own_chart() {
+        let slope = 3.0;
+        let line = geom::NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![
+                geom_core::Point2::new(0.0, 0.0),
+                geom_core::Point2::new(1.0, slope),
+            ],
+            vec![1.0, 1.0],
+        )
+        .unwrap();
+        let image = Pcurve::General(std::sync::Arc::new(line));
+        let lean = Lean::fixture(slope);
+        let side = Side {
+            steps: (0.1, 1e-3),
+            span: (0.0, 1.0),
+            speeds: lean.speeds(image.speed_bound(0.0, 1.0).unwrap()),
+            image: Some(&image),
+            lean,
+        };
+        for (a, b, floor) in [(0.0, 1.0, 10.0), (0.25, 0.5, 2.5)] {
+            let (ask, read) = side.over(a, b).unwrap();
+            assert!((read - floor).abs() < 1e-9, "[{a}, {b}]: {read}");
+            let want = 6.0 * (b - a) / 1e-3;
+            assert!((ask - want).abs() <= 1.0, "[{a}, {b}]: {ask} for {want}");
+        }
     }
 
     /// **An edge's total is what `MAX_COUNT` caps.** A side asking

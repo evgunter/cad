@@ -74,7 +74,12 @@
 //! A save is TEXT: an `id: <32 lowercase hex>` header line naming the
 //! document's identity (ASM-1 D-6 — the workspace scan reads it
 //! without parsing the body), then a JSON body `{ "snapshot": <Doc> }`
-//! — the document's current state. (One known hatch, pinned rather
+//! — the document's current state. Beside the snapshot stands `"files"`,
+//! where it names any: each font file that a variable holds, in base64
+//! under the SHA-256 of its bytes, once however many variables hold it.
+//! The snapshot spells a font by its hashes, so its canonical bytes and
+//! its pin do too, and whoever keeps those bytes keeps the files beside
+//! them ([`Version`]). (One known hatch, pinned rather
 //! than closed: serde's derived struct visitor also accepts the field
 //! POSITIONALLY, so a body spelled `[<snapshot>]` loads. No writer
 //! produces it, the loaded document still walks every validator, and
@@ -131,15 +136,14 @@
 //!
 //! # ε wiring (spec D4)
 //!
-//! The document records its ε. On load, [`load`] commits the recorded
-//! ε as the process tolerance if the process has not committed one
-//! (the document wins over an unread environment; K still resolves
-//! from the environment — [`Tolerance::init_document_eps`]); if the
-//! process HAS committed (bootstrap `get()` or an earlier document),
-//! a bit-different recorded ε refuses loudly
-//! ([`PersistError::ToleranceConflict`]) — one process, one ε.
+//! The document records its ε, and one process has one ε. Whoever calls
+//! [`load`] holds the run's [`Tol`], so the run has committed its ε
+//! already, and a bit-different recorded ε refuses loudly
+//! ([`PersistError::ToleranceConflict`]). A program that means to run at
+//! a document's ε commits it first ([`Tolerance::init_document_eps`]).
 //! [`crate::eval::evaluate`] enforces the same invariant per run.
 
+pub mod base64;
 mod canon;
 pub(crate) mod check;
 pub mod hexbytes;
@@ -151,18 +155,21 @@ pub(crate) mod pairs;
 /// this module, and the module's own docs name every recorder.
 pub(crate) mod refusal;
 pub(crate) mod strict;
+mod vars;
+mod version;
 pub(crate) mod wire;
 
 use crate::Said;
 use crate::say;
 use std::collections::BTreeMap;
 
-use geom_core::tolerance::{Tolerance, ToleranceError};
+use geom_core::tolerance::{EpsFloor, Tolerance, ToleranceError};
 
 use crate::ident::DocumentId;
 use crate::node::{Node, RecipeNodeId};
 use crate::program::{ProfileDoc, ProfileProgram};
 use crate::sentence::{Labelled, Labels, Staged};
+use crate::text::{File, FileHash};
 use crate::var::{Var, VarId};
 use geom_core::Tol;
 
@@ -171,6 +178,7 @@ pub use check::{
     IndexSeatFault, NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError,
     StrutIdBreak,
 };
+pub use version::{Version, files_named};
 
 /// The serialized body under the header (D1).
 #[derive(serde::Deserialize)]
@@ -179,6 +187,16 @@ struct FileBody {
     /// The document snapshot, as parsed: a [`ProfileDoc`] only once
     /// [`load`] has run the shared validator over it.
     snapshot: SnapshotWire,
+    /// The bytes of each file that the snapshot spells by its hash.
+    #[serde(default, with = "strict::files")]
+    files: BTreeMap<FileHash, File>,
+}
+
+impl FileBody {
+    /// The document with its files in it, which no check has judged yet.
+    fn into_unchecked(self) -> Result<ProfileDoc, PersistError> {
+        self.snapshot.into_unchecked(&self.files)
+    }
 }
 
 /// **The reading half of [`crate::Doc`]'s wire**, and the one
@@ -198,7 +216,7 @@ struct SnapshotWire {
     #[serde(with = "strict::nodes")]
     nodes: BTreeMap<RecipeNodeId, Node<ProfileProgram>>,
     #[serde(with = "strict::vars")]
-    vars: BTreeMap<VarId, Var>,
+    vars: BTreeMap<VarId, vars::SavedVar>,
     #[serde(default, with = "strict::var_names")]
     var_names: BTreeMap<VarId, crate::doc::VarName>,
     epsilon: f64,
@@ -215,10 +233,17 @@ struct SnapshotWire {
 }
 
 impl SnapshotWire {
-    /// The parsed fields as a document no check has judged yet. Two
-    /// callers: [`load`], which validates it before anything else sees
-    /// it, and [`snapshot_unchecked`], the test fixture's.
-    fn into_unchecked(self) -> ProfileDoc {
+    /// The parsed fields, and the files that they name from `files`, as a
+    /// document no check has judged yet: [`load`]'s and
+    /// [`Version::load`]'s, which validate it before anything else sees
+    /// it, [`load_refusal_said`]'s, which only looks ids up, and
+    /// [`snapshot_unchecked`]'s, the test fixture's.
+    ///
+    /// # Errors
+    ///
+    /// [`PersistError::FileMissing`] for a file that `files` lacks, and
+    /// [`PersistError::FileUnnamed`] for one that the fields do not name.
+    fn into_unchecked(self, files: &BTreeMap<FileHash, File>) -> Result<ProfileDoc, PersistError> {
         let Self {
             id,
             mint,
@@ -232,7 +257,18 @@ impl SnapshotWire {
             labels,
             product,
         } = self;
-        crate::Doc {
+        let named: std::collections::BTreeSet<_> =
+            vars.values().filter_map(vars::SavedVar::file).collect();
+        let mut vars = (vars.into_iter())
+            .map(|(id, var)| Ok((id, var.with(files)?)))
+            .collect::<Result<BTreeMap<VarId, Var>, _>>()
+            .map_err(|file| PersistError::FileMissing { file })?;
+        if let Some(&file) = files.keys().find(|file| !named.contains(file)) {
+            return Err(PersistError::FileUnnamed { file });
+        }
+        // The file leaves the world out ([`strict::vars`]).
+        vars.insert(VarId::WORLD, Var::world());
+        Ok(crate::Doc {
             id,
             mint,
             nodes: nodes.into(),
@@ -245,7 +281,7 @@ impl SnapshotWire {
             labels: labels.into(),
             product,
             kept: crate::kept::Kept::default(),
-        }
+        })
     }
 }
 
@@ -345,6 +381,24 @@ pub enum PersistError {
         header: DocumentId,
         /// The id the snapshot carries.
         snapshot: DocumentId,
+    },
+    /// The document names a file whose bytes are not with it: not in the
+    /// saved file, or not in the store that keeps the version.
+    FileMissing {
+        /// The file.
+        file: FileHash,
+    },
+    /// The bytes given for a file are not the ones that its name is the hash
+    /// of. Nothing is saved with them, so no good file is written over.
+    FileMismatched {
+        /// The file.
+        file: FileHash,
+    },
+    /// A saved file carries a file that its document does not name, which no
+    /// save writes.
+    FileUnnamed {
+        /// The file.
+        file: FileHash,
     },
     /// The body was rejected by the JSON reader BEFORE this build's
     /// types were consulted — serde_json's `Syntax`/`Eof` classes: a
@@ -449,7 +503,7 @@ pub enum PersistError {
     ToleranceInvalid {
         /// The recorded value.
         value: f64,
-        /// The K it was asked at, captured when refused.
+        /// The run's K, which it was asked at.
         k: f64,
     },
 }
@@ -560,17 +614,33 @@ impl PersistError {
                 )
             ),
             Self::Snapshot(e) => say!(f, "invalid snapshot: ", Said(&e, by)),
+            Self::FileMissing { file } => write!(
+                f,
+                "the document names the file {file}, and its bytes are not with the document. {}",
+                crate::sentence::Recourse(
+                    "take the document again, whole, from where it was saved"
+                )
+            ),
+            Self::FileMismatched { file } => write!(
+                f,
+                "the bytes of the file {file} are not the ones that it is named by. {}",
+                crate::sentence::Recourse("read the font again from its own file")
+            ),
+            Self::FileUnnamed { file } => write!(
+                f,
+                "the saved document carries the bytes of {file}, which it does not name. {}",
+                crate::sentence::Recourse(
+                    "take the document again, whole, from where it was saved"
+                )
+            ),
             Self::ToleranceConflict { process, document } => write!(
                 f,
                 "document ε {document:e} conflicts with the process ε {process:e} \
                  (one process, one ε)"
             ),
             Self::ToleranceInvalid { value, k } => {
-                write!(
-                    f,
-                    "recorded ε {value:e} is not admissible: {}",
-                    geom_core::tolerance::EpsFloor { k: *k }
-                )
+                let floor = EpsFloor { k: *k };
+                write!(f, "recorded ε {value:e} is not admissible: {floor}")
             }
         }
     }
@@ -587,11 +657,15 @@ impl core::error::Error for PersistError {}
 /// NaN/inf in the document (D2), [`PersistError::ProfileProgram`], and
 /// [`PersistError::Snapshot`] for a document whose structural
 /// invariants are broken (an unloadable file, refused before it
-/// exists). Plus [`PersistError::Serialize`] if the JSON writer itself
-/// fails.
-pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
-    check::validate_document(doc)?;
-    let body = SerBody { snapshot: doc };
+/// exists). Plus [`PersistError::FileMismatched`] for a file whose bytes
+/// are not its own, and [`PersistError::Serialize`] if the JSON writer
+/// itself fails.
+pub fn save(doc: &ProfileDoc, tol: Tol) -> Result<String, PersistError> {
+    check::validate_document(doc, tol)?;
+    let body = SerBody {
+        snapshot: doc,
+        files: whole_files(doc.files())?,
+    };
     // Written compact inside the writing door, so a stable name of any
     // depth writes one level at a time (`names::nest`), then laid out
     // as `to_string_pretty` lays it out, compact past the load door's
@@ -608,11 +682,21 @@ pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
     Ok(format!("id: {}\n{json}\n", doc.id()))
 }
 
+/// `files`, each of which is the bytes that its name is the hash of.
+fn whole_files(files: BTreeMap<FileHash, File>) -> Result<BTreeMap<FileHash, File>, PersistError> {
+    match (files.iter()).find(|(name, file)| FileHash::of_bytes(file.bytes()) != **name) {
+        Some((&file, _)) => Err(PersistError::FileMismatched { file }),
+        None => Ok(files),
+    }
+}
+
 /// The body as save writes it, borrowing; [`FileBody`] is the body as
 /// load reads it.
 #[derive(serde::Serialize)]
 struct SerBody<'a> {
     snapshot: &'a ProfileDoc,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "strict::files")]
+    files: BTreeMap<FileHash, File>,
 }
 
 /// Parses, validates and ε-reconciles a saved document. See the module
@@ -624,12 +708,18 @@ struct SerBody<'a> {
 /// Every arm of [`PersistError`] except `Serialize` (`NonFinite` is
 /// guarded by the shared validator but unreachable post-parse — JSON
 /// carries no non-finite tokens, so those bytes refuse as `Parse`).
-pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
+pub fn load(text: &str, tol: Tol) -> Result<ProfileDoc, PersistError> {
     // The header carries the document's id (ASM-1 D-6); it is parsed
     // before the body so a malformed header refuses in header terms,
     // then verified against the snapshot below.
     let (header_id, body_text) = parse_id_line(text)?;
-    let doc = parse_body(body_text)?.snapshot.into_unchecked();
+    let doc = parse_body(body_text)?.into_unchecked()?;
+    loaded(header_id, doc, tol)
+}
+
+/// The checks of [`load`] after the parse, of the document `doc` in a file
+/// or a store that names it `header_id`.
+fn loaded(header_id: DocumentId, doc: ProfileDoc, tol: Tol) -> Result<ProfileDoc, PersistError> {
     // Header/snapshot id agreement (ASM-1 D-6): the save door writes
     // the snapshot's own id, so disagreement is tampering, refused.
     if header_id != doc.id() {
@@ -641,32 +731,9 @@ pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
     // The ONE shared validator — the same call the save door makes
     // (convention 2): a parsed document passes exactly the checks an
     // in-memory document must pass to be saved.
-    check::validate_document(&doc)?;
-    reconcile_epsilon(doc.epsilon())?;
+    check::validate_document(&doc, tol)?;
+    reconcile_epsilon(doc.epsilon(), tol)?;
     Ok(doc)
-}
-
-/// Loads a version from its canonical bytes ([`canonical_bytes`]) as
-/// document `id`: the bytes leave the id out, so whoever holds them
-/// says whose version they are. The same door sequence as [`load`],
-/// over the save text those bytes and that id spell.
-///
-/// The bytes are not checked against any pin here: a store that names
-/// a version by its pin checks that itself.
-///
-/// # Errors
-///
-/// [`load`]'s; bytes that are not a JSON object refuse as the body
-/// they spell does.
-pub fn load_canonical(bytes: &[u8], id: DocumentId, tol: Tol) -> Result<ProfileDoc, PersistError> {
-    let text = String::from_utf8_lossy(bytes);
-    // Canonical bytes are a compact object with its keys sorted and the
-    // `id` key removed; key order is no part of what a reader takes.
-    let fields = text.strip_prefix('{').unwrap_or(&text);
-    load(
-        &format!("id: {id}\n{{\"snapshot\":{{\"id\":\"{id}\",{fields}}}\n"),
-        tol,
-    )
 }
 
 /// The snapshot `text` spells, parsed and NOT validated — the test
@@ -675,12 +742,12 @@ pub fn load_canonical(bytes: &[u8], id: DocumentId, tol: Tol) -> Result<ProfileD
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn snapshot_unchecked(text: &str) -> Result<ProfileDoc, PersistError> {
     let (_header_id, body_text) = parse_id_line(text)?;
-    Ok(parse_body(body_text)?.snapshot.into_unchecked())
+    parse_body(body_text)?.into_unchecked()
 }
 
-/// D4's ε wiring: commit the document's recorded ε as the process
-/// tolerance, or verify it matches the one already committed.
-fn reconcile_epsilon(eps: f64) -> Result<(), PersistError> {
+/// D4's ε wiring: the document's recorded ε is the one the run has
+/// committed.
+fn reconcile_epsilon(eps: f64, tol: Tol) -> Result<(), PersistError> {
     match Tolerance::init_document_eps(eps) {
         Ok(()) => Ok(()),
         Err(ToleranceError::AlreadyInitialized { current, .. }) => {
@@ -698,7 +765,7 @@ fn reconcile_epsilon(eps: f64) -> Result<(), PersistError> {
         // inadmissible ε as `SnapshotError::EpsilonInvalid` first.
         Err(_) => Err(PersistError::ToleranceInvalid {
             value: eps,
-            k: geom_core::tolerance::k_admitted(eps),
+            k: tol.get().k,
         }),
     }
 }
@@ -735,8 +802,8 @@ pub fn header_document_id(text: &str) -> Result<DocumentId, PersistError> {
 /// **A load refusal, said by the document the file spells**: `error`,
 /// which [`load`] answered for `text`, its nodes and variables named as
 /// the file's own snapshot holds them where the body parses, by their
-/// tags where it does not (a refusal of the header or of the body's
-/// syntax, which names none). The snapshot is read as written, unchecked:
+/// tags where it does not (a refusal of the header, of the body's syntax or
+/// of its files, which names none). The snapshot is read as written, unchecked:
 /// a speaker only looks its ids up, so a snapshot the validator refuses
 /// still names what it holds. Drawn at `labels`, as [`crate::Staged`]
 /// says.
@@ -749,7 +816,7 @@ pub fn load_refusal_said(
     let spelled = parse_id_line(text)
         .ok()
         .and_then(|(_, body)| parse_body(body).ok())
-        .map(|body| body.snapshot.into_unchecked());
+        .and_then(|body| body.into_unchecked().ok());
     let by = spelled
         .as_ref()
         .map_or(crate::Speaker::TAG, crate::Speaker::of);

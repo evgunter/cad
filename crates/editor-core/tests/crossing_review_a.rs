@@ -6,7 +6,7 @@
 use crate::blocks::{block, block_on, failure, run};
 use crate::fixture::{against, band, insert, len, len2, scl};
 use editor_core::{
-    Advisory, ChecksConfig, Formula, Frame, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram,
+    Advisory, ChecksConfig, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity,
 };
 use geom_core::Tol;
@@ -71,7 +71,7 @@ fn part(outline: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
 fn tool(doc: ProfileDoc, on: RecipeNodeId, which: usize) -> (ProfileDoc, RecipeNodeId) {
     let turned = |doc, size: [(f64, f64); 2], h, axis, angle: f64, to| {
         let (doc, b) = block(doc, size[0], size[1], h);
-        let at = Frame::rotate_then_translate(axis, angle, to, band()).unwrap();
+        let at = editor_core::rotate_then_translate(axis, angle, to, band()).unwrap();
         against(doc, on, Operand::output(b, 0), &at)
     };
     match which {

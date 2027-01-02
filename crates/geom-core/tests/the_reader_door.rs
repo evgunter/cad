@@ -7,7 +7,7 @@
 
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Bracket, DoorRead, Ended, Pick, Recorded, Says, Unanswered,
-    ask_in_turn, check_unlogged, decide, read_in_turn, read_in_turn_with, steer,
+    ask_in_turn, check_unlogged, decide, read_in_turn, read_in_turn_with, steer, unanswered,
 };
 use geom_core::ladder::Aborts;
 use geom_core::{Band, Interval, Margin, Sign, Tol};
@@ -265,6 +265,43 @@ fn a_question_no_attempt_reads_records_nothing() {
     });
     assert!(matches!(read, Ok(Err(Unanswered::Unrecorded { .. }))));
     assert_eq!(scope.finish(), Recorded::default());
+}
+
+/// **An answer over a question that ended on no margin rests on it**: the
+/// word that it did stands ahead of the answer, once however many ended so, and
+/// through a question around it. What an attempt that did not answer left goes
+/// with the attempt.
+#[test]
+fn an_answer_over_a_question_left_unanswered_says_so() {
+    let unread = || Ended {
+        ending: AttemptEnd::Unread,
+        report: (),
+    };
+    let asked = |attempts: &[usize]| {
+        let scope = Bracket::open();
+        let read = read_in_turn(Asked::DoorRowQuestion, [()], |()| {
+            let inner = read_in_turn(Asked::DoorRowA, attempts, |&open: &usize| {
+                (0..open).for_each(|_| unanswered());
+                Ok::<_, ()>(if open == 9 {
+                    Err(unread())
+                } else {
+                    Ok(Sign::Positive)
+                })
+            });
+            assert!(matches!(inner, Ok(Ok(Sign::Positive))));
+            Ok::<Result<_, Ended<()>>, ()>(Ok(Sign::Negative))
+        });
+        assert!(matches!(read, Ok(Ok(Sign::Negative))));
+        names(&scope.finish())
+    };
+    let (word, answer) = (
+        DoorRead::Unanswered.erased(),
+        Asked::DoorRowQuestion.erased(),
+    );
+    assert_eq!(asked(&[0]), [answer]);
+    assert_eq!(asked(&[1]), [word, answer]);
+    assert_eq!(asked(&[2]), [word, answer]);
+    assert_eq!(asked(&[9, 0]), [answer]);
 }
 
 /// **A logged door's undecided outcome, caught and carried on, stays on

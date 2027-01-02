@@ -1,0 +1,187 @@
+//! Moves of a flat cut across a joint of two rods, over a family of joints:
+//! each moved body against an independent volume, and what each held arc of
+//! the joint's loop stores.
+//!
+//! `cargo run -p sweep --example rod_joint_flat_probe -- [--rows]`
+//! (`CAD_TOLERANCE_EPS` picks the row).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::Tol;
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use sweep::test_support::rod_joint::{RodJoint, arcs, cut_flat, off_volume, push_flat, same_spans};
+use topo::{AtRestBody, ReplaceFaceError};
+
+/// One joint and its flat's height.
+#[derive(Clone, Copy, Debug)]
+struct Joint {
+    rods: RodJoint,
+    flat: f64,
+}
+
+/// How many moves of a kind ended in an outcome, and the most that a volume
+/// among them was off.
+type Counts = BTreeMap<(&'static str, String), (usize, f64)>;
+
+/// What a move answered: the first words of its refusal, or how its body
+/// stands against the volume and what its arcs store.
+fn said(
+    got: &Result<AtRestBody<f64>, ReplaceFaceError<f64>>,
+    want: f64,
+    tol: Tol,
+) -> (String, f64) {
+    match got {
+        Err(e) => {
+            let s = format!("{e:?}");
+            (s.split(['{', '(']).next().unwrap().trim().into(), 0.0)
+        }
+        Ok(b) => {
+            let (off, slack) = off_volume(b, want, tol);
+            let loops = arcs(b).iter().all(|a| a.on_loop);
+            let right = if off <= slack {
+                "right"
+            } else {
+                "WRONG VOLUME"
+            };
+            (
+                format!("Ok, {right}, {}", if loops { "loops" } else { "nets" }),
+                off,
+            )
+        }
+    }
+}
+
+fn main() {
+    let tol = Tol::witness();
+    let rows = std::env::args().any(|a| a == "--rows");
+    let mut joints = Vec::new();
+    for radius in [0.3, 0.5, 0.8] {
+        for tilt in [0.0, 0.3, 0.7] {
+            for lift in [0.0, 0.15, 0.45] {
+                for share in [-0.6, 0.0, 0.2, 0.7] {
+                    let flat: f64 = lift + share * radius;
+                    if flat.abs() < 0.95 {
+                        let rods = RodJoint { radius, tilt, lift };
+                        joints.push(Joint { rods, flat });
+                    }
+                }
+            }
+        }
+    }
+    // Flats just under the top of the joint's loops, moved by shares of what
+    // is left over them.
+    let mut near = Vec::new();
+    for (radius, tilt, lift) in [(0.5, 0.0, 0.0), (0.8, 0.3, 0.0), (0.3, 0.7, 0.45)] {
+        for under in [1e-2, 1e-3, 1e-4, 1e-5] {
+            let rods = RodJoint { radius, tilt, lift };
+            near.push((
+                Joint {
+                    rods,
+                    flat: lift + radius - under,
+                },
+                under,
+            ));
+        }
+    }
+    for &(j, under) in &near {
+        let whole = j.rods.whole(tol);
+        let Ok(body) = whole.and_then(|w| cut_flat(&w, j.flat, tol)) else {
+            println!("{j:?}: not built");
+            continue;
+        };
+        for share in [0.5, 0.9, 1.5, -1.0, -10.0] {
+            let d = share * under;
+            let got = push_flat(&body, j.flat, d, tol);
+            let (s, off) = said(&got, j.rods.volume_under(j.flat + d), tol);
+            let again = match &got {
+                Ok(there) if share.abs() < 1.0 => {
+                    let back = push_flat(there, j.flat + d, -2.0 * d, tol);
+                    said(&back, j.rods.volume_under(j.flat - d), tol).0
+                }
+                _ => String::new(),
+            };
+            println!("{under:e} under the top, by {share} of it: {s} {off:.1e}; back {again}");
+        }
+    }
+    let next = Mutex::new(joints.clone().into_iter());
+    let counts: Mutex<Counts> = Mutex::default();
+    let note = |what: &'static str, j: Joint, d: f64, (s, off): (String, f64)| {
+        if rows {
+            println!("{what} {j:?} d {d}: {s} {off:e}");
+        }
+        let mut c = counts.lock().unwrap();
+        let e = c.entry((what, s)).or_default();
+        e.0 += 1;
+        e.1 = e.1.max(off);
+    };
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                loop {
+                    let Some(j) = next.lock().unwrap().next() else {
+                        break;
+                    };
+                    let RodJoint { radius, lift, .. } = j.rods;
+                    let whole = j.rods.whole(tol);
+                    let body = match whole.and_then(|w| cut_flat(&w, j.flat, tol)) {
+                        Ok(body) => body,
+                        Err(_) => {
+                            note("joint", j, 0.0, ("not built".into(), 0.0));
+                            continue;
+                        }
+                    };
+                    let direct = said(&Ok(body.clone()), j.rods.volume_under(j.flat), tol);
+                    note("joint", j, 0.0, direct);
+                    // Heights at which the flat still crosses both rods alike.
+                    let holds = |y: f64| {
+                        let clear = |s: f64| (y - s).abs() > 1e-3;
+                        [-1.0, 1.0, lift - radius, lift + radius]
+                            .into_iter()
+                            .all(clear)
+                            && y.abs() < 1.0
+                            && (y - lift).abs() < radius
+                    };
+                    for d in [0.01, 0.05, 0.15, 0.3, 0.6, -0.01, -0.05, -0.15, -0.3, -0.6] {
+                        let y = j.flat + d;
+                        let got = push_flat(&body, j.flat, d, tol);
+                        let what = match (holds(y), d > 0.0) {
+                            (true, true) => "out",
+                            (true, false) => "in",
+                            (false, true) => "out past the joint",
+                            (false, false) => "in past the joint",
+                        };
+                        note(what, j, d, said(&got, j.rods.volume_under(y), tol));
+                        let Ok(there) = got else { continue };
+                        // Back again and as far past the first place.
+                        let on = j.flat - 0.5 * d;
+                        if !holds(y) || !holds(on) {
+                            continue;
+                        }
+                        let what = if d > 0.0 {
+                            "out, then in"
+                        } else {
+                            "in, then out"
+                        };
+                        let twice = push_flat(&there, y, on - y, tol);
+                        note(what, j, d, said(&twice, j.rods.volume_under(on), tol));
+                        if let (Ok(a), Ok(b)) =
+                            (&twice, &push_flat(&body, j.flat, on - j.flat, tol))
+                        {
+                            let (off, same) = same_spans(&arcs(a), &arcs(b), tol);
+                            let s = if same {
+                                "one push's spans"
+                            } else {
+                                "OTHER SPANS"
+                            };
+                            note("twice against once", j, d, (s.into(), off));
+                        }
+                    }
+                }
+            });
+        }
+    });
+    println!("eps {:e}, {} joints", tol.eps(), joints.len());
+    for ((what, s), (n, off)) in counts.lock().unwrap().iter() {
+        println!("{what:22} {n:5}  {s}  (most off {off:.1e})");
+    }
+}

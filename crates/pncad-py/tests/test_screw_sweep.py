@@ -10,12 +10,17 @@ import math
 import unittest
 
 from pncad import (
+    Coord,
     Doc,
     DocEdit,
     EditError,
     EvaluationError,
     FreeVar,
+    Formula,
     LiteralError,
+    Mate,
+    MateSense,
+    MateValue,
     Node,
     Pose2Def,
     ScrewStance,
@@ -24,6 +29,7 @@ from pncad import (
     evaluate,
     load,
     mm,
+    rad,
     start,
 )
 
@@ -83,6 +89,33 @@ class TestScrewSweep(unittest.TestCase):
         rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(UPRIGHT), 1 * mm, 1.5)))
         self.assertHolds(doc, rod, 1.5 * m6_climb())
 
+    def test_a_disc_is_mated_onto_a_rods_axis_and_cuts_it(self):
+        doc = Doc()
+        thread = doc.insert(Node.path(m6()))
+        rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(UPRIGHT), 1 * mm, 1.5)))
+        self.assertEqual([doc.output(rod, port).kind for port in range(3)], ["body", "axis", "space"])
+        # A disc drawn seven millimetres off, from 0.9 mm up.
+        half = rectangle(doc, (7, 11), (0.9, 2))
+        disc = doc.insert(Node.revolve(half, Pose2Def.moved("y", (7 * mm, 0 * mm)), Formula.angle_in(math.tau, rad)))
+        onto = [
+            Mate(doc.output(disc, 1), doc.output(rod, 1), sense=MateSense.Same),
+            MateValue(Coord.slide(), Formula.zero("length")),
+            MateValue(Coord.spin(), Formula.zero("angle")),
+        ]
+        cutter = doc.insert(Node.place(doc.output(disc, 0), doc.space(rod), onto))
+        cut = doc.insert(Node.subtract(doc.output(rod, 0), cutter))
+        self.assertHolds(doc, cut, 0.9 * m6_climb())
+        with self.assertRaises(EditError) as refused:
+            doc.insert(Node.subtract(rod, cutter))
+        self.assertEqual(refused.exception.variant, "ambiguous_output")
+
+    def test_a_sweep_along_a_path_has_no_axis(self):
+        doc = Doc()
+        wire = rectangle(doc, (-1, 1), (-1, 1))
+        way = doc.insert(Node.path(start((0 * mm, 0 * mm)).line_to((9 * mm, 0 * mm)).end()))
+        swept = doc.insert(Node.sweep(wire, SweepMotion.path(way, Formula.zero("angle"))))
+        self.assertEqual([doc.output(swept, port).kind for port in range(2)], ["body", "space"])
+
     def test_a_twisted_bar(self):
         doc = Doc()
         section = rectangle(doc, (-4, 4), (-4, 4))
@@ -108,6 +141,31 @@ class TestScrewSweep(unittest.TestCase):
         doc.apply(DocEdit.set_param(body, "climb", -3 * mm))
         self.assertHolds(doc, body, 0.5 * math.tau * 5)
         self.assertHolds(load(doc.save()), body, 0.5 * math.tau * 5)
+
+    def test_a_rod_written_by_its_length_keeps_it(self):
+        doc = Doc()
+        thread = doc.insert(Node.path(m6()))
+        around = ScrewStance.around(UPRIGHT)
+        rod = doc.insert(Node.sweep(thread, SweepMotion.screw(around, 1 * mm, length=1.5 * mm)))
+        self.assertHolds(doc, rod, 1.5 * m6_climb())
+        self.assertIsNone(doc.slot(rod, "turns"))
+        doc.apply(DocEdit.set_param(rod, "length", 1.25 * mm))
+        self.assertHolds(load(doc.save()), rod, 1.25 * m6_climb())
+        # A steeper spring of the same length makes fewer turns.
+        doc = Doc()
+        wire = rectangle(doc, (4.5, 5.5), (-0.5, 0.5))
+        body = doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(UPRIGHT), -2 * mm, length=3 * mm)))
+        self.assertHolds(doc, body, 1.5 * math.tau * 5)
+        doc.apply(DocEdit.set_param(body, "climb", 4 * mm))
+        self.assertHolds(doc, body, 0.75 * math.tau * 5)
+        for length in (0 * mm, -3 * mm):
+            doc.apply(DocEdit.set_param(body, "length", length))
+            self.assertEqual(self.refusal(doc, body).inner_kind, "no_length")
+
+    def test_a_screw_goes_so_many_turns_or_so_far(self):
+        for far in ({}, {"turns": 2, "length": 3 * mm}):
+            with self.assertRaisesRegex(TypeError, "one of turns and length"):
+                SweepMotion.screw(ScrewStance.beside(UPRIGHT), 2 * mm, **far)
 
     def test_each_refusal_is_told_apart(self):
         for slot, value, kind in (
