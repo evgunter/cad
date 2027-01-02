@@ -1001,7 +1001,7 @@ fn a_written_arrival_radius_is_stored_as_written() {
         let r = 10.0;
         let end = (on_circle(c, r, angle), Direction::Angle(angle + FRAC_PI_2));
         let to = FilletTo::Arc(ArcArrival::Radius {
-            r: r,
+            r,
             side: ArcSide::Left,
             p: end.0,
             dir: end.1,

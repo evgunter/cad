@@ -224,8 +224,13 @@ holes.
 
 **2026-12-26: an operation's other searches start at the same boxes (PR
 11100).** One more hole is 5% cheaper at 24, 99 and 199 holes, 1,356M
-instructions at 99. Next is
-`a-result-boxes-its-operands-unchanged-faces-again`.
+instructions at 99.
+
+**2026-12-26: a finish reads each face's region once.** One more hole is
+3.7% cheaper at 24, 99 and 199 holes, 1,340M instructions at 99 (1,392M
+without it on the same main). It came before
+`a-result-boxes-its-operands-unchanged-faces-again`, which was measured to
+save under 1% here, so that row is P2 and waits on the per-edge carry.
 
 **The operation's other searches start at the boxes**
 (`an-operations-other-searches-box-every-face-again`). One more hole costs

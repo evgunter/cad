@@ -104,7 +104,7 @@ fn a_walls_edges_record_what_every_member_records() {
     ) -> Option<bool> {
         let u = off(p, u);
         let at = Point3::new(u.cos(), u.sin(), off(p, z));
-        crate::ruled_region::ruled_face_region(body, *face)
+        crate::ruled_region::ruled_face_region(body, *face, band())
             .unwrap()
             .unwrap()
             .on_boundary(crate::ruled_region::RuledRegionRead::OnBoundary, at, band())

@@ -157,7 +157,7 @@ fn torus_on_cylinder() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, -1.5]));
+    r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, -1.5]));
     r.doc
 }
 
@@ -194,7 +194,7 @@ fn boss_on_plate() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 0.8]));
+    r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, 0.8]));
     r.doc
 }
 
@@ -266,7 +266,7 @@ fn loft_with_brick() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 2.0]));
+    r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, 2.0]));
     r.doc
 }
 
@@ -312,7 +312,7 @@ fn grazing_notch() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 1.0]));
+    r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, 1.0]));
     r.doc
 }
 
@@ -340,7 +340,7 @@ fn wedge_on_a_side() -> ProfileDoc {
             distance: len(height),
             slide: editor_core::straight(),
         });
-        r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, up]));
+        r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, up]));
     }
     r.doc
 }

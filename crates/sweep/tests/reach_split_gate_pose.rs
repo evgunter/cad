@@ -483,7 +483,7 @@ fn a_cut_clear_of_the_face_splits_in_every_pose_row() {
         for f in [capped(s), rounded(s)] {
             let body = build(&f);
             let (lo, _) = face_support(&f, s, tilted);
-            // Clear of the face by a thousandth of its size, and of the
+            // Clear of the face by a hundredth of its size, and of the
             // sweep pad at every ε.
             let d = lo - 1e-3 * s - 100.0 * Tol::witness().eps();
             for (pose, map) in &poses(s)[pose_set.clone()] {

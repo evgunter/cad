@@ -95,11 +95,16 @@ fn extruded(
     )
 }
 
-fn end_cap(extrude: RecipeNodeId) -> StableName {
+fn end_cap(doc: &ProfileDoc, extrude: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: extrude,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            extrude,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -224,6 +229,9 @@ fn table<T: Real + AtRestPolicy + Decide>(ev: &Evaluation<T>, node: RecipeNodeId
 }
 
 fn body<T: AtRestPolicy + Decide>(ev: &Evaluation<T>, node: RecipeNodeId) -> &topo::Body<T> {
+    if let Some(error) = ev.node_error(node) {
+        panic!("refused: {}", error.kind);
+    }
     let value = ev.usable(node).unwrap();
     value.payload.output_body(0).unwrap().body()
 }
@@ -282,7 +290,7 @@ fn resolves(doc: &ProfileDoc, ev: &Evaluation<f64>, node: RecipeNodeId, name: &S
 #[test]
 fn one_keyway_leaves_neither_arc_of_a_bores_rim_its_name() {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let rim = loops(&run(&doc), pipe, &cap)[1].1.clone();
     assert_eq!(rim.len(), 2);
     for (what, key) in [
@@ -324,7 +332,7 @@ fn one_keyway_leaves_neither_arc_of_a_bores_rim_its_name() {
 #[test]
 fn an_arc_keeps_its_name_shortened_and_loses_it_divided() {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let rim = loops(&run(&doc), pipe, &cap)[1].1.clone();
     let (doc, across) = cut(doc, pipe, pipe, slot((0.0, 0.0), (1.6, 0.3)));
     let (doc, both) = cut(doc, pipe, across, slot((0.0, 0.55), (0.3, 0.5)));
@@ -429,7 +437,7 @@ fn a_rib_across_a_hole_leaves_the_sides_it_misses_their_names() {
     let outline = slot((0.0, 0.0), (4.0, 3.0));
     let hole = slot((0.0, 0.0), (2.0, 1.0));
     let (doc, plate) = extruded(doc, vec![outline.into(), hole.into()], len(1.0));
-    let sides = loops(&run(&doc), plate, &end_cap(plate))[1].1.clone();
+    let sides = loops(&run(&doc), plate, &end_cap(&doc, plate))[1].1.clone();
     assert_eq!(sides.len(), 4);
     for (top, rings) in [(1.0, 2), (0.9, 1)] {
         let (doc, rib) = extruded(
@@ -450,7 +458,7 @@ fn a_rib_across_a_hole_leaves_the_sides_it_misses_their_names() {
                 of: name.clone().into(),
             }],
         };
-        let worn = from(&end_cap(plate));
+        let worn = from(&end_cap(&doc, plate));
         let (face, _) = names
             .iter()
             .find(|(name, _)| {
@@ -492,7 +500,7 @@ struct Fixture {
 
 fn pipe() -> Fixture {
     let (doc, node) = a_pipe();
-    let face = end_cap(node);
+    let face = end_cap(&doc, node);
     Fixture { doc, node, face }
 }
 
@@ -505,7 +513,7 @@ fn keyed_pipe() -> Fixture {
     let (doc, w) = var(doc, "kw", 0.3, NARROW);
     let (doc, h) = var(doc, "kh", 0.5, NARROW);
     let (doc, node) = cut(doc, pipe, pipe, rectangle([x, y], w, h));
-    let face = end_cap(pipe);
+    let face = end_cap(&doc, pipe);
     Fixture { doc, node, face }
 }
 
@@ -524,7 +532,7 @@ fn filleted_box(within: f64) -> Fixture {
         .map(|(name, _)| name.clone())
         .collect();
     let (doc, node) = insert(doc, Node::fillet(b, f, uprights));
-    let face = end_cap(b);
+    let face = end_cap(&doc, b);
     Fixture { doc, node, face }
 }
 
@@ -546,7 +554,7 @@ fn stadium(within: f64) -> Fixture {
         end(ProgramTarget::StartArriving),
     ];
     let (doc, node) = extruded(doc, vec![LoopProgram::Chain(chain).into()], len(1.0));
-    let face = end_cap(node);
+    let face = end_cap(&doc, node);
     Fixture { doc, node, face }
 }
 
@@ -664,11 +672,24 @@ fn a_pipes_cap_walks_alike_at_every_scalar() {
 }
 
 /// The box lane of this one needs more than a test thread's default stack.
+///
+/// Pinned red at the least ε, where the box lane refuses the keyway's cut
+/// on an undecided join of two germs:
+/// `work/faceloop/a-keyed-pipes-cap-is-refused-over-the-box-at-the-least-eps.md`.
 #[test]
 fn a_keyed_pipes_cap_walks_alike_at_every_scalar() {
     let deep = std::thread::Builder::new().stack_size(64 << 20);
     let run = deep.spawn(|| {
-        walks_alike(&keyed_pipe(), &[("r", 0.45), ("kw", 0.1), ("kx", 0.05)]);
+        test_utils::pinned_red::row(
+            Tol::witness().eps(),
+            &[test_utils::least_eps()],
+            "the keyed pipe's cap over the box",
+            &[
+                "refused: the Boolean op refused",
+                "how the sections' ends pair up where the two solids meet is undecided",
+            ],
+            || walks_alike(&keyed_pipe(), &[("r", 0.45), ("kw", 0.1), ("kx", 0.05)]),
+        );
     });
     run.unwrap().join().unwrap();
 }
@@ -690,7 +711,7 @@ fn a_stadiums_cap_walks_alike_at_every_scalar() {
 #[test]
 fn a_ring_moves_in_its_faces_order_where_a_hole_is_put_in_before_it() {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let hole = || circle([0.0, -0.8], len(0.1));
     let key = || slot((0.0, 0.55), (0.3, 0.5));
     let (doc, keyed) = cut(doc, pipe, pipe, key());

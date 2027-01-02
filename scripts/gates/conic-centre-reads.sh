@@ -108,7 +108,7 @@ gate() {
   local all forced gating census
   all=$(grep -cE '^\s*cargo clippy \$SCOPE ' "$WORKFLOW" || true)
   forced=$(grep -E '^\s*cargo clippy \$SCOPE ' "$WORKFLOW" | grep -cF -- "$FORCE" || true)
-  gating=$(grep -cxE '\s*cargo clippy \$SCOPE --lib --bins --all-features -- -D warnings' "$WORKFLOW" || true)
+  gating=$(grep -cxE '\s*cargo clippy \$SCOPE( --target-dir "\$[A-Z]+")? --lib --bins --all-features -- -D warnings' "$WORKFLOW" || true)
   census=$(grep -cF "python3 $CENSUS --check" "$WORKFLOW" || true)
   if [ "$gating" != 1 ] || [ "$forced" -lt 1 ] || [ "$all" != "$((forced + 1))" ] || [ "$census" -lt 1 ]; then
     printf '%s: the lint job does not run one unforced gating clippy on $SCOPE and the rest with %s, piping one to %s --check (%s invocation(s), %s gating, %s with the flag, %s census)\n' \
