@@ -3558,7 +3558,9 @@ mod tests {
         let Ok(cut_short) = &cut else {
             panic!("the steps before the refused one draw: {cut:?}")
         };
-        let refused = cut_short.loops[0].as_ref().expect("drawn")
+        let refused = cut_short.loops[0]
+            .as_ref()
+            .expect("drawn")
             .end
             .refusal()
             .expect("the loop carries its refusal");
@@ -3633,7 +3635,10 @@ mod tests {
             let Ok(prefix) = &preview else {
                 panic!("{state:?}: the legs before the tip draw: {preview:?}")
             };
-            let (points, legs_alone) = (&prefix.loops[0].as_ref().expect("drawn").points, &open.loops[0].as_ref().expect("drawn").points);
+            let (points, legs_alone) = (
+                &prefix.loops[0].as_ref().expect("drawn").points,
+                &open.loops[0].as_ref().expect("drawn").points,
+            );
             match anchor {
                 None => assert_eq!(points, legs_alone, "{state:?}: the legs, and only those"),
                 Some(anchor) => {
@@ -3645,8 +3650,12 @@ mod tests {
                     );
                 }
             }
-            let LoopEnd::Unfinished(Some(cut)) = &prefix.loops[0].as_ref().expect("drawn").end else {
-                panic!("{state:?}: cut at its tip: {:?}", prefix.loops[0].as_ref().expect("drawn").end)
+            let LoopEnd::Unfinished(Some(cut)) = &prefix.loops[0].as_ref().expect("drawn").end
+            else {
+                panic!(
+                    "{state:?}: cut at its tip: {:?}",
+                    prefix.loops[0].as_ref().expect("drawn").end
+                )
             };
             assert!(!cut.closes, "{state:?}");
             // The refusal is the end-of-program transition at the tip,
@@ -6205,8 +6214,12 @@ mod tests {
         assert_eq!(shown_prefix(&steps(&lists[1]), tol), Some(5));
         eprintln!(
             "a trailing fillet too big for the close previews as {:?}",
-            sketch::preview(SketchPlane::xy(), &[steps(&lists[1])], tol, 1.0e-4)
-                .map(|drawn| drawn.loops[0].as_ref().expect("drawn").end.clone())
+            sketch::preview(SketchPlane::xy(), &[steps(&lists[1])], tol, 1.0e-4).map(|drawn| drawn
+                .loops[0]
+                .as_ref()
+                .expect("drawn")
+                .end
+                .clone())
         );
         // A crossing is no refusal of the replay: the bow-tie builds every
         // step, and only validation, which the preview reports as

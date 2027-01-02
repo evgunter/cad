@@ -5748,7 +5748,12 @@ mod tests {
         push_step_marks(&mut steps, &drawn, Some(a_view()), &[]);
         let extent = drawn_extent(&[], &no_outline, &loops).expect("the chain draws");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for [x, y] in drawn.loops.iter().flatten().flat_map(|l| l.points.iter().copied()) {
+        for [x, y] in drawn
+            .loops
+            .iter()
+            .flatten()
+            .flat_map(|l| l.points.iter().copied())
+        {
             lo = [lo[0].min(x), lo[1].min(y)];
             hi = [hi[0].max(x), hi[1].max(y)];
         }
@@ -5846,7 +5851,12 @@ mod tests {
             })
             .expect("the fit framed an extent");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for [x, y] in drawn.loops.iter().flatten().flat_map(|l| l.points.iter().copied()) {
+        for [x, y] in drawn
+            .loops
+            .iter()
+            .flatten()
+            .flat_map(|l| l.points.iter().copied())
+        {
             lo = [lo[0].min(x), lo[1].min(y)];
             hi = [hi[0].max(x), hi[1].max(y)];
         }
@@ -6010,7 +6020,12 @@ mod tests {
         let picked = sketch::fresh_step_at(Verb::ArcFilletArc, Some(TipState::DirectedPoint));
         let drawn = chain(vec![picked, Step::LineTo(Target::Start)]);
         assert!(
-            drawn.loops[0].as_ref().expect("drawn").end.refusal().is_some(),
+            drawn.loops[0]
+                .as_ref()
+                .expect("drawn")
+                .end
+                .refusal()
+                .is_some(),
             "a fixture whose picked step refuses: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6598,7 +6613,12 @@ mod tests {
             Step::LineTo(Target::Point(Point2::new(0.005, 0.005))),
         ]);
         assert!(
-            drawn.loops[0].as_ref().expect("drawn").end.refusal().is_some(),
+            drawn.loops[0]
+                .as_ref()
+                .expect("drawn")
+                .end
+                .refusal()
+                .is_some(),
             "a fixture whose last step refuses: {drawn:?}"
         );
         let painted = painted_preview(&drawn);

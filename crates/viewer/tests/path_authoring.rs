@@ -304,7 +304,10 @@ fn an_unclosed_chain_draws_its_authored_legs_and_is_held_unfinished() {
     .expect("an unfinished chain still draws what it has");
     assert_eq!(drawn.loops.len(), 1);
     assert!(
-        matches!(drawn.loops[0].as_ref().expect("drawn").end, LoopEnd::Unfinished(Some(_))),
+        matches!(
+            drawn.loops[0].as_ref().expect("drawn").end,
+            LoopEnd::Unfinished(Some(_))
+        ),
         "the chain has no closing verb, and the preview says so",
     );
     assert!(drawn.has_unfinished_chain());
@@ -594,7 +597,9 @@ fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
     undeclared[7] = Step::LineTo(Target::Start);
     let cut = preview(SketchPlane::xy(), &[undeclared], tol, CHORD)
         .expect("the steps before an undeclared seam still draw");
-    let refusal = cut.loops[0].as_ref().expect("drawn")
+    let refusal = cut.loops[0]
+        .as_ref()
+        .expect("drawn")
         .end
         .refusal()
         .expect("an undeclared tangent seam is refused");
@@ -605,7 +610,9 @@ fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
         ),
         "{refusal}",
     );
-    let before: Vec<[f64; 2]> = cut.loops[0].as_ref().expect("drawn")
+    let before: Vec<[f64; 2]> = cut.loops[0]
+        .as_ref()
+        .expect("drawn")
         .vertices
         .iter()
         .map(|&at| cut.loops[0].as_ref().expect("drawn").points[at])

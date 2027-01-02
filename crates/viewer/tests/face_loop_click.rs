@@ -11,8 +11,9 @@ use common::{ang, inserted, len, session_insert};
 
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use pncad::document::{
-    Bodies, BodyRead, Dimension, Doc, FaceLoop, FaceLoopFault, FaceLoopKind, Formula, LoopEntry,
-    LoopProgram, Node, NodeErrorKind, Operand, Pose2Def, ProfileProgram, RecipeNodeId, SketchAxis,
+    Bodies, BodyRead, CancelToken, Dimension, Doc, DocEdit, EvalOptions, FaceLoop, FaceLoopFault,
+    FaceLoopKind, Formula, LoopAtEdgeError, LoopEntry, LoopProgram, Node, NodeErrorKind, OnFace,
+    Operand, Pose2Def, ProfileProgram, RecipeNodeId, SketchAxis, VarDecl, VarName, draw_on_face,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, StableName, SurfaceKind};
@@ -525,6 +526,90 @@ fn an_edge_of_no_one_loop_is_refused_and_says_why() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     stands(&session, cut);
+
+    // A face left of an end, an edge of it that is also another's, and a
+    // face that has no edge of the name.
+    let ev = session.evaluation().expect("landed");
+    let faces: Vec<_> = (all_faces(ev, cut).into_iter())
+        .map(|name| picked_face(cut, name))
+        .collect();
+    let edges: Vec<_> = faces.iter().map(|f| rims(&session, f).concat()).collect();
+    let has = |at: usize, edge: &EdgeSelection| edges[at].iter().any(|e| e.name == edge.name);
+    let flat = |at: &usize| face_carrier_kind(ev, cut, &faces[*at].name) == Ok(SurfaceKind::Plane);
+    let (of, edge) = (0..faces.len())
+        .filter(flat)
+        .find_map(|at| {
+            let shared = |edge: &&EdgeSelection| {
+                (0..faces.len())
+                    .filter(flat)
+                    .any(|other| other != at && has(other, edge))
+                    && edges[at].iter().filter(|e| e.name == edge.name).count() == 1
+            };
+            edges[at].iter().find(shared).map(|edge| (at, edge.clone()))
+        })
+        .expect("one name over two faces");
+    let off = (0..faces.len())
+        .find(|&at| !has(at, &edge))
+        .expect("a face without it");
+    let (of, off) = (faces[of].clone(), faces[off].clone());
+    let profile = drawn_on(&mut session, of);
+    assert!(session.takes_loop_at(profile, &edge));
+    let why = refused(&mut session, take(profile, &edge));
+    assert!(
+        matches!(why, FaceLoopRefused::Unread(LoopAtEdgeError::Tied(_))),
+        "{why:?}"
+    );
+    let elsewhere = drawn_on(&mut session, off);
+    assert!(!session.takes_loop_at(elsewhere, &edge));
+}
+
+/// **A block drawn before a face's loop is never taken for it**: a run that
+/// refused the profile keeps each member as a loop, so a written place is not
+/// a kept one there, and the face's loop is not drawn.
+#[test]
+fn a_block_before_a_faces_loop_leaves_it_undrawn_where_the_run_refused() {
+    let tol = Tol::witness();
+    let (doc, pipe) = pipe(tol);
+    let index = DocEdit::DeclareVar {
+        name: VarName::new("k").expect("a name"),
+        def: VarDecl::Index {
+            count: Formula::count(2),
+            after: None,
+        },
+    };
+    let doc = common::edited(&doc, index, tol).0;
+    let k = doc.var_named("k").expect("declared");
+    let read = || Formula::var(k, Dimension::Count);
+    let across = Formula::count_to_scalar(read()).expect("a count");
+    let block = LoopEntry::Each {
+        index: read(),
+        body: LoopProgram::Circle {
+            centre: [
+                Formula::mul(len(0.01), across).expect("a length"),
+                Formula::zero(Dimension::Length),
+            ],
+            radius: len(0.001),
+        },
+    };
+    let drawn = draw_on_face(
+        &doc,
+        BodyRead::plain(Operand::output(pipe, 0)),
+        cap(&doc, pipe, CapEnd::End).name,
+        vec![block, FaceLoop::Outline.into()],
+        OnFace::nearest(),
+        &EvalOptions::default(),
+        &CancelToken::new(),
+        tol,
+    )
+    .expect("drawn on the end");
+    let mut session = DocSession::inline(drawn.doc, tol);
+    session.pump();
+    let ran = session.landed_pair().expect("landed");
+    assert!(ran.1.value(drawn.profile).is_none(), "off the face");
+    assert!(ran.1.written(drawn.profile).is_some(), "read all the same");
+    let step = program(&session, drawn.profile).ids[1][0];
+    let outline = viewer::sketch::face_loop_drawing(ran, (drawn.profile, step), 1.0e-5);
+    assert!(outline.is_none(), "{outline:?}");
 }
 
 /// **A loop taken keeps the loops drawn beside it**, their steps and the

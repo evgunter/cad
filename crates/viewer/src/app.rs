@@ -24789,7 +24789,12 @@ mod properties_pane_tests {
                 .traced_preview(&display)
                 .expect("the trace is drawn");
             assert!(!preview.loops.is_empty(), "the trace draws points");
-            for tick in preview.loops.iter().flatten().map(|lp| lp.drawn_on(&preview.plane)) {
+            for tick in preview
+                .loops
+                .iter()
+                .flatten()
+                .map(|lp| lp.drawn_on(&preview.plane))
+            {
                 let [a, b] = tick[..] else {
                     panic!("a tick is one leg: {tick:?}")
                 };

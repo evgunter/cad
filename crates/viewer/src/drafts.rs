@@ -3957,7 +3957,10 @@ mod tests {
         assert!(!took, "no radius was taken");
         let preview = sketch::preview(sketch::profile_plane(), &[steps], Tol::witness(), 1.0e-4)
             .expect("one ellipse previews");
-        assert!(preview.loops[0].as_ref().expect("drawn").end.is_whole(), "drawn whole");
+        assert!(
+            preview.loops[0].as_ref().expect("drawn").end.is_whole(),
+            "drawn whole"
+        );
         assert!(preview.invalid.is_none(), "{:?}", preview.invalid);
 
         let drawn = [
