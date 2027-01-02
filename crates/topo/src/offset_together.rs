@@ -793,8 +793,9 @@ fn on_every_plane<T: Decide>(
 }
 
 /// **A corner carried along an edge that stays**: `anchor` moved along `dir`
-/// until the plane `moving` has moved by its distance, the `others` holding
-/// `dir`. The planes, `arms` and the reads are [`solve_planar_corner`]'s.
+/// until the plane `moving` has moved by its distance, and each of the `others`
+/// by its own there: none, where it holds `dir`. The planes, `arms` and the
+/// reads are [`solve_planar_corner`]'s.
 ///
 /// # Errors
 ///

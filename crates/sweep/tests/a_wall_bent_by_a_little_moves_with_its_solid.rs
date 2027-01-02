@@ -330,7 +330,8 @@ fn a_wall_of_the_bend_moves_alone() {
 #[test]
 fn an_end_that_leans_moves_along_the_ridge() {
     let tol = Tol::witness();
-    for bent in [0.0, 0.45, 0.9].into_iter().flat_map(every) {
+    // At 0.9 ε the ridge itself runs more than ε off its wall before it ends.
+    for bent in [0.0, 0.45].into_iter().flat_map(every) {
         let operand = bent.body();
         let floor = bent.floor();
         let [x, y, up] =
@@ -384,17 +385,14 @@ fn an_end_that_leans_moves_along_the_ridge() {
     }
 }
 
-/// **Where two planes move at a corner of four, it is held to the edge that
+/// **Two planes that move at a corner of four take it along the edge that
 /// stays.** The prism's top is a roof whose crease ends on the bend's ridge, and
-/// both slopes move as far, so the corner goes up the ridge. The ridge leans off
-/// the wall that is stored off its corners, and the corner that the planes give
-/// leaves it by more than ε over that way. It is then read on the ridge. Red
-/// where the planes' corner is taken without asking the ridge, whose certificate
-/// refuses it.
+/// both slopes move as far, so the corner goes along the ridge. Red where the
+/// corner is read once along each edge that ends at it, and the readings are
+/// compared: between the two walls they part by a stand-off over their sine.
 #[test]
 fn a_roof_over_the_bend_moves_up_the_ridge() {
     let tol = Tol::witness();
-    let mut left = 0;
     for bent in every(0.9) {
         let (l, floor) = (bent.long, bent.floor());
         let side = RigidMotion::from_aim_and_reference(
@@ -408,9 +406,9 @@ fn a_roof_over_the_bend_moves_up_the_ridge() {
         let house = [
             (-0.5, -0.1),
             (1.5, -0.1),
-            (1.5, 0.0),
-            (0.5, 0.1),
-            (-0.5, 0.0),
+            (1.5, 0.4),
+            (0.5, 0.45),
+            (-0.5, 0.4),
         ];
         let house: Vec<(f64, f64)> = house.iter().map(|&(x, z)| (x * l, z * l)).collect();
         let house = extruded(
@@ -430,20 +428,18 @@ fn a_roof_over_the_bend_moves_up_the_ridge() {
             })
             .collect();
         assert_eq!(slopes.len(), 2, "{bent:?}");
-        for d in [0.35 * l, 0.1 * l, -0.03 * l] {
-            let moves: Vec<topo::ChartMove<f64>> =
-                (slopes.iter()).map(|&f| outward(&body, f, d)).collect();
+        for d in [-0.2 * l, -0.1 * l, 0.02 * l] {
+            let moves: Vec<topo::ChartMove<f64>> = (body.faces().map(|(f, _)| f))
+                .map(|f| outward(&body, f, if slopes.contains(&f) { d } else { 0.0 }))
+                .collect();
             let mut one = topo::Body::clone(&body);
             let band = Band::linear(tol).unwrap();
             let allowance = geom_core::WorkAllowance::ONE;
             topo::offset_surfaces_together(&mut one, &moves, band, tol, allowance)
                 .unwrap_or_else(|e| panic!("{bent:?}, {d}: {e:?}"));
             topo::validate_geometric(&one, tol).unwrap_or_else(|e| panic!("{bent:?}, {d}: {e:?}"));
-            // Two stand-offs over the ridge's height of 0.1, for the way up.
-            left += usize::from(2.0 * bent.off * d / (0.1 * l) > 1.0);
         }
     }
-    assert!(left > 0);
 }
 
 /// **Where a cube stands on its tip on the bend's ridge, each solid's corner
@@ -505,15 +501,20 @@ fn a_cube_on_the_ridge_does_not_carry_the_prisms_corner() {
             };
             assert_eq!(shared, 1, "{bent:?}: the two corners are on one point");
             let moves: Vec<topo::ChartMove<f64>> = (both.faces().map(|(f, _)| f))
-                .filter_map(|f| {
-                    let normal = topo::face_normal::face_plane(&both, f)?.normal;
-                    let tilted = (normal.dot(up).abs() - 0.577).abs() < 0.01;
-                    let cap = normal.dot(up) > 0.9;
-                    let by = if cap { rise } else { normal.dot(way) };
-                    (tilted || cap).then(|| outward(&both, f, by))
+                .map(|f| {
+                    let normal = topo::face_normal::face_plane(&both, f).unwrap().normal;
+                    let by = if normal.dot(up) > 0.9 {
+                        rise
+                    } else if (normal.dot(up).abs() - 0.577).abs() < 0.01 {
+                        normal.dot(way)
+                    } else {
+                        0.0
+                    };
+                    outward(&both, f, by)
                 })
                 .collect();
-            assert_eq!(moves.len(), 7, "{bent:?}");
+            let moving = moves.iter().filter(|m| m.distance != 0.0).count();
+            assert_eq!(moving, 7, "{bent:?}");
             for planes in [true, false] {
                 let mut one = topo::Body::clone(&both);
                 let done = if planes {

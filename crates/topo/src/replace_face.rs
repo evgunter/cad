@@ -6452,19 +6452,20 @@ type PlanarCorner<T> = (Point3<T>, Vec<(EdgeKey, bool, T)>);
 /// by what each wall is asked to move: a moved one its own distance, a held
 /// one nothing.
 ///
-/// So no stand-off is divided by the sine of two walls. Where one wall moves
-/// and one held edge ends here, the corner goes along that edge: its stored
-/// direction, and not the one its walls' rounded normals give. The edge may
+/// So no stand-off is divided by the sine of two walls. Where one held edge ends
+/// here, the corner goes along that edge as far as the walls' moves agree: its
+/// stored direction, and not the one its walls' rounded normals give. The edge may
 /// lean off a wall by what its two ends stand off it, and the corner gains that
 /// lean over the way that it goes. Anywhere else it is the planes' one solve
 /// ([`solve_planar_corner`](crate::offset_together::solve_planar_corner)), and
 /// the corner stands off each wall by what it did. `given` is the corner where
-/// another solve placed it ([`touching`]), and is asked of the held edges alone.
+/// another solve placed it ([`touching`]), and nothing more is asked of it. A
+/// held edge that the corner leaves is refused by its own certificate.
 ///
 /// `None` where the walls do not give one point so: a curved wall or edge, a
-/// wall past those that placed the corner and off it, a held edge it leaves,
-/// or a margin in the band. The candidates along the edges are read there,
-/// and they refuse or part the corner.
+/// wall past those that placed the corner and off it, or a margin in the band.
+/// The candidates along the edges are read there, and they refuse or part the
+/// corner.
 fn planar_corner<'a, T: Decide + 'a>(
     body: &Body<T>,
     (group, old, given): (&[VertexKey], Point3<T>, Option<Point3<T>>),
@@ -6473,7 +6474,7 @@ fn planar_corner<'a, T: Decide + 'a>(
     surface_of: &impl Fn(SurfaceKey) -> &'a Surface<T>,
     band: Band,
 ) -> Option<PlanarCorner<T>> {
-    use crate::offset_together::{carried_along, corner_arms, passes, solve_planar_corner};
+    use crate::offset_together::{carried_along, corner_arms, solve_planar_corner};
     let lines: Vec<(&Incident<T>, geom::Line<T>)> = (incident.iter())
         .map(|i| match i.carrier {
             Curve3::Line(line) => Some((i, line)),
@@ -6496,9 +6497,11 @@ fn planar_corner<'a, T: Decide + 'a>(
         .ok()?
         .concat();
     let held: Vec<_> = lines.into_iter().filter(|(i, _)| !i.boundary).collect();
-    let placed = match (given, moving.as_slice(), held.as_slice()) {
+    let placed = match (given, held.as_slice(), moving.as_slice()) {
         (Some(given), ..) => Ok(given),
-        (None, &[wall], &[(_, line)]) => carried_along(old, line.dir, wall, &still, &arms, band),
+        (None, &[(_, line)], &[wall, ref others @ ..]) => {
+            carried_along(old, line.dir, wall, &[others, &still].concat(), &arms, band)
+        }
         _ => solve_planar_corner(old, &[moving, still].concat(), &arms, band),
     };
     let point = placed.ok()?;
@@ -6506,9 +6509,6 @@ fn planar_corner<'a, T: Decide + 'a>(
     for (inc, _) in held {
         for end in &inc.ends {
             let t = inc.carrier.param_near(point, end.seed)?;
-            if !passes(inc.carrier.eval(t).distance(point), band) {
-                return None;
-            }
             ends.push((inc.edge, end.is_start, t));
         }
     }

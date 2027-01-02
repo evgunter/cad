@@ -93,7 +93,8 @@ fn a_moved_edge_keeps_its_planes_line_where_it_passes_the_corners() {
         for view in one.edge_views() {
             let edge = view.key();
             let sides = topo::edge_faces(&one, edge);
-            if !sides.contains(&walls[0]) {
+            // Against a cap the edge is carried with the wall, and not derived.
+            if !sides.contains(&walls[0]) || !sides.iter().all(|f| walls.contains(f)) {
                 continue;
             }
             let curve = view.certified().unwrap();
@@ -106,7 +107,7 @@ fn a_moved_edge_keeps_its_planes_line_where_it_passes_the_corners() {
             }
             read += 1;
         }
-        assert_eq!(read, 4, "by {d}");
+        assert_eq!(read, 2, "by {d}");
         for (_, p) in one.vertex_points() {
             let gap = geom_brep::implicit_residual(one.face_surface(walls[0]).unwrap(), p).abs();
             if gap < 0.05 {
