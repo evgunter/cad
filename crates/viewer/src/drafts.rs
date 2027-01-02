@@ -1840,7 +1840,9 @@ impl Drafts {
         // naming the variable its field still says. Its row edits it
         // from here.
         match op {
-            SessionOp::DeclareThreadSize { .. } => self.close_new_size(),
+            SessionOp::DeclareThreadSize { .. } if !crate::sizes::mutant("close") => {
+                self.close_new_size()
+            }
             SessionOp::DeclareVar { name, .. } | SessionOp::DeclareInto { name, .. }
                 if self.new_variable_open && name.as_str() == self.new_variable_name.trim() =>
             {
@@ -1941,9 +1943,12 @@ impl Drafts {
         self.values_moved(&moved);
         let unlisted = (self.variable_text).take_gone(|(var, length)| match length {
             None => crate::props::listed(doc, *var),
-            Some(_) => doc
-                .var(*var)
-                .is_some_and(|held| held.def().size().is_some()),
+            Some(_) => {
+                crate::sizes::mutant("take")
+                    || doc
+                        .var(*var)
+                        .is_some_and(|held| held.def().size().is_some())
+            }
         });
         for (at, text) in unlisted {
             if let Some((_, said)) = was.variables.iter().find(|(of, _)| *of == at) {
@@ -2385,7 +2390,8 @@ impl Drafts {
             variable,
             made,
             new_doc_name.as_deref(),
-            Some(new_size_name.as_str()).filter(|name| !name.is_empty()),
+            Some(new_size_name.as_str())
+                .filter(|name| !name.is_empty() && !crate::sizes::mutant("kept")),
         ]
         .into_iter()
         .flatten()

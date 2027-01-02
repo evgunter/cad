@@ -372,7 +372,9 @@ impl ViewerBehavior<'_> {
         }
         // The tables last: one that is open is long, and is never edited.
         let mut threads = crate::sizes::threads_rows(self.session.doc());
-        threads.sort_by_key(|row| matches!(row.of, ThreadsOf::Table { .. }));
+        if !crate::sizes::mutant("sort") {
+            threads.sort_by_key(|row| matches!(row.of, ThreadsOf::Table { .. }));
+        }
         for row in threads {
             ui.scope_builder(row_scope(row.var), |ui| self.threads_row_ui(ui, &row));
         }
@@ -443,8 +445,10 @@ impl ViewerBehavior<'_> {
                 }
             }
             // A name that its table lacks has no lengths to write out.
-            let has = (size.row.as_ref())
-                .is_none_or(|row| size.offered.iter().any(|offered| offered.name == *row));
+            let has = (size.row.as_ref()).is_none_or(|row| {
+                crate::sizes::mutant("has")
+                    || size.offered.iter().any(|offered| offered.name == *row)
+            });
             let option = ui
                 .add_enabled_ui(has, |ui| {
                     ui.selectable_label(size.row.is_none(), WRITTEN_OUT)
@@ -516,11 +520,20 @@ impl ViewerBehavior<'_> {
         if let Some(text) = standing {
             let refused = self.session.size_text_refusal(var, which, &text);
             let refused = refused.map(|refused| standing_words(&refused, Dimension::Length));
-            standing_note(ui, &self.theme, refused);
+            standing_note(
+                ui,
+                &self.theme,
+                if crate::sizes::mutant("why") {
+                    None
+                } else {
+                    refused
+                },
+            );
             if crate::widgets::escape::take_for_refused_text(
                 ui.ctx(),
                 field.as_ref().map(|field| field.id),
-            ) {
+            ) && !crate::sizes::mutant("esc")
+            {
                 self.drafts.release(&at);
             }
         }
@@ -545,7 +558,11 @@ impl ViewerBehavior<'_> {
             let of = tables.iter().find(|offered| offered.table == *table);
             of.is_some_and(|of| of.rows.iter().any(|offered| offered.name == *row))
         };
-        self.drafts.new_size_row = self.drafts.new_size_row.take().filter(offered);
+        self.drafts.new_size_row = self
+            .drafts
+            .new_size_row
+            .take()
+            .filter(|r| offered(r) || crate::sizes::mutant("gone"));
         let entered = crate::widgets::row(ui, |ui| {
             let field = crate::widgets::door_field(
                 ui,
@@ -596,7 +613,7 @@ impl ViewerBehavior<'_> {
         if closing.cancel.clicked() {
             self.drafts.close_new_size();
         }
-        if (closing.commit || entered)
+        if (closing.commit || (entered && !crate::sizes::mutant("enter")))
             && let Ok((name, (table, row))) = gate
         {
             self.ops

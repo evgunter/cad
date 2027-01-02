@@ -110,6 +110,11 @@ pub enum LengthEntry {
     Text(String),
 }
 
+/// Which mutant runs.
+pub(crate) fn mutant(n: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|m| m == n)
+}
+
 /// Every table of threads and every thread's size, declaration order.
 pub fn threads_rows(doc: &Doc<ProfileProgram>) -> Vec<ThreadsRow> {
     doc.var_ids()
@@ -205,7 +210,15 @@ fn size_row(doc: &Doc<ProfileProgram>, var: VarId, def: &SizeDef) -> (String, Th
     };
     let of = SizeRow {
         row,
-        offered: held.map(offered).unwrap_or_default(),
+        offered: held
+            .map(|t| {
+                let mut o = offered(t);
+                if mutant("order") {
+                    o.reverse();
+                }
+                o
+            })
+            .unwrap_or_default(),
         after,
         written,
     };
@@ -243,7 +256,7 @@ fn length_reads(doc: &Doc<ProfileProgram>, size: VarId, expr: &Expr) -> LengthRe
 #[must_use]
 pub(crate) fn held_number(doc: &Doc<ProfileProgram>, expr: &Expr) -> Option<VarId> {
     let var = expr.as_var()?;
-    (doc.var_name(var).is_none() && doc.free(var).is_some()).then_some(var)
+    ((doc.var_name(var).is_none() || mutant("named")) && doc.free(var).is_some()).then_some(var)
 }
 
 /// The row of its table that the size `var` is.
@@ -288,7 +301,14 @@ pub(crate) fn written_out(
         ThreadSize::Row(_) => {
             let row = row_of(doc, var)?;
             ThreadSize::Written {
-                diameter: length(row.diameter),
+                diameter: if mutant("unit") {
+                    length(WrittenLength::in_unit(
+                        row.diameter.meters(),
+                        pncad::quantity::M,
+                    ))
+                } else {
+                    length(row.diameter)
+                },
                 pitch: length(row.pitch),
             }
         }
@@ -305,7 +325,7 @@ pub(crate) fn with_length(
     which: ThreadLength,
     by: Formula,
 ) -> Result<ThreadSize<Formula>, DimensionError> {
-    if by.dim() != Dimension::Length && !by.is_zero() {
+    if by.dim() != Dimension::Length && (!by.is_zero() || mutant("zero")) {
         return Err(DimensionError::ThreadLengthOther {
             which,
             found: by.dim(),
@@ -353,7 +373,7 @@ pub fn tables_offered(doc: &Doc<ProfileProgram>) -> Vec<OfferedTable> {
             })
         })
         .collect();
-    if !held.is_empty() {
+    if !held.is_empty() && !mutant("coarse") {
         return held;
     }
     let coarse = ThreadTable::iso_metric_coarse();
@@ -373,6 +393,16 @@ pub(crate) fn declared(
     row: &ThreadName,
 ) -> Vec<(VarName, VarDecl)> {
     let size = ThreadSize::Row(row.clone());
+    let table = if mutant("first") {
+        table.and_then(|_| {
+            doc.var_ids()
+                .iter()
+                .copied()
+                .find(|v| doc.var(*v).is_some_and(|h| h.def().threads().is_some()))
+        })
+    } else {
+        table
+    };
     let Some(table) = table else {
         let called = table_name(doc, name);
         let coarse = VarDecl::Threads(ThreadTable::iso_metric_coarse());
@@ -385,7 +415,10 @@ pub(crate) fn declared(
 /// A name for a new table that `doc` has not given and that is not `size`.
 fn table_name(doc: &Doc<ProfileProgram>, size: &VarName) -> VarName {
     let first = VarName::from_static("threads");
-    let free = |name: &VarName| name != size && doc.var_named(name.as_str()).is_none();
+    let free = |name: &VarName| {
+        (name != size || mutant("selfname"))
+            && (doc.var_named(name.as_str()).is_none() || mutant("taken"))
+    };
     if free(&first) {
         return first;
     }

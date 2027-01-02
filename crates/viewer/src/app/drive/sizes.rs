@@ -284,3 +284,7 @@ fn a_drag_over_a_sizes_length() {
         .expect("refused");
     assert!(why.contains("screw is a thread's size"), "{why}");
 }
+
+#[path = "sizes_probes.rs"]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used)]
+mod probes;

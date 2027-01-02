@@ -393,11 +393,19 @@ fn thread_size_edit(
     };
     let dimension = |fault| Refusal::Edit(Box::new(EditError::Dimension(fault)));
     let size = match to {
-        SizeTo::Row(name) if matches!(def.size(), ThreadSize::Row(held) if *held == name) => {
+        SizeTo::Row(name)
+            if matches!(def.size(), ThreadSize::Row(held) if *held == name)
+                && !crate::sizes::mutant("same") =>
+        {
             return Ok(None);
         }
         SizeTo::Row(name) => ThreadSize::Row(name),
-        SizeTo::WrittenOut if matches!(def.size(), ThreadSize::Written { .. }) => return Ok(None),
+        SizeTo::WrittenOut
+            if matches!(def.size(), ThreadSize::Written { .. })
+                && !crate::sizes::mutant("sameout") =>
+        {
+            return Ok(None);
+        }
         SizeTo::WrittenOut => out()?,
         SizeTo::Length {
             which,
@@ -405,7 +413,7 @@ fn thread_size_edit(
         } => {
             let held =
                 (def.size().written(which)).and_then(|expr| crate::sizes::held_number(doc, expr));
-            if let Some(held) = held {
+            if let Some(held) = held.filter(|_| !crate::sizes::mutant("held")) {
                 return Ok(Some(props::variable_edit(
                     held,
                     SlotValue::Continuous(metres),
@@ -418,7 +426,9 @@ fn thread_size_edit(
             which,
             by: LengthEntry::Text(text),
         } => {
-            if let Some(fault) = props::number_fault(Dimension::Length, &text) {
+            if let Some(fault) = props::number_fault(Dimension::Length, &text)
+                .filter(|_| !crate::sizes::mutant("fault"))
+            {
                 return Err(Refusal::Dimension(fault));
             }
             let by = parse_text(doc, &text)?;

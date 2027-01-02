@@ -1199,6 +1199,11 @@ impl Refusal {
     /// ([`Self::Dimension`]), or that no definition can be.
     pub fn keeps_text(&self) -> bool {
         use pncad::document::EditError;
+        if crate::sizes::mutant("stays")
+            && matches!(self, Self::Edit(e) if matches!(**e, EditError::Dimension(_)))
+        {
+            return false;
+        }
         match self {
             Self::Parse(_) | Self::ConstantRefused { .. } | Self::Dimension(_) => true,
             Self::Edit(error) => matches!(
