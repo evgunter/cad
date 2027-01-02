@@ -510,7 +510,7 @@ which is what actually moves the number.
 | props/curved/spheroid.rs (`Stretch::edge`, a meridian) | props_meridian_great | the largest of four: its centre's distance from the spheroid's, its extent along the axis less `c`, its extent across less `a`, and `(up·across)/(high + wide)`, the most a section turned in its own plane stands off (`(c − a)·φ` at a turn of `φ`) | m | OK (each zero on a meridian and a distance off it) |
 | props/curved/spheroid.rs (`IsoFace::latitudes`) | props_rim_level | the chord between two latitudes on the spheroid's own meridian, `√((c·Δsin)² + (a·Δcos)²)`, signed by `Δsin` | m | OK |
 | props/curved/spheroid.rs (`IsoFace::measure`) | props_sphere_face_area | `2·A·min(1, w) / min(P, 2a)`, `A` its sphere face's area, `P` its carried loops' length and `w` the area element's stretch at the mean of the face's sines (the middle one on an iso rectangle) | m | OK (from below: `A·w` is at most an oblate face's area and its loops are no longer than `P`; a prolate stretch shortens nothing) |
-| props/curved/spheroid/aslant.rs (`Stretch::distance`, any plane section) | props_rim_fit | the section's farthest stand from the spheroid, enclosed: `\|x\|² − 1` along its image on the unit sphere, times `a/2`, over the rate it grows at along the spheroid's normal, `√(1 − s² + (a·s/c)²)`; from below at the middles of the arcs it is read over, from above over each whole arc, the farthest halved until the two are within a thirty-second of each other, or 512 arcs | m | OK (to first order the distance, its upper side within a twentieth, held in `aslant.rs`'s `a_conics_distance_is_its_farthest_points`) |
+| props/curved/spheroid/aslant.rs (`Stretch::distance`, any plane section; at a dual on its value, `rule.rs`'s `face`) | props_rim_fit | the section's farthest stand from the spheroid, enclosed: `\|x\|² − 1` along its image on the unit sphere, times `a/2`, over the rate it grows at along the spheroid's normal, `√(1 − s² + (a·s/c)²)`; from below at the middles of the arcs it is read over, from above over each whole arc, the farthest halved until the two are within a thirty-second of each other, or 512 arcs | m | OK (to first order the distance, its upper side within a twentieth, held in `aslant.rs`'s `a_conics_distance_is_its_farthest_points`) |
 | props/curved/spheroid/aslant.rs (`spheroid_face_rounds`) | props_quad_face_extent | the enclosed area over the boundary's length at most, the quadrature lanes' own (`quad::run::face_extent`) | m | OK |
 | props/curved/spheroid/apart.rs (`Stretch::along`: two edges of a face that share no vertex, by the planes that part them, and two that share one, by how far short of the other's plane an end stops) | props_sphere_edges_apart | the height of an arc, or of its end, over a plane, read on the unit sphere, times `a` over the rate at which that height grows along the spheroid square to the plane's section: the distance from the plane along the spheroid, to first order, and at most `a` where the spheroid is level with the plane | m | OK |
 | props/curved/spheroid/apart.rs (`Stretch::far_apart`; `Stretch::part_once`, two arcs of one circle) | props_sphere_edges_apart | on the sphere, the distance between two arcs' middles less each one's reach, or the length of the circle that the two leave, times `min(1, c/a)`, the least that a length is stretched by | m | OK (from below) |
@@ -2888,19 +2888,20 @@ Flagged, NOT fixed here (dispositions):
 
   **The escalations.** The scope is given "the search shows no foot"
   (`FootSearch::Unproved`, `FootSearch::Farthest`), and forwards there
-  any escalation the route left live. **None is left today**: on every
-  refusal path the route supersedes its own attempts' records first
-  (`k_stats::splice_superseded`, #9203's, on SCALAR's ground), so the
+  any escalation the route left live. **None is left today**: the route
+  supersedes the record of each attempt that proves no bracket
+  (`k_stats::splice_superseded`, #9203's, on SCALAR's ground), and the
+  one that a farthest point keeps, its bracket's, is decided. So the
   refusal clause is a guard for a future route that leaves one live
   (F54's lesson from PR 8751's review). Measured by PR 9322's review: 0
   escalations at the boundary over 476,487 searches, 4,442 of them
   refusals. Where it shows a foot or an end (`Root`, `End`), every
   record the route keeps is a decided `Ok` (a proved bracket, a proved
-  or band-decided held end, a band-decided end), and the one proof taken
-  outside a detached frame (`proved`'s `falls`) can raise nothing a
-  result rests on: at the first bracket it follows a proved negative
-  product, whose ends are decided; at the re-bracket a `falls` read
-  false abandons that bracket for the first one.
+  or band-decided held end, a band-decided end). Which way the residual
+  falls through a proved bracket (`falls`) is read into that bracket's
+  record. It follows a proved negative product, whose ends are decided,
+  and a bracket about the bisected root that is read not to fall is
+  superseded for the first one.
 
   An admission the band left undecided is dropped with the place it would
   have given. `Foot::on_carrier` ends undecided on it where the gap there is

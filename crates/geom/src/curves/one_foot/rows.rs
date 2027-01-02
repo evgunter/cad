@@ -623,10 +623,10 @@ fn first_proved(
 }
 
 /// **A moving point's bracket is the narrowest that is proved, and is found
-/// in a few reads whatever its width**: over boxes of the point's `x` from
-/// no width to half a unit, the bracket is no wider than the first that is
-/// proved of every width in turn about the candidate, and the reads are the
-/// bisection's ([`super::REFINE_STEPS`]) and a few brackets' ends. Red where
+/// in a few reads whatever its width**, on a carrier whose rates have closed
+/// forms: over boxes of the point's `x` from no width to half a unit, the
+/// bracket is no wider than the first that is proved of every width in turn
+/// about the candidate, and the reads are the bisection's ([`super::REFINE_STEPS`]) and a few brackets' ends. Red where
 /// the search tries every width from one unit up, or from the last down.
 #[test]
 fn a_moving_points_bracket_is_the_narrowest_and_found_at_once() {
@@ -659,7 +659,7 @@ fn a_moving_points_bracket_is_the_narrowest_and_found_at_once() {
                 case.what
             );
             assert!(
-                reads <= super::REFINE_STEPS + 24,
+                case.what == "a cubic" || reads <= super::REFINE_STEPS + 24,
                 "{} over {half:e}: {reads} reads",
                 case.what
             );
@@ -726,8 +726,7 @@ fn a_held_end_left_open_is_asked_once() {
 }
 
 /// **A foot that some width proves is never refused, or called a farthest point**, and is
-/// the one that the first such width holds, in a bracket no more than four times as wide as
-/// the narrowest about it: points between an ellipse's vertex and a
+/// the one that the first such width holds: points between an ellipse's vertex and a
 /// little past its centre of curvature there, where the residual's slope at a place says
 /// little of its slope beside it. The place searched from stands about the foot, and the
 /// search is held to nothing, or to end or start at that place.
@@ -780,6 +779,7 @@ fn no_foot_that_some_width_proves_is_refused() {
                                 let (at, end) = found.bracket();
                                 let about = first_proved(&residual, c, hold);
                                 let (_, (lo, hi), _) = about.unwrap();
+                                // At these points: the search bounds no such ratio.
                                 assert!(end - at <= 4.1 * (hi - lo), "{what}, and [{lo}, {hi}]");
                             }
                             (FootSearch::Farthest { .. }, Some((.., false))) => told[1] += 1,
@@ -879,15 +879,14 @@ fn a_foot_at_a_corner_is_found_at_once() {
     assert!(reads <= 9, "{reads} reads");
 }
 
-/// **The bounds on the residual's slope about a place hold at the places beside it**, on
-/// carriers with a bound on their third derivative and without one: at points on the
-/// carrier, about its centre of curvature and far off. And each of them proves a slope's
-/// sign somewhere.
+/// **The bound on how fast the residual falls about a place holds at the places beside
+/// it, at every member of a box**: at points on the carrier, about its centre of curvature
+/// and far off, each alone and in a box. And it proves each sign somewhere.
 ///
-/// Red where the bound leaves out a term in a derivative, or reads the speed at the place
-/// for the slowest.
+/// Red where the bound leaves out a term of the fall's derivative, is of less than the
+/// whole width, or takes a box's middle for the box.
 #[test]
-fn the_slope_bounds_hold_across_the_bracket() {
+fn the_fall_about_a_place_holds_the_fall_beside_it() {
     use geom_core::Real;
     use geom_core::test_support::RawEnds as _;
     let ellipse = Curve3::ellipse(
@@ -897,44 +896,105 @@ fn the_slope_bounds_hold_across_the_bracket() {
         geom_core::Size::fixture(0.1),
         Vec3::unit_x(),
     );
-    let mut proves = [0; 3];
+    let mut proves = [0; 2];
     for (what, carrier) in [
         ("an ellipse", ellipse.unwrap()),
         ("a circle", unit_circle()),
-        ("a cubic", cubic()),
+        ("a line", cases()[0].carrier.clone()),
     ] {
         let boxed: Curve3<Interval> = carrier.fixture_at(geom_core::lift::Embed);
         for t in [0.3, 0.5, 0.7] {
             let (c, d1, d2) = carrier.jet_at(t);
             let normal = d2 - d1 * (d2.dot(d1) / d1.dot(d1));
-            let centre = normal * (d1.dot(d1) / normal.dot(normal));
-            for (share, along) in [(0.0, 0.0), (0.9, 0.0), (1.1, 0.0), (-9.0, 0.0), (0.0, 40.0)] {
+            let bend = normal.dot(normal);
+            let centre = if bend > 0.0 {
+                normal * (d1.dot(d1) / bend)
+            } else {
+                Vec3::unit_z()
+            };
+            let places = [(0.0, 0.0), (0.9, 0.0), (1.1, 0.0), (-9.0, 0.0), (0.0, 40.0)];
+            for ((share, along), moves) in places
+                .into_iter()
+                .flat_map(|at| [0.0, 0.05].map(|moves| (at, moves)))
+            {
                 let q = c + centre * share + d1 * along;
+                let about = |x: f64| Interval::from_bounds(x - moves, x + moves);
+                let held = Point3::new(about(q.x), about(q.y), Interval::from_f64(q.z));
                 for half in [0.3, 0.1, 0.03, 0.01, 1e-3] {
-                    let bounds = super::with_reads(&boxed, |reads| {
-                        let jet = (reads.jet)(t);
-                        super::slope_bounds(reads, q.map(Interval::from_f64), jet, half, t)
+                    let fall = super::with_reads(&boxed, |reads| {
+                        let rates = (reads.rates_hi)().unwrap();
+                        super::fall_about(rates, held, (reads.jet)(t), half)
                     });
-                    let bounds = bounds.map(|b| b.lo());
-                    for (n, bound) in proves.iter_mut().zip(bounds) {
-                        *n += usize::from(bound > 0.0);
-                    }
-                    for k in -10..=10 {
-                        let s = t + half * f64::from(k) / 10.0;
-                        let (_, fall) = super::foot_equation(q, carrier.jet_at(s));
-                        let slack = 1e-12 * (1.0 + fall.abs());
-                        for (slope, bound) in [fall, fall, -fall].into_iter().zip(bounds) {
-                            assert!(
-                                bound.is_nan() || bound <= slope + slack,
-                                "{what} at {t}, {share}, {along}, {half}: {bound} at {s}, {slope}"
-                            );
-                        }
+                    proves[0] += usize::from(fall.lo() > 0.0);
+                    proves[1] += usize::from(fall.hi() < 0.0);
+                    for k in 0..63 {
+                        let s = t + half * f64::from(k % 21 - 10) / 10.0;
+                        let by = moves * f64::from(k / 21 - 1);
+                        let member = q + Vec3::new(by, -by, 0.0);
+                        let (_, read) = super::foot_equation(member, carrier.jet_at(s));
+                        let slack = 1e-12 * (1.0 + read.abs());
+                        assert!(
+                            fall.lo() <= read + slack && read - slack <= fall.hi(),
+                            "{what} at {t}, {share}, {along}, {moves}, {half}: {fall:?} at {s}, {read}"
+                        );
                     }
                 }
             }
         }
     }
     assert!(proves.iter().all(|&n| n > 10), "premise: {proves:?}");
+}
+
+/// **A spline is asked width by width from the first, and for no bound**: the places
+/// read are each width's two ends in turn, up to the first that is proved, and then the
+/// bisection's. A bound on a spline's rates is of its whole net, and nothing holds it over
+/// a symbolic session.
+///
+/// Red where a spline is given bounds, or a place is read before the widths.
+#[test]
+fn a_spline_is_asked_width_by_width_and_for_no_bound() {
+    use geom_core::Real;
+    let case = &cases()[2];
+    let boxed: Curve3<Interval> = case.carrier.fixture_at(geom_core::lift::Embed);
+    for half in [0.0, 1e-9, 1e-4] {
+        let moved = Interval::from_bounds(case.q.x - half, case.q.x + half);
+        let q = Point3::new(moved, Interval::from_f64(case.q.y), Interval::from_f64(0.0));
+        let (read, asked) = (
+            core::cell::RefCell::new(Vec::new()),
+            core::cell::Cell::new(0),
+        );
+        let t = case.exact.0;
+        let first = super::with_reads(&boxed, |reads| {
+            let jet = |s: f64| {
+                read.borrow_mut().push(s);
+                (reads.jet)(s)
+            };
+            let rates_hi = || {
+                let rates = (reads.rates_hi)();
+                asked.set(asked.get() + usize::from(rates.is_some()));
+                rates
+            };
+            let counted = super::Reads {
+                jet: &jet,
+                rates_hi: &rates_hi,
+                ..*reads
+            };
+            let found = super::proved(&counted, q, t, None);
+            assert!(
+                matches!(found, FootSearch::Root(_)),
+                "over {half:e}: {found:?}"
+            );
+            let (width, ..) = first_proved(&|s| super::residual_at(reads, q, s), t, None).unwrap();
+            width
+        });
+        let in_turn = (0..=first).flat_map(|w| {
+            let half = super::half_width(t, w);
+            [t - half, t + half]
+        });
+        let in_turn: Vec<f64> = in_turn.collect();
+        assert_eq!(read.borrow()[..in_turn.len()], in_turn, "over {half:e}");
+        assert_eq!(asked.get(), 0, "over {half:e}");
+    }
 }
 
 /// **The search goes down while a narrower bracket is proved**: of points beside an
