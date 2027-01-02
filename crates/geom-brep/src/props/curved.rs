@@ -48,7 +48,11 @@ use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
 
 mod spheroid;
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any};
+pub(super) use spheroid::{
+    mean_to_the_pole as spheroid_mean_to_the_pole, whole_mean as spheroid_whole_mean,
+};
+pub use spheroid::{reads_by_quadrature, spheroid_face_rounds};
 
 geom_core::decisions! {
     /// What a torus face's closed form reads of its boundary.
@@ -119,10 +123,15 @@ geom_core::decisions! {
         /// winding together: Positive on its right, Negative on its left,
         /// Zero on it.
         PoleSide,
+        /// Some arc of a seam region's members holds a pole, asked of the
+        /// arcs together.
+        PoleHeld,
         /// A pole's turning about a loop is past a half turn.
         PoleTurning,
         /// An arc is a whole circle.
         PoleArcFull,
+        /// Two arcs of a spheroid face that share no vertex stand apart.
+        EdgesApart,
     }
 }
 
@@ -3823,7 +3832,7 @@ fn cone_generator_miss<T: Decide>(apex: Point3<T>, dir: UnitVec3<T>, e: &LoopEdg
             &geom::Line { origin: near, dir },
             (T::zero(), T::zero()),
             Ruling::Generator {
-                apex,
+                through: apex,
                 g: far.normalize(),
             },
         )
@@ -4990,6 +4999,8 @@ struct SphereRegion<T: Real> {
     vector_area: Vec3<T>,
     /// Its loops' length.
     length: T,
+    /// The straight pieces that close its loops ([`SphereLoop::gaps`]).
+    gaps: Vec<(Point3<T>, Point3<T>)>,
 }
 
 /// **A sphere face's area and its shape term about its anchor**, under
@@ -5060,6 +5071,7 @@ fn sphere_region<T: Decide>(
         anchor,
         vector_area: shape.vector_area,
         length: gauss.iter().fold(T::zero(), |sum, lp| sum + lp.length()),
+        gaps: gauss.iter().flat_map(SphereLoop::gaps).collect(),
     })
 }
 
@@ -5324,13 +5336,15 @@ fn sphere_curvature<T: Decide>(
             let (d, fit) = arc.plane(center);
             // `(A − e)·n̂`, one number along the arc.
             let lean = points[0].dot(arc.axis);
-            let segment = segment_curvature(fit / (T::one() + d.abs()), third);
+            // Odd in `d`, in two forms that are each smooth through the
+            // centre's own plane, where a dual reads the slope of either.
+            let segment = |d: T| segment_curvature(fit / (T::one() + d), third);
             let stored = points
                 .windows(2)
                 .fold(T::zero(), |k, ab| k + triangle_curvature(e, ab[0], ab[1]))
                 + T::from_f64(3.0)
                     * (lean * fit * T::from_f64(0.5) * third.less_sin()
-                        + d.select_le_zero(-segment, segment));
+                        + d.select_le_zero(-segment(-d), segment(d)));
             sum = if arc.forward {
                 sum + stored
             } else {
@@ -5483,11 +5497,11 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
     for (arc, ends) in lp.arcs.iter().zip(&thirds) {
         let delta = arc.third();
         let (d, fit) = arc.plane(center);
-        // `1 − d`, accurate for either sign of `d`.
-        let one_less = |d: T| {
-            let below = d.min(T::zero());
-            fit / (T::one() + d.max(T::zero())) + below.powi(2) - below
-        };
+        // `1 − d`, accurate for either sign of `d`, and in two forms that
+        // are each smooth through zero. No row would show a wrong slope
+        // there: `segment` takes this times `g`, and `f` times `d`, and
+        // each of those is nothing where `d` is.
+        let one_less = |d: T| d.select_le_zero(fit + d.powi(2) - d, fit / (T::one() + d));
         // The side the stored axis points into is left of the stored
         // direction; the region's side of a traversed arc is that one
         // when its traversal and the region's side agree.
@@ -6342,30 +6356,19 @@ pub fn sphere_region_material_sign<T: Decide>(
     };
     agreed_side(axis, |pole| {
         let p = center + pole * radius;
-        // A pole on any member's arc ([`climb`], [`Answering::Any`]: a
-        // theorem, the boundary holds that pole whichever arc it lies on),
-        // so an arc read in band is kept and refuses only where no other
-        // arc holds the pole.
+        // A pole on any member's arc, whichever: one question, and an arc read
+        // in band refuses only where no other arc holds the pole.
         // any-climb: pin — a_member_arc_holding_the_pole_answers_past_one_in_band
-        let held = climb(
-            Answering::Any,
+        let held = climb_any(
+            SphereFaceRead::PoleHeld,
             region.members.iter().flat_map(|m| &m.arcs),
-            |arc| {
-                Rung::holds(
-                    pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
-                    (),
-                    PropsError::refusal,
-                )
-            },
-        );
-        match held {
-            Climb::Answered { answer, .. } => {
-                answer?;
-                Ok(pole_side(center, radius, arm, pole, one, band)?.map(Sign::flip))
-            }
-            Climb::Passed => Ok(None),
-            Climb::Undecided(e) => Err(e),
+            |arc| pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
+            PropsError::refusal,
+        )?;
+        if !held {
+            return Ok(None);
         }
+        Ok(pole_side(center, radius, arm, pole, one, band)?.map(Sign::flip))
     })
 }
 

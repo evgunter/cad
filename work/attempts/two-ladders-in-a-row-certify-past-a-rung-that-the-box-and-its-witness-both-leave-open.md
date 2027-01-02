@@ -56,7 +56,7 @@ is the cue. The fuzz holds a copy of the driver's rule: `in_a_row` counts no box
 certified falsely, and `a_ladder_open_in_the_box_and_its_witness_splits_the_leaf`
 holds the pose above. The cost is the one that this row foresaw: beside a rung on
 a limit at every member no box certifies, and the witness refuses the drive
-(`work/boxfinish/a-search-that-runs-out-costs-the-certificate-of-every-leaf-that-asks-it.md`).
+(`work/boxwidth/a-search-that-runs-out-costs-the-certificate-of-every-leaf-that-asks-it.md`).
 
 ## Read 2026-12-26 (nothing run)
 

@@ -35,11 +35,38 @@ the difference build.
 The half-width goes as the lens's area, about 3e-7 m times it at both depths,
 where the volume goes as the area times the depth.
 
+**The width is the lofted face's, and it is not the quadrature's.** Each face
+of the lens read alone (`topo::test_support::face_reading`), 1000 ε deep at ε
+1e-9:
+
+| face | area (m²) | its width | flux (m³) | its width |
+|---|---|---|---|---|
+| the rod's | 1.8138e-6 | 3.6e-16 | 4.534e-13 | 9.3e-16 |
+| the lofted wall's | 1.6268e-6 | 5.46e-7 | 2.267e-12 | 1.66e-12 |
+
+The wall's row reads the same to its last digit at a resolution of 1e-6, 1e-7
+and 1e-8, met at round 10, 11 and 13: finer rounds narrow nothing. What holds
+the width is not known. The two faces share one edge, the section's loop.
+
 `a_rod_grazing_the_bulge_builds` pins only that the bracket excludes an empty
 body, and takes a tighter bar once this closes.
 
+**The flux's half has a cause** (ONEROUND, 2026-12-27): at the last round the
+wall's flux is as wide as its lune pad, which reads the flux over the whole
+knot span (`a-polynomial-walls-lune-pad-reads-the-flux-over-its-whole-knot-span`).
+The area's width is not explained by it.
+
+**At 1000 ε deep the body now builds at 1e-9** (PR 11224, 2026-12-27), for a
+rod of radius 0.01 and of 0.02 (`a_thin_rod_grazing_the_bulge_builds`): the
+sign is decided, and the bracket is still wide. It reads
+2.0278613e-13 ± 1.66e-13 where the lens is 2.0278640e-13, and
+2.8678478e-13 ± 1.73e-13 where it is 2.8678507e-13, the same at a width of
+1e-6 to 1e-9. The 30 ε lens of `a_rod_grazing_the_bulge_builds` refuses as
+before.
+
 ## First step
 
-Print each round's work and width per face.
+Find what a round leaves of the wall's 5.46e-7 m²: a third of the face's area,
+which no resolution takes down.
 `a-converged-face-takes-most-of-a-measurements-budget` is one thing to rule
 in or out.

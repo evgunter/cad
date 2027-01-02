@@ -171,6 +171,31 @@ the sliver's width near its narrow end and still not read; at `1e-6` it is
 embedded in 280 splits. At the gate's budget of 65,536 pairs the
 test's memory grew past 15 GB in 12 minutes, before the budget was spent.
 
+**Rings of a thin lens and of a thin crescent** are further bodies of this row
+(2026-12-28). The section is two arcs between `(1, -t)` and `(1, t)`, revolved
+whole about `y`, so the two faces share both rims. A bulge of 1 is a half
+circle, and one of the other sign bows the same way as its partner. ε `1e-9`,
+`f64`, splits as built and turned about a generic axis; "before" is without
+`injective`'s `one_side_edge`:
+
+| section | `t` | before | with it |
+|---|---|---|---|
+| lens, 0.3 and 0.3 | `1e-2` | 2,435 / 4,535 | 883 / 1,227 |
+| lens, 0.05 and 0.05 | `1e-2` | 1,355 / 4,943 | 1,315 / 1,595 |
+| lens, 1 and 0.3 | `1e-2` | 2,517 / 3,919 | 589 / 763 |
+| crescent, 1 and -0.5 | `1e-2` | 19,973 / 21,101 | the same |
+| crescent, 0.5 and -0.45 | `1e-2` | refused / refused | the same |
+| lens, 0.3 and 0.3 | `1e-4` | refused / refused | 4,595 / 7,877 |
+| lens, 0.05 and 0.05 | `1e-4` | 36,123 / refused | 8,651 / 8,763 |
+| lens, 1 and 0.3 | `1e-4` | refused / refused | 3,789 / 3,963 |
+| crescent, 1 and -0.5 | `1e-4` | refused / refused | the same |
+| crescent, 0.5 and -0.45 | `1e-4` | refused / refused | the same |
+
+Each refusal is `Budget(Pairs)` at 65,533 splits. The round tube, 1 and 1,
+takes 157 and 285 at `1e-4`. So the graph of one shared edge leaves the lens
+embedded, at a cost that still grows as it thins, and does nothing for the
+crescent. Why the crescent's pairs are not read is not traced.
+
 ## What would decide it
 
 Each candidate is a reading or a split rule, so the row carries
