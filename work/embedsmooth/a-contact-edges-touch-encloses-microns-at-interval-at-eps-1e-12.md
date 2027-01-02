@@ -63,3 +63,10 @@ row: tier 3, a band face a link, Euler, and the volume removed at Pappus's close
 form. `TOUCH_UNREAD_AT_THE_TIGHTEST` and `touch_encloses` are gone, with nothing
 left to list. `SEAM_UNREAD` stays; it was not run again. Which change decided the
 barrel's touch was not traced.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, the stadium's rim across two cuts filleted at 0.1, off the
+grid, builds at `Interval`, so `SEAM_UNREAD`'s first entry is stale and
+`a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval` is red. The test stops
+there: the body's tier 3, counts and volume are not read, nor are the two other entries.

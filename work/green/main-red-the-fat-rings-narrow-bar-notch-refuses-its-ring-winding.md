@@ -34,3 +34,11 @@ The landing census's run at `2a4ce41365e` reads the same refusal, word for word
 but for the band, in
 `the_fat_rings_wide_bar_differences_are_pinned_in_every_pose` of the same file,
 and in both tests at ε 1.37e-12 as at 1e-9. (EMBEDGATE)
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, the wide bar's row no longer stops on its ring's winding. It is
+red in a moved pose: `the bar less the ring a hundred units out at f64: Refused(Floor {
+at: Run { of: First, stranger: Rest(26v1) }, a: 6v3, b: 9v1 })`, the stop that
+`work/embedchart/the-fat-one-face-rings-far-union-refuses-floor-at-the-least-eps.md` has
+for the union. The narrow notch's row passes.

@@ -153,3 +153,9 @@ at 1e-12. This row's other rows are unchanged by that.
 ## The torus plate's pin at 1e-6 dropped (2027-01-02)
 
 `operand_gate_support_plates`'s row passes at ε 1e-6 on main `00023a7daf5` and on `f4e1aa9ab2c`: 1,065 runs, 425 built, 13,074 points sampled, none wrong. No `NoOffsetBound` comes, so its pin at 1e-6 is dropped. Which change cured it was not looked for. Its pin at the least ε stays.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, `a_cut_clear_of_the_face_splits_in_every_pose` is red: its
+posed body is still not finished, but by `Envelope` (`[1.1e-13, 1.372e-12]`, on the
+edge's certificate and on its pcurve's), where the pin has `EnvelopeTerm(Radius)`.

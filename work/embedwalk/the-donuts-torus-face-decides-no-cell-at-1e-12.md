@@ -35,3 +35,9 @@ Reproduce:
 ## Merged from `main-red-a-cell-off-a-face-decides-no-torus-cell-at-1e-12` (2026-12-24)
 
 LATHE measured the same red on 2026-11-26, on main `5e04ac6561` and on PR 7414's head alike.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, `a_cell_off_a_face_a_spline_section_bounds_is_dropped` passes
+under its pin: the torus face decides cells both ways, and none against the oracle. What
+is left is to take the pin off. 1e-12 itself was not run.

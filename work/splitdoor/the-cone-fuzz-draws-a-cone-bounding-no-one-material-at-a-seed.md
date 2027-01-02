@@ -172,3 +172,8 @@ CAD_FUZZ_EFFORT=1`, `ε 1e-6, cone 4` (PR 11922's slow-set job). Not replayed.
 
 **Another, replayed on main** (2027-01-02, `f563aab9b16`, the same two lines as on PR 11980's branch):
 `CAD_FUZZ_SEED=0x29f126defa3dce4b CAD_FUZZ_EFFORT=1`, `ε 1e-6, cone 5`, split and conic.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+`CAD_FUZZ_SEED=0xb544c23f2e68947e CAD_FUZZ_EFFORT=1`: `ε 1e-9, cone 31`, conic. Red at the
+three ε of the run (1e-9, 1e-6, 1.37e-12) on main `00023a7daf5` and on `f4e1aa9ab2c`, the main before PR 12424.
