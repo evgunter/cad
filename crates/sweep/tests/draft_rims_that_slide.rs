@@ -176,12 +176,14 @@ fn angles_about_epsilon<T: Lane>() {
         (0.01, [5.0, 2.0, 2.3], [-3.0, 2.0, -0.1]),
     ] {
         let run = f64::hypot(from[0] - to[0], from[2] - to[2]);
-        let held = 64.0 - PI * r * r * 4.0 * run / (from[0] - to[0]);
+        // Both bores meet the wall at `z = 2`, 1 above the pivot.
+        let mouth = PI * r * r * run / (from[0] - to[0]);
+        let held = |angle: f64| 64.0 - mouth * 4.0 - (16.0 - mouth) * angle;
         let operand = at_rest::<T>(less(cube(), bar(from, to, r)));
         for turn in [0.5, 1.0, 2.0, 3.0, 5.0, 8.0] {
             for angle in [turn * eps, -turn * eps] {
                 let what = format!("radius {r}, by {turn} ε");
-                drafts::<T>(&operand, 1.0, angle / DEG, held, &what);
+                drafts::<T>(&operand, 1.0, angle / DEG, held(angle), &what);
             }
         }
     }

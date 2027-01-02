@@ -68,24 +68,19 @@ fn a_pocket_sunk_beside_a_slot<T: Lane>(from: f64, to: f64) -> Result<(), Replac
 }
 
 /// **Two flat faces refuse only where they are shown to overlap.** A pocket
-/// sunk into a slot refuses. Where it comes within a few ε of the slot, from
+/// sunk into a slot refuses, and so does one that ends on the slot's own side and
+/// shares a part of it. Where it comes within a few ε of the slot, from
 /// above or by its end, whether they meet is not decided, and it is served.
 fn flat_faces_that_come_close<T: Lane>() {
     let near = 3.0 * tol().eps();
-    for (from, to) in [(1.9, 0.9), (1.5, 0.7)] {
+    for (from, to) in [(1.9, 0.9), (1.5, 0.7), (2.0, 0.9)] {
         let refused = a_pocket_sunk_beside_a_slot::<T>(from, to).expect_err("they cross");
         assert!(
             matches!(refused, ReplaceFaceError::MovedFacesMeet { .. }),
             "{from}, {to}: {refused:?}"
         );
     }
-    for (from, to) in [
-        (1.9, 1.2),
-        (1.9, 1.0 + near),
-        (2.1, 0.9),
-        (2.0, 0.9),
-        (2.0 - near, 0.9),
-    ] {
+    for (from, to) in [(1.9, 1.2), (1.9, 1.0 + near), (2.1, 0.9), (2.0 - near, 0.9)] {
         a_pocket_sunk_beside_a_slot::<T>(from, to)
             .unwrap_or_else(|e| panic!("{from}, {to}: {e}\n{e:?}"));
     }

@@ -1307,3 +1307,26 @@ fn a_refusal_names_its_wall_and_its_recourse() {
         )
     );
 }
+
+/// **A wall that comes within a few ε of a flat face is not drafted**: the
+/// pocket's `x = 3` side leans out under the end of a slot from the block's
+/// own side. Whether the two meet is then not decided, and a draft is made
+/// only where they are shown apart.
+#[test]
+fn a_wall_that_leans_to_within_epsilon_of_a_slot_is_undecided() {
+    let lean = 0.1_f64;
+    let draft = |gap: f64| {
+        let end = 3.0 + lean + gap;
+        let slot = boxed((end, 5.0), (1.2, 1.8), (1.0, 1.5));
+        let operand = at_rest(less(pocketed::<f64>(), slot));
+        let wall = facing(&operand, [-1.0, 0.0, 0.0], [3.0, 1.5, 1.0]);
+        draft_faces(&operand, &[wall], from_level(0.5, lean.atan()), tol()).map(|_| ())
+    };
+    draft(0.05).expect("clear of the slot");
+    assert!(matches!(draft(-0.05), Err(DraftError::Interfere { .. })));
+    let near = draft(0.3 * tol().eps() / lean);
+    assert!(
+        matches!(near, Err(DraftError::InterferenceUncertified { .. })),
+        "{near:?}"
+    );
+}
