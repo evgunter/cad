@@ -26,9 +26,9 @@ There the corners of the Boolean and the splitter, the fate cut among them,
 take the spline's own slope as if it were exact
 (`star::Departure::of_a_cut`). Its certificate bounds how far the spline stands
 off its faces and not its slope. **No body is known to come out wrong by it**:
-the battery's hooked short edges, which leave up to about 0.6 rad off their
-line, all have the right volumes, the same as main. Refusing instead refused 232
-of the 1,448 cuts that main builds there. Tier 3′ in the census refuses such an
+every cut of the battery's hooked short edges that builds has the closed form's
+volume, up to 42° off the line, the same as on main. Refusing instead refused 232
+of the 1,448 cuts that main (8cdb4a699) built there. Tier 3′ in the census refuses such an
 edge (`CurvedUnread::EdgeDirection`).
 
 The rows that hold the builds are
