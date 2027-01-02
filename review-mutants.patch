@@ -1,5 +1,5 @@
 diff --git a/crates/geom-brep/src/props/quad/helix_edge.rs b/crates/geom-brep/src/props/quad/helix_edge.rs
-index 5a1e06a9d..47c7e8baa 100644
+index a56094de3..8dbd55d9c 100644
 --- a/crates/geom-brep/src/props/quad/helix_edge.rs
 +++ b/crates/geom-brep/src/props/quad/helix_edge.rs
 @@ -76,6 +76,7 @@ impl TrimEdgeQ {
@@ -25,21 +25,24 @@ index 95fc7cc87..b6484383f 100644
 +    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 +    M.get_or_init(|| std::env::var("MUT").unwrap_or_default()) == name
 +}
+diff --git a/crates/geom/src/surfaces/screw_fit/stand.rs b/crates/geom/src/surfaces/screw_fit/stand.rs
+index 6ce925b0f..c19196817 100644
+--- a/crates/geom/src/surfaces/screw_fit/stand.rs
++++ b/crates/geom/src/surfaces/screw_fit/stand.rs
+@@ -406,7 +406,7 @@ impl ScrewNet {
+         let (rate, rise) = (self.of.screw.rate(), self.of.rise);
+         let reach = super::size(at);
+         // The helix starts on the stored section, whose own fit is no part.
+-        let off = self.told(reach, 0.0).hull;
++        let off = self.told(reach, 0.0).hull * if geom_core::review_mutant("off-half") { 0.5 } else if geom_core::review_mutant("off-tenth") { 0.1 } else if geom_core::review_mutant("off-double") { 2.0 } else { 1.0 };
+         off.is_finite().then(|| WallHelix {
+             frame: self.of.screw.frame,
+             at,
 diff --git a/crates/sweep/src/screw.rs b/crates/sweep/src/screw.rs
-index 6338423ab..41226fc9a 100644
+index 0efaa8d8e..b08f9bb35 100644
 --- a/crates/sweep/src/screw.rs
 +++ b/crates/sweep/src/screw.rs
-@@ -802,7 +802,8 @@ impl<T: Decide> Stood<T> {
-         };
-         let along = |to: T, from: T| Some(exact(to)? - exact(from)?);
-         let off = along(s.b.x, s.a.x)? * exact(axis.y)? - along(s.b.y, s.a.y)? * exact(axis.x)?;
--        if off.ends()?.point() != Some(0.0) {
-+        let near = geom_core::review_mutant("round-band") && off.ends().is_some_and(|e| e.lo().abs().max(e.hi().abs()) < 1.0e-9);
-+        if !near && off.ends()?.point() != Some(0.0) {
-             return None;
-         }
-         let radius = about.r(s.a);
-@@ -828,7 +829,7 @@ impl<T: Decide> Stood<T> {
+@@ -844,7 +844,7 @@ impl<T: Decide> Stood<T> {
          (0..n)
              .map(|j| {
                  let alone = rounds[(j + 1) % n].is_none() && rounds[(j + n - 1) % n].is_none();
@@ -48,35 +51,198 @@ index 6338423ab..41226fc9a 100644
              })
              .collect()
      }
-@@ -1582,7 +1583,7 @@ fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
-             .map_or(0.0, |e| geom_core::mid_param(e.lo(), e.hi()))
+@@ -906,14 +906,14 @@ fn runs_along<T: Decide>(
      };
-     let (each, top) = (0.5 * mid(pitch) / mid(rise), mid(top));
--    let cuts = (0..).map(|k| (f64::from(k) + FIRST_CUT) * each);
-+    let cuts = (0..).map(|k| (f64::from(k) + if geom_core::review_mutant("cut-half") { 1.0 } else if geom_core::review_mutant("cut-golden") { 0.618_034 } else if geom_core::review_mutant("cut-near") { 0.9 } else { FIRST_CUT }) * each);
+     let [ax, ay, bx, by, dx, dy] = middles.map(|(at, _)| at);
+     let reach = ax.hypot(ay).max(bx.hypot(by)) + (bx - ax).hypot(by - ay);
+-    let allowed = ROUNDINGS * 0.5 * f64::EPSILON * reach;
++    let allowed = ROUNDINGS * if geom_core::review_mutant("lean-loose") { 1000.0 } else if geom_core::review_mutant("lean-tight") { 0.1 } else { 1.0 } * 0.5 * f64::EPSILON * reach;
+     let along = dx.hypot(dy);
+     // The whole of what the lean may be, which the edge beside is charged.
+     let most = over.1.max(-over.0);
+     allowed <= 0.01 * eps
+         && most <= 0.01 * eps * along
+         && at.0.max(-at.1) <= allowed * along
+-        && over.1 - over.0 <= 8.0 * allowed * along
++        && over.1 - over.0 <= if geom_core::review_mutant("wide-loose") { 1.0e6 } else if geom_core::review_mutant("wide-tight") { 1.0 } else { 8.0 } * allowed * along
+ }
+ 
+ /// How a section stands to the axis, as [`walls_apart`] reads it.
+@@ -1661,7 +1661,7 @@ fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
+     if !(each.is_finite() && each > 0.0) {
+         return Vec::new();
+     }
+-    let cuts = (0..).map(|k| (f64::from(k) + 2.0 * ScrewSeam::FIRST_CUT) * each);
++    let cuts = (0..).map(|k| (f64::from(k) + if geom_core::review_mutant("cut-half") { 1.0 } else { 2.0 * ScrewSeam::FIRST_CUT }) * each);
      // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
      // where on its edge a cut stands, chosen at f64
      cuts.take_while(|at| at + 0.5 * each <= 1.0)
+@@ -1973,3 +1973,76 @@ mod tests {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod review_lean {
++    use super::*;
++    struct R(u64);
++    impl R { fn n(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 } fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.n() } }
++    type Side<T> = ((Point2<T>, Point2<T>), geom_core::Vec2<T>);
++    /// Turned about the sketch's origin, `way` says how the axis and the angle are had.
++    fn side<T: Decide>(angle: T, axis_angle: T, (r, h, k): (f64, f64, f64), lean: f64, far: (f64, f64), rev: bool) -> Side<T> {
++        let (s, c) = angle.sin_cos(); let (s2, c2) = axis_angle.sin_cos();
++        let f = T::from_f64;
++        let at = |x: f64, y: f64| Point2::new(c * f(x) - s * f(y) + f(far.0), s * f(x) + c * f(y) + f(far.1));
++        let g = if rev { -1.0 } else { 1.0 };
++        ((at(r, h), at(r + lean, k)), geom_core::Vec2::new(f(-g) * s2, f(g) * c2))
++    }
++    /// The lean over the allowance, in `f64` read double-double by `fma`, and the whole of it at an interval.
++    fn says<T: Decide>(x: &Side<T>) -> bool { runs_along(x.0, x.1, 1.0) }
++    fn lean(x: &Side<f64>) -> (f64, f64) {
++        let ((a, b), d) = *x; let u = 0.5 * f64::EPSILON;
++        let (px, py) = (b.x - a.x, b.y - a.y); // exact where near (Sterbenz) or nearly so
++        let m = px * d.y; let e = px.mul_add(d.y, -m); let n = py * d.x; let g = py.mul_add(d.x, -n);
++        let l = ((m - n) + (e - g)).abs() / d.x.hypot(d.y);
++        (l, u * (a.x.hypot(a.y).max(b.x.hypot(b.y)) + px.hypot(py)))
++    }
++    #[test]
++    fn review_lean_random() {
++        let mut g = R(0x9E37_79B9_7F4A_7C15);
++        for (name, far_by, own_axis, flat) in [("turned", 0.0, 0, false), ("turned, near axes", 0.0, 0, true), ("axis by angle+pi", 0.0, 1, false), ("axis by degrees", 0.0, 2, false), ("one interval product", 0.0, 3, false), ("a sum of two angles", 0.0, 4, false), ("moved by 1 size", 1.0, 0, false), ("moved by 30 sizes", 30.0, 0, false)] {
++            let (mut most, mut miss, mut miss_i, mut most_w, mut count) = (0.0f64, 0, 0, 0.0f64, 0);
++            let mut ex = String::new();
++            for i in 0..400_000 {
++                let size = 10f64.powf(g.r(-4.0, 0.0)); let l = size * 10f64.powf(g.r(-3.0, 1.0));
++                let h = g.r(-1.0, 1.0) * size;
++                let angle = if flat { f64::from((i % 9) - 4) * core::f64::consts::FRAC_PI_2 * 0.5 + g.r(-1.0, 1.0) * 10f64.powf(g.r(-17.0, -1.0)) } else { g.r(-3.2, 3.2) };
++                let sec = (size * if g.n() < 0.5 { 1.0 } else { -1.0 }, h, h + l);
++                let far = (far_by * size * g.r(-1.0, 1.0), far_by * size * g.r(-1.0, 1.0));
++                let deg = angle.to_degrees();
++                let (a1, a2, rev) = match own_axis { 0 => (angle, angle, false), 1 => (angle, angle + core::f64::consts::PI, true), _ => (angle, deg.to_radians(), false) };
++                let x = side(a1, a2, sec, 0.0, far, rev); count += 1;
++                let (le, unit) = lean(&x); if unit > 0.0 && le / unit > most { most = le / unit; }
++                if !says(&x) { miss += 1; if ex.is_empty() { ex = format!("{a1} {a2} {sec:?} {far:?}"); } }
++                if i % 4 == 0 {
++                    let iv = Interval::from_f64;
++                    let (b1, b2) = match own_axis { 0 => (iv(angle), iv(angle)), 1 => (iv(angle), iv(angle) + Interval::pi()), 3 => { let t = iv(deg) * iv(core::f64::consts::PI / 180.0); (t, t) }, 4 => { let t = iv(0.3 * angle) + iv(0.7 * angle); (t, t) }, _ => { let t = iv(deg) * (Interval::pi() / iv(180.0)); (t, t) } };
++                    let y = side(b1, b2, sec, 0.0, far, rev);
++                    let e = |x: Interval| x;
++                    let ((p, q), d) = y; let o = ((e(q.x) - e(p.x)) * e(d.y) - (e(q.y) - e(p.y)) * e(d.x)).ends().unwrap();
++                    most_w = most_w.max((o.hi() - o.lo()) / (ROUNDINGS * unit));
++                    if !says(&y) { miss_i += 1; if ex.is_empty() { ex = format!("at an interval, angle {angle}, side {sec:?}, moved {far:?}"); } }
++                }
++            }
++            println!("@ lean {name} | of {count}: most lean {most:.2} roundings of 6, not taken {miss}; interval: widest {most_w:.2} allowances of 8, not taken {miss_i} {ex}");
++        }
++    }
++    /// Sides that lean by so many allowances, on top of the rounding.
++    #[test]
++    fn review_lean_real() {
++        let mut g = R(0x1234_5678_9ABC_DEF1);
++        for by in [0.5, 1.0, 1.4, 2.0, 3.0, 5.0, 9.0, 20.0, 1e3, 1e6] {
++            let (mut f, mut iv, n) = (0, 0, 40_000); let mut worst = 0.0f64;
++            for _ in 0..n {
++                let size = 10f64.powf(g.r(-4.0, 0.0)); let l = size * 10f64.powf(g.r(-3.0, 1.0)); let h = g.r(-1.0, 1.0) * size;
++                let a = g.r(-3.2, 3.2); let reach = (size.hypot(h)).max(size.hypot(h + l)) + l;
++                let lean_by = by * ROUNDINGS * 0.5 * f64::EPSILON * reach * if g.n() < 0.5 { 1.0 } else { -1.0 };
++                // what the sketch holds after its own rounding
++                let sec = (size, h, h + l); let held = (size + lean_by) - size;
++                if says(&side(a, a, sec, held, (0.0, 0.0), false)) { f += 1; worst = worst.max(held.abs() / reach / f64::EPSILON * 2.0); }
++                if says(&side(Interval::from_f64(a), Interval::from_f64(a), sec, held, (0.0, 0.0), false)) { iv += 1; }
++            }
++            println!("@ leans by {by} allowances | taken of {n}: f64 {f}, interval {iv}; the most that one taken leans {worst:.1} u of its reach");
++        }
++    }
++}
+diff --git a/crates/topo/src/attach.rs b/crates/topo/src/attach.rs
+index adfc70671..45cc23b1a 100644
+--- a/crates/topo/src/attach.rs
++++ b/crates/topo/src/attach.rs
+@@ -1096,6 +1096,7 @@ impl<T: Decide> Body<T> {
+                         ..
+                     } => match self.slot_surface(charts, sides.after[side]) {
+                         Ok(surface @ Surface::Plane { .. }) => Some((*door, surface, *band)),
++                        Ok(_) if keeping.contains(&edge) && geom_core::review_mutant("keep-unread") => continue,
+                         Ok(surface) if keeping.contains(&edge) => Some((*door, surface, *band)),
+                         _ => None,
+                     },
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index 7a093cb70..f69e468e7 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -96,6 +96,8 @@ pub use overlap::OverlapRead;
+ pub use point_touch::PairTouchRead;
+ pub use recl::ReclassifyRead;
+ pub use reduce::factored_crossing::{CrossingsApartRead, FactoredCrossingRead};
++#[doc(hidden)]
++pub use reduce::review_comes_within;
+ pub use reduce::{
+     ConeNappeRead, JunctionRead, ReduceUnraisedRead, TouchSheetsRead, VertexFaceRead,
+ };
 diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
-index 9d8b162fb..bbd4fc4bb 100644
+index 3b99dbae2..739c5733a 100644
 --- a/crates/topo/src/boolean/reduce.rs
 +++ b/crates/topo/src/boolean/reduce.rs
-@@ -1188,11 +1188,12 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
+@@ -1195,11 +1195,12 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
      read: &dyn Fn(Coincide) -> DeclarationRead,
      band: Band,
- ) -> Result<(), BooleanError> {
-+    if geom_core::review_mutant("vertex-untold") { return Ok(()); }
+ ) -> Result<bool, BooleanError> {
++    if geom_core::review_mutant("vertex-untold") { return Ok(false); }
      let Some(rise) = rise_of_a_threads_edge(x, w, through.1) else {
-         return Ok(());
+         return Ok(false);
      };
      let rise = rise.structure_ends().map_or(0.0, |ends| ends.lo());
 -    let near = (band.zero() * rise).max(f64::MIN_POSITIVE);
 +    let near = if geom_core::review_mutant("vertex-wide") { 0.9 * band.zero() } else { (band.zero() * rise).max(f64::MIN_POSITIVE) };
      let band = Band::new(near, band.escalate() * PAST_THE_BAND)?;
-     let off = Margin::of(geom::plane_offset(through.0, through.1, p));
-     geom_core::k_stats::decide(VertexFaceRead::AlongThread, off, band)
+     let off = geom::plane_offset(through.0, through.1, p);
+     let Err(undecided) =
+@@ -1208,13 +1209,20 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
+         return Ok(false);
+     };
+     // The farthest along the edge that a plane in the band crosses it.
+-    let crossing = band.escalate() / rise;
++    let crossing = if geom_core::review_mutant("clear-eps") { band.escalate() } else { band.escalate() / rise };
++    if geom_core::review_mutant("clear-always") { return Ok(true); }
++    if geom_core::review_mutant("clear-told") { return Err(BooleanError::reading(undecided, read)); }
+     if !comes_within((y, face), (p - through.1 * off, through.1), crossing) {
+         return Ok(true);
+     }
+     Err(BooleanError::reading(undecided, read))
+ }
+ 
++#[doc(hidden)]
++pub fn review_comes_within(y: &Body<f64>, face: FaceKey, foot: Point3<f64>, normal: Vec3<f64>, reach: f64) -> bool {
++    comes_within((y, face), (foot, normal), reach)
++}
++
+ /// Whether the region of plane `face` of `y` is not shown to stand farther
+ /// than `reach` from `foot`, a point of its plane, whose normal is `normal`:
+ /// `foot` is off the region and no boundary of it is that near. A `reach` that
+@@ -2370,7 +2378,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
+         Some(SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace) => {
+             let mut hit = false;
+             for (end, clear) in [(u, pu), (v, pv)].into_iter().zip(clear) {
+-                if clear {
++                if clear && !geom_core::review_mutant("clear-read") {
+                     continue;
+                 }
+                 hit |= read_on_plane(
+diff --git a/crates/topo/src/one_record.rs b/crates/topo/src/one_record.rs
+index 5b65182bd..dfbe674ba 100644
+--- a/crates/topo/src/one_record.rs
++++ b/crates/topo/src/one_record.rs
+@@ -665,7 +665,7 @@ fn unstated<T: Decide>(
+     (key, kept): (Option<SurfaceKey>, &geom::Surface<T>),
+ ) -> Option<Read<T>> {
+     let plane = |s: &geom::Surface<T>| matches!(s, geom::Surface::Plane { .. });
+-    if plane(kept) {
++    if plane(kept) || geom_core::review_mutant("unstated-none") {
+         return None;
+     }
+     let moved: BTreeSet<FaceKey> = moved.collect();
 diff --git a/crates/topo/src/props/quad_lane.rs b/crates/topo/src/props/quad_lane.rs
-index 09d10e098..99be8aba7 100644
+index 8b4d1338c..275488091 100644
 --- a/crates/topo/src/props/quad_lane.rs
 +++ b/crates/topo/src/props/quad_lane.rs
 @@ -842,7 +842,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
@@ -88,7 +254,7 @@ index 09d10e098..99be8aba7 100644
                  edges.push(quad::EdgeTermQ::Harmonic(helix));
                  continue;
              }
-@@ -2264,11 +2264,11 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
+@@ -2265,11 +2265,11 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
          Curve3::Nurbs(c) => {
              let knots = c.knot_values();
              // Each end is located by itself: a hull of two `f64`s is one.

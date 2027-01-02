@@ -132,3 +132,7 @@ path = "tests/all.rs"
 [[test]]
 name = "crest_probe"
 path = "tests/crest_probe.rs"
+
+[[test]]
+name = "crest_rows"
+path = "tests/crest_rows.rs"

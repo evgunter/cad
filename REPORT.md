@@ -1,3 +1,87 @@
+# Second reading, of four mends, at f207d9305fb
+
+Asked of the operand order, when a side runs along the axis, the thread's vertex, and the rows on volume and widths; nothing else was read. "Clean" below is the head's own sources with the four screw test files built as one binary.
+
+## Verdict: NOT-MERGEABLE-AS-IS, for the fourth item alone
+
+The first three mends hold: nothing that I built came out wrong. The fourth leaves a row red at 1e-9, and more at 1e-6 and 1.37e-12, because its limits are fitted to what was printed. All of it is in tests.
+
+| | 1e-9 | 1e-6 | 1.37e-12 |
+|---|---|---|---|
+| The screw rows, clean | 79 of 80 pass, 1 red | 69 of 80 pass, 11 red | partial: 3 red found |
+
+## Findings
+
+1. **MAJOR. `measures` is red on the unmodified head** (`sweep/tests/sections_swept_along_a_screw.rs:192`: width from 0.85 to 1.35 times the charge, plus 5e-8 of the volume).
+   - At 1e-9: `either_hand_and_either_side_of_a_leaning_axis`, whose second case is 1.48 times the charge. It fails the same way each time.
+   - At 1e-6, nine: that one, `a_long_rod_stands…`, `a_long_spring_stands…`, `a_rod_and_a_spring_of_a_turn…`, `a_screw_body_moves_and_mirrors`, `an_outline_starts_anywhere…`, and the three `a_rod_of_twenty_turns_starts…`. The width there is 13 to 81 times the charge: it is the quadrature's, at the resolution asked for, and 5e-8 of the volume does not cover that.
+   - At 1.37e-12: `a_long_rod_stands…` and `a_section_of_arcs_is_swept`, for the same reason.
+   - The old limit passed at all three tolerances.
+   - 1.35 is no property of the code. The pad is taken at `|lever|` (`geom-brep/src/props/quad/rotational.rs`, `chart_term_pad`), the chart origin's offset with its components' magnitudes summed. So it changes with how the axis leans (by up to √3) and with where the axis stands, and the cylinder's radius does not bound it.
+   - A mend: compute the charge at that lever, and add a term for the resolution that the row asks for, in place of 5e-8 of the volume.
+2. **MAJOR. `a_threads_volume_is_known_to_what_its_walls_are` is red at 1.37e-12** (`sweep/tests/a_threads_crest_is_a_cylinder.rs:494`, `share <= 0.5`): 0.69 at 0.6 turns. At 1e-9 the shares are 0.11, 0.34 and 0.47, so they do grow with the turns over this range, and 0.5 sits just above the last. At 1e-6 they are 0.02 or less, and the row tells no mutant of the pad from the head.
+3. **MINOR. Two new rows on shanks are red at 1e-6** (`a_threads_crest_is_a_cylinder.rs:111`), since they list the refusals of a loose tolerance and allow no success.
+   - `a_shank_as_wide_as_the_crest…`: M3 refuses with `CurveMeeting`, which is not listed.
+   - `a_shank_joins_a_thread_of_several_starts`: a neck on two starts now joins, and the row panics on the `Ok`. Every union of mine that built at 1e-6 has the right volume.
+4. **MINOR. Eight times the count is not an upper bound at `Interval`** (`sweep/src/screw.rs:877-880`, `:916`).
+   - The comment takes a corner as 14u wide across the axis. The sine's and the cosine's 8u each reach both coordinates, and both coordinates lean across the axis. That is up to 8·(|cos|+|sin|)·(|x|+|y|)/size = 16u a corner before the products, so about 40u a side, with the axis' own width on top. The allowance is 48u.
+   - Measured: up to 8.33 allowances. 11 of 100 000 sides turned at random are not taken at `Interval` and are at `f64`, and 23 of 100 000 near the eighths of a turn. One: angle −2.4470007266730778, radius 0.1111608386674007, from 0.10019762392708328 to 0.10031477253333267.
+   - Where the angle is itself a sum or a product formed at `Interval`, 13 to 15 in 100 are not taken (up to 12.2 allowances).
+   - It fails safe, to a fit. But one document then has a cylinder and its edge in pieces at `f64`, and a fit and a whole edge at `Interval`, under other names. I did not run a document to see it.
+   - Twelve would cover the first case and not every sum of angles. A bound read from the angle's own width would cover both.
+5. **MINOR. The reach of a thread's vertex is untested** (`topo/src/boolean/reduce.rs:1211`). With `/ rise` taken out, so that a face counts as clear nineteen times nearer, the author's two rows stay green at 1e-9 and 1e-6. Their hole is 1.2 times the crest (`a_threads_crest_is_a_cylinder.rs:616`), far past either reach. A hole at half the reach and one at three times would hold it.
+6. **NOTE.** The comment at `reduce.rs:1210` is not true of a tilted plane: the edge bends, and can cross farther on than `band / rise`. Nothing depends on it (item 3 below).
+7. **NOTE.** Taking out the door's reading of a kept edge (`topo/src/attach.rs:1099`) turns no row red. The class reading has read that edge already, so this is a second check with no row.
+8. **NOTE.** In `f64` a section moved by about its own size, so that it lands near the sketch's origin, can also lose its cylinder: 357 of 400 000. `sweep/README.md` says so only of one "moved far off and back".
+
+## Item by item
+
+### 1. The operand order: holds
+1, 2, 3 and 4 starts, upright and leaning, both hands, crest and root, 12 threads in all. At 1e-9:
+- **Unions**, each in both orders: a bar at either end; head and shank first and then the thread; the thread joined at both ends, one after the other and both bars at once as one body of two solids; a shank at one end and a neck at the other; two threads on one shank. All built, with the right volume, solids and tier 3.
+- **Cuts** from a block: tap then bore, bore then tap, two bores then the tap, tap then two bores, and the bolt at once. 120 of 120 right, to 5e-17 m³ (my first closed form for the block was wrong; the lines were reread with the right one, and the corrected probe agrees at 1.37e-12).
+- A bar as wide as the crest or the root **all along** the thread refuses typed ("a corner of its section on the cylinder"), for union, cut and shared part. That is the limit that the message states, and no part of this mend.
+
+At 1.37e-12 every line reached is right (309; the run was stopped by its time limit, so not all were). At 1e-6, 165 unions built and are right, and 50 cuts, and are right; the rest refuse typed.
+
+### 2. When a side runs along the axis: the count holds at `f64`, and the 8 does not at `Interval` (finding 4)
+- By my derivation a corner is off across the axis by at most (1+√2)u of its distance, so 4.83u for two; the axis and the angle add at most 6u of the length. 6u·(size + length) covers both.
+- Measured over 400 000 random angles a row, with sizes from 0.1 mm to 1 m and sides from a thousandth of that to ten times it: 2.1 to 2.3 turned, 3.3 with the axis by degrees and back. None refused.
+- **A side that leans for real is not taken**: of 40 000 each, none at 2 allowances or more in either lane, and 30 (`f64`) and 124 (`Interval`) at 1.4. The most that one taken leans is 8.5u of its reach, rounding included.
+- Ten times less or a thousand times more in the count turns rows red, as do 1 and a million in place of 8.
+
+### 3. The vertex: no body found that is now served wrong
+- **By reading.** The skipped read only asks whether the vertex lies on the face. `comes_within` says "clear" only when the vertex's foot is off the region, with its boundary farther than the reach, which is never under 10.5 ε. So that read could only have answered "not on the face", or refused. Crossings are found apart from it, and one that the end owns is within the band of the vertex, so not in a clear face.
+- **The other callers.** The question also left `vertex_on_plane`, which the line lane and `read_lying_in` use. A thread's edges are no lines, so neither meets such a vertex on one.
+- **The reading by itself**, against distances measured densely: 13 bodies (polygons, a disc, a pin, washers, a crescent, a section of a thread, a tapped plate), 78 000 points a tolerance, at 1e-9, 1e-6 and 1.37e-12. Never "clear" of a face that is near.
+- **Whole operations**, five to a scene, rims at 0.2 to 10 times the reach, planes 0 to 15 ε off, tilted ends included: no wrong volume, count of solids or tier 3 at 1e-6 (334 scenes), 1e-9 (327) or 1.37e-12 (74).
+- At 1e-6, 150 operations are served that the old answer refused, all right, and none went the other way.
+- Faces that do cut the thread and are clear of its vertices, a ring inside the flank, are served right at 1e-9.
+- Calling every face clear turns the author's row red, as do never skipping the read and always refusing.
+
+### 4. The limits
+
+| Limit | Derived or fitted | Mutants, at 1e-9 |
+|---|---|---|
+| The volume row, `lo <= want <= hi` (`:474`) | In part. The pad is a true bound for the edges, but nothing charges the flanks' own fit, so that the written thread is inside is observed. A tenth of the pad still holds it | **The pad does hold the bracket**: without it, or without the helix's part, red at 0.6 turns |
+| `share <= 0.5` (`:494`) | Fitted | Red: pad ×10, helix's part ×2, ribbon uncharged (0.501 for 0.465, by luck) |
+| `measures`, 0.85 to 1.35 and 5e-8 | Fitted | Red: no pad, no helix's part, ribbon uncharged, pad ×10 |
+| `helix_edge.rs`, `most <= env` | Derived | Red: no pad, no helix's part, half or a tenth of it |
+| `helix_edge.rs:203`, `env <= 20·most`, `most > 1e-14` | Fitted, with room | Misses pad ×10 |
+| `screw_fit.rs:1550`, `most <= off` | Derived | Red: half, a tenth |
+| `screw_fit.rs:1550`, `most > off/20` | Fitted | Red: ×2 (by `off <= hull_sup`, which is derived) |
+
+At 1e-6 the volume row stays green under every one of these mutants; the `helix_edge` and `screw_fit` rows do their work at all three tolerances, but for half the helix's part in `helix_edge` at 1.37e-12. `measures` cancels a mutant inside `ScrewNet::helix`, since it takes its charge from there; the `screw_fit` row catches those.
+
+The earlier survivors `pad-none`, `pad-no-off` and `ribbon-uncharged` are now caught at 1e-9.
+
+## What I ran, and what I did not
+- `crates/sweep/tests/mend_probe.rs`: `mend_joins`, `mend_within`, `mend_clear`. It and the mutants need `review-mutants.patch`, remade for this head. `review_lean_random` and `review_lean_real` are in the patch, in `sweep/src/screw.rs`.
+- `topo`'s `one_record`, `attach` and public-door rows at 1e-9: 114 of 114, so the earlier red there is mended. Taking out `unstated` turns two red.
+- Not run: the rest of `topo`'s tests, `editor-core`, `step-import`, and the screw rows at 1.37e-12 from end to end. Of those, 24 passed and 1 failed before I stopped the run, and ten that call `measures` or stand near them were run apart.
+
+---
+
 # Review of PR 12428 at 17bc5d88db5: a thread's crest and root as cylinders
 
 Full review, letter H, one of two. Unit: `git diff e5ff1672a73..17bc5d88db5`.
