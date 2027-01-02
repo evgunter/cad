@@ -306,7 +306,8 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 /// on the record as its cue to split, and no split changes this answer: each member is
 /// read clear too (`boxed_joint_fuzz`). A pair that
 /// meets, or that is refused, keeps what it left open: a member may meet in another way,
-/// and a refusal rests on it.
+/// and a refusal rests on it. What is dropped is what the numbers left undecided: a mark
+/// that a question went unread stays, and a subdivision then splits for nothing.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, superseded: a clear pair's proofs hold at every member, past the roads that a box left open; any other outcome is spliced whole"

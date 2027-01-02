@@ -427,6 +427,13 @@ pub(crate) enum OpInput<'n, T: geom_core::Real> {
         node: &'n Node<ProfileProgram>,
         payload: super::Payload<T>,
     },
+    /// A claim about a mould ([`crate::Claim::Releases`],
+    /// [`crate::Claim::LeastDraft`]), with the angle it asks evaluated,
+    /// whose seats are read as any operation's are.
+    Mould {
+        node: &'n Node<ProfileProgram>,
+        payload: super::Payload<T>,
+    },
     /// Any other node, which carries nothing computed ahead of its key.
     Other(&'n Node<ProfileProgram>),
 }
@@ -456,7 +463,9 @@ impl<T: geom_core::Real> OpInput<'_, T> {
     /// The assertion's payload, for the content key.
     pub(crate) fn payload(&self) -> Option<&super::Payload<T>> {
         match self {
-            Self::Assertion { payload, .. } | Self::Clearance { payload, .. } => Some(payload),
+            Self::Assertion { payload, .. }
+            | Self::Clearance { payload, .. }
+            | Self::Mould { payload, .. } => Some(payload),
             Self::Profile { .. } | Self::Path { .. } | Self::Other(_) => None,
         }
     }
@@ -468,7 +477,10 @@ impl<T: geom_core::Real> OpInput<'_, T> {
         match self {
             Self::Profile { resolved, pre, .. } => Some((resolved, Some(&pre.written))),
             Self::Path { resolved, .. } => Some((resolved, None)),
-            Self::Assertion { .. } | Self::Clearance { .. } | Self::Other(_) => None,
+            Self::Assertion { .. }
+            | Self::Clearance { .. }
+            | Self::Mould { .. }
+            | Self::Other(_) => None,
         }
     }
 
@@ -494,6 +506,7 @@ impl<T: geom_core::Real> OpInput<'_, T> {
             }
             | Self::Assertion { .. }
             | Self::Clearance { .. }
+            | Self::Mould { .. }
             | Self::Other(_) => None,
         }
     }
@@ -579,7 +592,9 @@ where
         } => {
             return wire_assertion(*dims, *relation, payload, tol);
         }
-        OpInput::Clearance { node, payload } => (*node, Some(payload)),
+        OpInput::Clearance { node, payload } | OpInput::Mould { node, payload } => {
+            (*node, Some(payload))
+        }
         OpInput::Other(node) => (*node, None),
     };
     // Each read at its seat's view, and whether a projection read it.
@@ -668,6 +683,33 @@ where
                 env.lane.witness,
                 tol,
             )
+        }
+        Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+            let results = &seat_view(O::Released)?;
+            let of = at(O::Released, *body)?;
+            let along = claimed_pull(doc, reads, (*pull, of), results, env.lane.params, tol)?;
+            wire_releases(of, along, results, tol)
+        }
+        Node::Assertion(crate::measure::Claim::LeastDraft {
+            faces,
+            pull,
+            angle: _,
+        }) => {
+            let results = &seat_view(O::Leaning)?;
+            // A selection's own faces, and a body's every one.
+            let (of, chosen) = match doc.selection(*faces) {
+                Some(_) => {
+                    let chosen = select(doc, results, O::Leaning, *faces, env.lane.params)?;
+                    let keys = chosen.ents.iter().map(|&(_, face)| face).collect();
+                    (chosen.at, Some(keys))
+                }
+                None => (at(O::Leaning, *faces)?, None),
+            };
+            let along = claimed_pull(doc, reads, (*pull, of), results, env.lane.params, tol)?;
+            let Some(&[asked]) = cleared.map(|payload| payload.values.as_slice()) else {
+                unreachable!("a least draft carries the angle it asks")
+            };
+            wire_least_draft(of, chosen, along, asked, results, tol)
         }
         Node::Extrude { profile, .. } => {
             let results = &seat_view(O::Profile)?;
@@ -3571,6 +3613,161 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         vec![crate::coincide::CitedInput::Read(target_read)],
     )
     .reading_made(doc, id, vec![out.made])
+}
+
+/// **The direction a claim about a mould pulls along**, its datums read
+/// over the body the claim is of, `of`, as a draft's are: the body is
+/// claimed as it stands, so a turn of the pull leans each face once.
+///
+/// # Errors
+///
+/// As [`pose::eval_posed`] and [`carries_datums`].
+fn claimed_pull<T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    reads: &Reads<'_, T>,
+    (pull, of): (crate::pose::RoleRead<crate::VarId>, RecipeNodeId),
+    results: &View<'_, T>,
+    params: &crate::expr::VarEnv<T>,
+    tol: Tol,
+) -> Result<pose::Posed<T>, NodeErrorKind> {
+    let slot = crate::OperandSlot::Pull;
+    let b = band(tol)?;
+    let stand = read_stand(results, of)?;
+    let view = reads.view(slot);
+    let along = pose::eval_posed(doc, &view, slot, pull, params, tol)?;
+    let body_reach = |about| copy_reach(stand, of, about, b);
+    carries_datums(doc, &view, pull, body_reach, false, tol)?;
+    Ok(along)
+}
+
+/// The heading of a claim's pull in the frame of the body it is of.
+fn heading_into<T: Decide + topo::AtRestPolicy>(
+    pull: pose::Posed<T>,
+    operand: &super::Framed<T>,
+    b: Band,
+) -> Result<geom_core::UnitVec3<T>, NodeErrorKind> {
+    let pull = pull.read_into(operand.frame(), b)?;
+    Ok(pull.heading().unwrap_or_else(|| {
+        unreachable!(
+            "the door admits a direction or an axis at a claim's pull, not {}",
+            pull.kind()
+        )
+    }))
+}
+
+/// **An answer that leaves the node's log as it needs to stand**: one that
+/// decided rests on nothing it left open on the way, so those escalations
+/// are superseded; one that did not decide leaves them, which is what a
+/// subdivision of the parameter box reads.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: one claim answered by the kernel: superseded where it is decided, spliced where it is not"
+)]
+fn claimed<R>(ask: impl FnOnce() -> R, decided: impl FnOnce(&R) -> bool) -> R {
+    geom_core::k_stats::sealed(ask).splice_where(|answer| !decided(answer))
+}
+
+/// **A release's lowering** ([`topo::releases_along`]), asked in the frame
+/// of the body `of` answers.
+///
+/// # Refusals
+///
+/// A body that is ∅ or not finished, as any reader of one.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
+fn wire_releases<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+    of: RecipeNodeId,
+    pull: pose::Posed<T>,
+    results: &View<'_, T>,
+    tol: Tol,
+) -> OpResult<T> {
+    let operand = read_body(results, of)?;
+    let body = operand
+        .holding()
+        .finished(tol)
+        .map_err(NodeErrorKind::unfinished(of))?;
+    let b = band(tol)?;
+    let pull = heading_into(pull, &operand, b)?;
+    let verdict = match <T as topo::AtRestPolicy>::release_door() {
+        Some(door) => {
+            let answer = claimed(
+                || topo::ReleaseDoorOf::releases_along(door, &body, pull, b, tol),
+                |answer| !matches!(answer, topo::Release::NotDecided { .. }),
+            );
+            let table = read_table(value_as(results, of, super::family::BODY)?);
+            let told = crate::mould::ClaimedBody {
+                operand: &operand,
+                table: &table,
+                body: &body,
+            };
+            told.release(answer)
+        }
+        None => crate::mould::ReleaseVerdict::NeedsCertifyingLane { scalar: T::NAME },
+    };
+    Ok(OpOut::plain(
+        ValuePayload::Assertion(crate::measure::AssertionVerdict::Releases(Box::new(
+            verdict,
+        ))),
+        names::empty(),
+    ))
+}
+
+/// **A least draft's lowering** ([`topo::least_draft`]), of the faces
+/// `chosen` of the body `of` answers, or of all of them.
+///
+/// # Refusals
+///
+/// A body that is ∅ or not finished, as any reader of one; and a claim of
+/// no face, or at an angle that no face can be asked,
+/// [`NodeErrorKind::LeastDraft`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
+fn wire_least_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+    of: RecipeNodeId,
+    chosen: Option<Vec<topo::FaceKey>>,
+    pull: pose::Posed<T>,
+    asked: T,
+    results: &View<'_, T>,
+    tol: Tol,
+) -> OpResult<T> {
+    use crate::mould::LeastDraftRefusal;
+    let operand = read_body(results, of)?;
+    let body = operand
+        .holding()
+        .finished(tol)
+        .map_err(NodeErrorKind::unfinished(of))?;
+    let b = band(tol)?;
+    let pull = heading_into(pull, &operand, b)?;
+    // The order the faces were picked in means nothing, so the kernel reads
+    // them in key order, and the one it tells does not turn on it.
+    let mut faces = chosen.unwrap_or_else(|| body.face_views().map(|view| view.key()).collect());
+    faces.sort_unstable();
+    faces.dedup();
+    let refused = |error| NodeErrorKind::LeastDraft {
+        error: Box::new(error),
+    };
+    if faces.is_empty() {
+        return Err(refused(LeastDraftRefusal::NoFaces));
+    }
+    let answer = claimed(
+        || topo::least_draft(&body, &faces, pull, geom_core::Angle::radians(asked), b),
+        |answer| !matches!(answer, Ok(topo::LeastDraft::NotDecided { .. })),
+    )
+    .map_err(|error| refused(LeastDraftRefusal::angle(error)))?;
+    let table = read_table(value_as(results, of, super::family::BODY)?);
+    let told = crate::mould::ClaimedBody {
+        operand: &operand,
+        table: &table,
+        body: &body,
+    };
+    Ok(OpOut::plain(
+        ValuePayload::Assertion(crate::measure::AssertionVerdict::LeastDraft(Box::new(
+            told.least_draft(answer),
+        ))),
+        names::empty(),
+    ))
 }
 
 /// The mid-evaluation N5 refusal ladder, shared by every door that

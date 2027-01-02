@@ -355,7 +355,7 @@ fn charts<T: Real>() -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
 }
 
 /// [`charts`], the torus's major radius `major` The one spelling of the
-/// six charts a projected image is read on, each with which of its
+/// eight charts a projected image is read on, each with which of its
 /// channels are angles; `speed_rows` and `speed_net_search` read it.
 #[allow(clippy::type_complexity)]
 pub(super) fn charts_about<T: Real>(
@@ -368,12 +368,17 @@ pub(super) fn charts_about<T: Real>(
         radius: T::zero(),
         nappe,
     };
+    let spheroid = |a_over_c| ProjectedChart::Spheroid {
+        unstretch: T::from_f64(a_over_c),
+    };
     vec![
         ("plane", ProjectedChart::Plane, (false, false)),
         ("cylinder", ProjectedChart::Cylinder, (true, false)),
         ("cone", cone(Nappe::Opening), (true, false)),
         ("mirror cone", cone(Nappe::Mirror), (true, false)),
         ("sphere", ProjectedChart::Sphere, (true, false)),
+        ("oblate", spheroid(40.0), (true, false)),
+        ("prolate", spheroid(0.02), (true, false)),
         (
             "torus",
             ProjectedChart::Torus {
