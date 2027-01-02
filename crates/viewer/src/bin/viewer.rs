@@ -26,10 +26,11 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #[cfg(not(target_family = "wasm"))]
 fn main() -> eframe::Result<()> {
-    viewer::app::run(
-        pncad::tolerance::witness(),
-        std::env::args().nth(1).map(std::path::PathBuf::from),
-    )
+    let tol = pncad::tolerance::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
+    viewer::app::run(tol, std::env::args().nth(1).map(std::path::PathBuf::from))
 }
 
 /// The id the shell's `<canvas>` carries. Named here and in
@@ -60,7 +61,13 @@ fn main() {
     // thread the page has — so the future is handed to the event loop
     // and `main` returns immediately.
     wasm_bindgen_futures::spawn_local(async {
-        if let Err(error) = viewer::app::run_web(pncad::tolerance::witness(), CANVAS_ID).await {
+        let started = match pncad::tolerance::try_witness() {
+            Ok(tol) => viewer::app::run_web(tol, CANVAS_ID)
+                .await
+                .map_err(|e| e.to_string()),
+            Err(e) => Err(e.to_string()),
+        };
+        if let Err(error) = started {
             // Both doors, deliberately. The console is where a
             // desktop browser's devtools look; the page is the only
             // one a phone has, and a phone is this arm's whole reason
@@ -71,7 +78,7 @@ fn main() {
             // prefixed line: the overlay's heading supplies the "failed
             // to start" half, and repeating it there would spend a
             // phone's narrow column saying the same thing twice.
-            report_to_page(&error.to_string());
+            report_to_page(&error);
         }
     });
 }

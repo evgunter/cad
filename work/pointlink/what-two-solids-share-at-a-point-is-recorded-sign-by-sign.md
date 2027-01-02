@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-27
 priority: P1
 cost: H
-blocked_on: [a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations, a-corner-is-divided-by-a-direction-that-the-kernel-draws]
+blocked_on: [a-corner-is-divided-by-a-direction-that-the-kernel-draws]
 ---
 
 Where two solids meet at a point, the record holds an edge's side of a face's
