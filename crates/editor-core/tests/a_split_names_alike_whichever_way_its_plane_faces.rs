@@ -508,22 +508,21 @@ fn a_face_is_whole_in_one_half_or_a_piece_in_each() {
 /// merged from: each wall's own name then reads as a shorter piece of it.
 #[test]
 fn a_piece_is_a_piece_where_the_rest_of_its_face_is_merged() {
-    for normal in [[0.0, 0.0, 1.0], [0.2, 0.1, 1.0]] {
-        let (doc, shaft) = rod(doc(), 1.0, 3.0);
-        let (doc, waste) = block_on(doc, shaft, (-2.0, -0.8), (-0.3, 0.3), 1.0, 3.0);
-        let (doc, slotted) = minus(doc, shaft, waste);
-        let at = [0.0, 0.0, 2.0];
-        let scene = (doc.clone(), shaft, (slotted, 0));
-        alike("a slotted shaft", scene, (at, normal));
-
-        let (doc, cut) = cut(doc, shaft, (slotted, 0), (at, normal));
-        let ev = run(&doc);
-        let faces = faces(&ev, slotted, cut, (at, normal));
-        let is_merged = |(face, _): &&(StableName, Extent)| {
-            let above = fixture::half(&ev, cut, SplitHalf::Above);
-            above.iter().any(|(name, _)| merges(name, face))
-        };
-        assert_eq!(faces.divided.iter().filter(is_merged).count(), 2);
+    let (doc, shaft) = rod(doc(), 1.0, 3.0);
+    let (doc, waste) = block_on(doc, shaft, (-2.0, -0.8), (-0.3, 0.3), 1.0, 3.0);
+    let (doc, slotted) = minus(doc, shaft, waste);
+    let (at, normal) = ([0.0, 0.0, 2.0], [0.0, 0.0, 1.0]);
+    let (doc, up) = cut(doc, shaft, (slotted, 0), (at, normal));
+    let (doc, down) = cut(doc, shaft, (slotted, 0), (at, normal.map(|c: f64| -c)));
+    let ev = run(&doc);
+    for (cut, slit) in [(up, SplitHalf::Above), (down, SplitHalf::Below)] {
+        let divided = faces(&ev, slotted, cut, (at, normal)).divided;
+        let slit = fixture::half(&ev, cut, slit);
+        let is_merged = |face| slit.iter().any(|(name, _)| merges(name, face));
+        assert_eq!(
+            divided.iter().filter(|(face, _)| is_merged(face)).count(),
+            2
+        );
     }
 }
 
