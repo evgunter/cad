@@ -269,11 +269,12 @@ fn walk_ledger(name: &str, doc: &ProfileDoc, tol: Tol) -> (String, usize) {
 /// when the instrument walks them. No decision needs them (the replay's
 /// own receipt freezes nothing), so they are not the instrument's to
 /// ask here.
-fn cast_reads() -> [geom_core::Predicate; 5] {
+fn cast_reads() -> [geom_core::Predicate; 6] {
     [
         topo::SideAtInfinityRead::Advance.erased(),
         topo::SideAtInfinityRead::Edge.erased(),
         topo::SideAtInfinityRead::EdgeSpan.erased(),
+        topo::SideAtInfinityRead::Order.erased(),
         topo::SideAtInfinityRead::Vertex.erased(),
         topo::SideAtInfinityRead::Winding.erased(),
     ]

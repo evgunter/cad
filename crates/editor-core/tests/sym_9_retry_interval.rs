@@ -419,7 +419,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (4 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 3200;
+const LADDER_THEOREMS: u64 = 3034;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -508,7 +508,9 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // takes as many decisions as before: 1598 -> 1591.
     // Then the pad's two extrudes finish at their own nodes, asking each
     // edge's certification again and the checks past it: 1591 -> 3200,
-    // `retried` 4.
+    // `retried` 4. An edge that is a row of both its walls' charts is stored
+    // and certified as that row (PR 10868, and main's since): 1591 -> 1552
+    // without the finishes, and 3200 -> 3034 with them.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -694,7 +696,11 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// Each of its extrudes then finishes at its own node at this scalar:
 /// `[1459, 2272, 0, 4]` -> `[2916, 5215, 0, 4]` at the default budget,
 /// and `[1457, 2274, 0, 20]` -> `[2914, 5217, 0, 52]` at [`LADDER_TERMS`].
+/// An edge that is a row of both its walls' charts is stored and certified
+/// as that row (PR 10868, and main's since): `[2965, 4767, 0, 4]` and
+/// `[2963, 4769, 0, 52]`, where without the finishes the default budget
+/// reads `[1481, 2044, 0, 4]`.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [2916, 5215, 0, 4]),
-    (LADDER_TERMS, [2914, 5217, 0, 52]),
+    (DEFAULT_SYM_MAX_TERMS, [2965, 4767, 0, 4]),
+    (LADDER_TERMS, [2963, 4769, 0, 52]),
 ];

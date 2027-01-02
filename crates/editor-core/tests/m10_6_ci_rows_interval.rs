@@ -950,8 +950,7 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 ///
 /// They moved again, the filter still held, when a sweep's finish came to be logged at its own node at every
 /// scalar: each document's extrude holds its finish's rows beside its
-/// build's (`plain_distance`'s 953 rows become 1844, the neck's 2857
-/// become 5516), and no other node's rows moved: the rows it held before
+/// build's (`plain_distance`'s 773 rows become 1508), and no other node's rows moved: the rows it held before
 /// are the first of those it holds now, in their order. The finish asks
 /// each edge's certification again and check 4's dihedrals, and beside
 /// them how each loop turns (`topo::LoopTurnRead::Turn`), the vertices'
