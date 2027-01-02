@@ -749,6 +749,29 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
         met(0.9, &[0.9, 1.1], 2.0),
         "is not met",
     );
+    // At an end, a touch with no root under it holds the end, and not where
+    // the run from it to the end leaves the band.
+    let held = |from: f64| {
+        let at_start = super::Meeting {
+            on_span: End(SpanEnd::Start),
+            ..touch(1.0)
+        };
+        settled_outside(&[at_start], &[], (&[], graze), &unit, (from, 2.0), b)
+    };
+    held(1.001).unwrap();
+    refused("a touch whose end is off the surface", held(1.01), "m off");
+    let crossing = meeting(0.9, Inside);
+    for pair in [
+        [touch(1.0), touch(0.95)],
+        [touch(1.0), crossing],
+        [crossing, touch(1.0)],
+    ] {
+        refused(
+            "two meetings on one run within ε",
+            settled_outside(&pair, &[], (&[0.9, 1.1], dip(0.5)), &unit, (0.0, 2.0), b),
+            "counted twice",
+        );
+    }
     refused("a touch 2 ε off", met(1.0, &[0.9, 1.1], 2.0), "m off");
 
     // The start on the surface, the root it is joined to at `3`, a

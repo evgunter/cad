@@ -53,8 +53,9 @@ conic roots it reads.
 
 The judge reads an inside `Touch` as the double root that it is: it accounts
 for every true root on the arc that the carrier reaches from it within ε all
-the way, by the oracle's own distance, and it needs none. A crossing still
-accounts for one. The seed is
+the way, by the oracle's own distance, and it needs none, inside the arc or at
+its end. Two meetings on one run within ε, one of them a touch, are refused as
+one counted twice. A crossing still accounts for one. The seed is
 `cone_end_rows::two_crossings_under_eps_apart_in_depth_are_one_touch`, and the
 fuzz passes at it and at 60 more.
 
