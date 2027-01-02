@@ -210,6 +210,8 @@ partial_mirror! {
         Space => "a placement's target, never a pose: a mate reads geometry",
         ThreadTable => "a table, never a pose",
         ThreadSize => "a size, never a pose",
+        Text => "a value, never a pose",
+        Font => "a value, never a pose",
     ],
 }
 

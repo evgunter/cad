@@ -878,6 +878,20 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         }
         held.insert(name, id);
     }
+    let mut characters = std::collections::BTreeSet::new();
+    for (&id, var) in snapshot.vars.iter() {
+        let known = |id| snapshot.mint.has_char(id);
+        if let Some(fault) = var
+            .def()
+            .text()
+            .and_then(|text| text.fault(known, &mut characters))
+        {
+            return Some(SnapshotError::TextIds {
+                var: snapshot.spoken_var(id),
+                fault,
+            });
+        }
+    }
     index_seat_fault(snapshot)
 }
 
@@ -1625,6 +1639,15 @@ pub enum SnapshotError {
         /// The higher id holding it.
         b: VarId,
     },
+    /// The identities of a text's characters are not ones that an edit
+    /// writes ([`crate::EditError::TextIdsRefused`]): one for each
+    /// character, each minted, and none standing twice in the document.
+    TextIds {
+        /// The text's variable.
+        var: SpokenVar,
+        /// What is wrong with them.
+        fault: crate::TextIdFault,
+    },
     /// The product slot reads a variable the mint log never held, or a
     /// variable that is no `Body`: no edit leaves the slot so
     /// ([`crate::EditError::ProductRead`]).
@@ -2293,6 +2316,14 @@ impl crate::Say for SnapshotError {
                     ", which reads none of its indices, and a binder yields what repeats in it"
                 ),
             },
+            Self::TextIds { var, fault } => say!(
+                f,
+                by.var(var),
+                format_args!(
+                    " is no text that an edit wrote: {fault}. {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
             Self::VarNameTwice { name, a, b } => say!(
                 f,
                 format_args!("the name {name} is held by two variables"),
@@ -2874,6 +2905,7 @@ mod tests {
             NameOnMissingVar,
             IndexSeat,
             VarNameTwice,
+            TextIds,
             ReaderOfUnmintedVar,
             SlotVarKind,
             PayloadVarKind,
@@ -2911,7 +2943,8 @@ mod tests {
             | SnapshotError::VarNotMinted { .. }
             | SnapshotError::NameOnMissingVar { .. }
             | SnapshotError::IndexSeat { .. }
-            | SnapshotError::VarNameTwice { .. } => Walk::Vars,
+            | SnapshotError::VarNameTwice { .. }
+            | SnapshotError::TextIds { .. } => Walk::Vars,
             SnapshotError::OutputSignature { .. } => Walk::OutputSignature,
             SnapshotError::SelectionShape { .. } | SnapshotError::SelectionBody { .. } => {
                 Walk::Selection
@@ -3104,6 +3137,13 @@ mod tests {
                 var: crate::VarId::new(0, 7),
                 other: crate::VarId::new(0, 8),
                 fault: super::IndexSeatFault::AfterNoIndex,
+            },
+            SnapshotError::TextIds {
+                var: crate::spoken::SpokenVar::new(crate::VarId::new(1, 1), None),
+                fault: crate::TextIdFault::Count {
+                    characters: 2,
+                    given: 1,
+                },
             },
             SnapshotError::VarNameTwice {
                 name: VarName::from_static("w"),
