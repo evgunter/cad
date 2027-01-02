@@ -5,9 +5,9 @@
 //! along a bent path has, for the rows that need them:
 //!
 //! - they are rational spline walls, cut at their sections' sub-arc joints;
-//! - the loft leaves the rim 1.24° off the neck's axis, so a side of a wall
+//! - the loft leaves the rim 1.72° off the neck's axis, so a side of a wall
 //!   is tangent to the neck's cylinder at one point of the rim, and touches
-//!   the cylinder's surface again about 5 cm up, past the neck's face.
+//!   the cylinder's surface again about 6 cm up, past the neck's face.
 
 use demo_tour::booleans::finished;
 use demo_tour::klein::{RI, RLOOP, RO, ZTOP, ZTUBE};
@@ -20,10 +20,11 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::{LoftError, LoftMatch, loft_body, sweep_places};
 use pncad::topo::{AtRestBody, Body, LeafBody as _};
 
-/// The stations along the spine, and the skin's degree through them: the
-/// pair that puts the second touch where the module docs say.
-const STATIONS: usize = 13;
-const V_DEGREE: usize = 2;
+/// The copies along the spine, and the loft's degree through them: the
+/// pair that puts the second touch where the module docs say. At v-degree 2
+/// the loft leans the other way, and touches the cylinder once.
+const STATIONS: usize = 12;
+const V_DEGREE: usize = 3;
 
 /// The bottle's spine over the top: its two tangent arcs as four rational
 /// quarter arcs (degree 2, weights 1, √½, 1), so its end tangents are

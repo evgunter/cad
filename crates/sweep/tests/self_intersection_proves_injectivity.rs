@@ -3737,6 +3737,51 @@ fn the_s_duct_walls_hold_against_themselves() {
     walls_hold_against_themselves("the S duct at Interval", &twin.body, &walls);
 }
 
+/// **A bent annulus's rational walls hold against themselves**, at both
+/// scalars: a tube of radii 0.275 and 0.225 lofted at v-degree 3 through 12
+/// copies along two tangent arcs of radius 1.2, 270° and then 90°, the loft
+/// on the tour's bottle (`common::rim_tangent_loft`).
+#[test]
+fn a_bent_annulus_lofts_walls_hold_against_themselves_at_both_scalars() {
+    fn row<T: Scalar + geom_core::PlaneUnitTarget>(what: &str) {
+        let r = 1.2;
+        let on = [(0.0, 0.0), (r, r), (2.0 * r, 0.0), (r, -r), (0.0, -2.0 * r)];
+        let centres = [(r, 0.0), (r, 0.0), (r, 0.0), (r, -2.0 * r)];
+        let mut net = vec![on[0]];
+        for k in 0..4 {
+            let (a, b, c) = (on[k], on[k + 1], centres[k]);
+            net.extend([(a.0 + b.0 - c.0, a.1 + b.1 - c.1), b]);
+        }
+        let net = net.into_iter().map(|(x, z)| Point3::new(x, 0.0, z));
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let knots = vec![0., 0., 0., 1., 1., 2., 2., 3., 3., 4., 4., 4.];
+        let path = NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 2).unwrap(),
+            net.collect(),
+            vec![1., w, 1., w, 1., w, 1., w, 1.],
+        )
+        .unwrap();
+        let ring = |r| profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
+        let annulus = vec![ring(0.275).into(), ring(0.225).into()];
+        let place = normal_start_place(&path);
+        let loft = sweep::test_support::loft_along_held_as_points::<T>(
+            &annulus,
+            place,
+            &path,
+            12,
+            3,
+            tol(),
+        )
+        .expect("the annulus lofts");
+        let spline = |f: &FaceKey| matches!(surface(&loft.body, *f), Surface::Nurbs(_));
+        let walls: Vec<FaceKey> = loft.body.faces().map(|(k, _)| k).filter(spline).collect();
+        assert_eq!(walls.len(), 8, "{what}: four outer quarters and four inner");
+        walls_hold_against_themselves(what, &loft.body, &walls);
+    }
+    row::<f64>("the bent annulus");
+    row::<Interval>("the bent annulus at Interval");
+}
+
 /// **A big thin-walled cylinder shell**: the tube `r ∈ [0.96, 1]`, two
 /// high, revolved a full turn — two walls 0.04 apart that share
 /// nothing, and two annular caps.

@@ -8,7 +8,7 @@ use pncad::geom_core::Tol;
 use pncad::topo::{AtRestBody, BooleanError, BooleanResult, Surface};
 
 /// **What the loft is for**: a side of its outer wall starts on the
-/// neck's rim, leans off it by about 1.24°, and comes back to touch the
+/// neck's rim, leans off it by about 1.72°, and comes back to touch the
 /// neck's cylinder past the neck's end.
 #[test]
 fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past_it() {
@@ -39,22 +39,22 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
         .unzip();
     let lean = (-x[1] / z[1]).atan().to_degrees();
     assert!(
-        (1.1..1.35).contains(&lean),
+        (1.6..1.8).contains(&lean),
         "the loft leans {lean}° at the rim"
     );
     let back = (2..x.len())
         .find(|&k| x[k - 1] < 0.0 && x[k] >= 0.0)
         .expect("the side comes back to the cylinder");
     assert!(
-        (0.045..0.06).contains(&z[back]),
+        (0.055..0.07).contains(&z[back]),
         "the side touches the cylinder again {} m past the rim",
         z[back]
     );
 }
 
 /// What the bulb and the loft share, as certified at ε 1e-9 (centre, pad),
-/// m³: `intersect` of the two, measured once on 2026-12-23.
-const SHARED: (f64, f64) = (0.004_039_279_9, 5.9e-8);
+/// m³: `intersect` of the two, measured once on 2026-12-28.
+const SHARED: (f64, f64) = (0.004_074_483_2, 4.4e-8);
 
 /// Holds a join of the bulb and the loft to `solids` solids, to the volume
 /// of the operands `of` less [`SHARED`], and to its own mesh at δ, which is

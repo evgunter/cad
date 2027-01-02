@@ -1451,8 +1451,8 @@ fn skin_with<T: SpanLocate>(
 // §10.3 as FEATURE geometry: the walls of a lofted body
 // ---------------------------------------------------------------------
 
-/// The definitional geometry of a loft: one skinned wall from each strut to the next, plus the v-parameters the sections
-/// sit at.
+/// The definitional geometry of a loft: one skinned wall from each strut
+/// to the next, plus the v-parameters the sections sit at.
 ///
 /// The **struts are the u-direction's structure**: wall `[l][j]` runs
 /// across every section from loop `l`'s strut `j` to the next. Every

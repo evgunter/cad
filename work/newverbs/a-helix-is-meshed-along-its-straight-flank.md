@@ -15,3 +15,5 @@ fills the viewer's budget of a million at about three 15-turn bolts. The
 flank is straight along a diagonal that the lattice never uses.
 
 **Review: single, full; letter M.**
+
+**The project box's spring is a case in the tour** (LATHE, 2026-12-28). It is a screw now, and meshes at δ 1e-2 to 133,460 triangles, where the spline walls of the fitted sweep that it replaces took 10,788. The sectioned copy beside it is the same again.

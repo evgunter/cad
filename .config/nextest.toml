@@ -3055,6 +3055,11 @@ failure-output = "immediate-final"
 # A loft at a symbol whose certificates would write a wide wall's stretch out
 # (a 4-core cloud box, dev, alone):
 #   17.4 s  sweep::all a_loft_computes_its_walls_in_t::a_wide_arcs_walls_certify_without_writing_out_their_stretch
+# Rational walls of a tube lofted round a bend, against themselves at `f64`
+# and `Interval` (a 4-core cloud box, opt 1, alone):
+#   18.0 s  sweep::all self_intersection_proves_injectivity::a_bent_annulus_lofts_walls_hold_against_themselves_at_both_scalars
+# A cylinder united with a bent tube of spline walls (the same box):
+#   24.8 s  sweep::all a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_cylinder_and_a_tube_through_nine_copies_are_one_body
 # A straight loft finished at `f64`, `Interval` and `Sym<Interval>`, its
 # three records held equal (a local run, alone):
 #    1.13 s  sweep::all a_lofts_finish_is_logged_alike_at_every_scalar::a_straight_lofts_finish_logs_alike_at_every_scalar
@@ -5807,6 +5812,7 @@ not (
   (binary_id(step-import::all) & (test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_dome_less_its_top_is_held) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_near_a_parabola_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_kept) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_part_of_an_ellipse_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_an_ellipse_reads_back) | test(=conic_cut_cones_read_back::a_cone_severed_by_a_ball_reads_back) | test(=conic_cut_cones_read_back::a_frustum_cut_parallel_to_a_generator_reads_back) | test(=conic_cut_cones_read_back::a_frustum_cut_parallel_to_its_axis_reads_back) | test(=conic_cut_cones_read_back::a_hex_bolt_reads_back) | test(=conic_cut_cones_read_back::a_hex_nut_chamfered_on_both_faces_reads_back) | test(=conic_cut_cones_read_back::a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back) | test(=conic_cut_cones_read_back::a_pencils_point_reads_back))) |
   (binary_id(geom::all) & test(=curves_speed_upper_bound::a_proved_speed_covers_random_rational_nets)) |
   (binary_id(sweep::all) & test(=a_lofts_turns_against_its_slices::a_refused_edge_leaves_a_body_that_stands)) |
+  (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_bent_annulus_lofts_walls_hold_against_themselves_at_both_scalars) | test(=a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_cylinder_and_a_tube_through_nine_copies_are_one_body))) |
   (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::a_piece_of_a_turned_seam_does_not_become_the_seam)) |
   (binary_id(editor-core::all) & test(=a_groove_that_moves_parts_a_merged_face_over_its_box::a_moving_grooves_parted_merge_certifies_whole)) |
   (binary_id(editor-core::all) & (test(=a_sweep_follows_a_path_whose_joints_are_checked::the_end_cap_stands_on_the_paths_end) | test(=a_sweep_follows_a_path_whose_joints_are_checked::the_end_cap_stands_on_the_paths_end_at_interval) | test(=a_sweep_follows_a_path_whose_joints_are_checked::the_end_cap_stands_on_the_paths_end_at_sym))) |
