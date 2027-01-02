@@ -30,6 +30,9 @@ geom_core::decisions! {
         /// half-extent less how far a stored point, with its radii,
         /// reaches along an axis.
         StoredReach,
+        /// The rounding reach less how far a cone's apex stands from the place
+        /// it is read beside ([`crate::implicit::apex_within_reach`]).
+        ApexReach,
     }
 }
 

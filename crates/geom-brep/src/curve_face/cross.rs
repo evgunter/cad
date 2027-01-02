@@ -1816,6 +1816,13 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
     use super::pose::Answers;
+    let unread = |undecided: Undecided<T, super::pose::PoseRefusal>| {
+        Unrested::over(Undecided {
+            window: undecided.window,
+            why: CrossWhy::Pose(undecided.why),
+        })
+    };
+    super::pose::readable(span, surface, band).map_err(unread)?;
     let conic = span.carrier().conic().is_some();
     // Beside the answer, whether the walk read a point of the carrier on the
     // surface.
@@ -1833,12 +1840,7 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
         || {
             let mut touched = false;
             let answer = super::pose::arm(span, surface, band)
-                .map_err(|undecided| {
-                    Unrested::over(Undecided {
-                        window: undecided.window,
-                        why: CrossWhy::Pose(undecided.why),
-                    })
-                })
+                .map_err(unread)
                 .and_then(|pose| {
                     let answer = met(span, surface, pose, &mut touched, band);
                     touched |= pose.meets(span);

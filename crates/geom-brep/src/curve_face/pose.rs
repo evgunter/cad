@@ -470,6 +470,7 @@ pub fn pose<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
+    readable(span, surface, band)?;
     clear_first(
         span,
         surface,
@@ -730,6 +731,51 @@ pub(super) fn off_the_elliptic_wall<T: Decide>(
     band: Band,
 ) -> geom_core::k_stats::OneSided {
     WallOffset::of_elliptic(line, wall, run).stands_off(band)
+}
+
+/// **Whether `span` may be read against `surface` at all**, asked ahead of the
+/// clearance and the rungs: a line against a cone, whose apex
+/// [`beside_the_apex`] asks. Every other pair may.
+///
+/// # Errors
+///
+/// The whole span, unread, with [`beside_the_apex`]'s refusal.
+pub(super) fn readable<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<(), Undecided<T, PoseRefusal>> {
+    let (&geom::Curve3::Line(line), Some(cone)) = (span.carrier(), surface.cone()) else {
+        return Ok(());
+    };
+    beside_the_apex(line, cone, span.params(), band).map_err(|why| Undecided {
+        window: super::ascending(span.params()),
+        why,
+    })
+}
+
+/// **Whether a line may be read against a cone over its run**: the cone's apex
+/// stands within the rounding reach of the run
+/// ([`crate::implicit::apex_within_reach`]). It is asked ahead of the
+/// clearance and the rungs, each of which reads the residual across that
+/// distance.
+///
+/// # Errors
+///
+/// [`PoseRefusal::KernelLimit`] where it is not shown to.
+pub(super) fn beside_the_apex<T: Decide>(
+    line: geom::Line<T>,
+    cone: &geom::Cone<T>,
+    run: (T, T),
+    band: Band,
+) -> Result<(), PoseRefusal> {
+    let nearest = line.at(line.param_within(cone.apex(), super::ascending(run)));
+    crate::implicit::apex_within_reach(cone, nearest, band).map_err(|past| {
+        PoseRefusal::KernelLimit(crate::AnalyticRung3Refusal::PastReach {
+            operand: geom::SurfaceKind::Cone,
+            reach: past.reach,
+        })
+    })
 }
 
 /// **Whether a line's run stands clear of a cone** ([`off_the_surface`]): by
@@ -2422,8 +2468,8 @@ pub(super) enum ConeRead<T: Real> {
     Lies(MarginDiag),
     /// Off the apex, one way across the cone over the whole run: the
     /// quadratic is monotone there, with one root on the run at most, the
-    /// one nearer the point the quadratic is read from. The line may be parallel to a generator, or not
-    /// told from one that is.
+    /// one nearer the point the quadratic is read from. The line may be
+    /// parallel to a generator, or not told from one that is.
     OneWay,
     /// Off the apex, parallel to a generator, and shown neither to go one way
     /// nor to stand clear: the method's own degenerate form.
@@ -2509,8 +2555,8 @@ pub(super) enum ConeRead<T: Real> {
 /// # Errors
 ///
 /// [`PoseRung::Apex`], [`PoseRung::ApexSpread`], [`PoseRung::ConeLead`]
-/// or [`PoseRung::Discriminant`] in band; [`PoseRefusal::Meter`] for a spread definitely past the
-/// band; `lies`' refusal.
+/// or [`PoseRung::Discriminant`] in band; [`PoseRefusal::Meter`] for a
+/// spread definitely past the band; `lies`' refusal.
 pub(super) fn line_cone_read<T: Decide>(
     line: geom::Line<T>,
     (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),

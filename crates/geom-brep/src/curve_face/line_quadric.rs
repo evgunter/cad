@@ -1039,7 +1039,9 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// the run of its line inside the ball holding the face. The cone's
 /// quadric form along it is the quadratic [`line_cone_quadratic`]
 /// `G = A s² + 2B s + C`, read from a point of the line beside the run,
-/// whose zero set is the double cone. Its rungs, each a length:
+/// whose zero set is the double cone. An apex past the rounding reach of the run
+/// is read by none of them ([`Unsettled::KernelLimit`]). Its rungs, each a
+/// length:
 ///
 /// - **`EdgeFacePose::ConeApex`** — the run's distance from the apex.
 ///   Not definitely positive: the run reaches the apex, where the cone's
@@ -1085,14 +1087,18 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     // The cone as a surface for the within-band reader, which reads it by
     // its apex and axis alone: the frame stands about the cone's decided
     // axis, its reference any direction squared to it, no decision.
-    let surface = geom::Surface::Cone(geom::Cone::at_apex(
+    let held = geom::Cone::at_apex(
         geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             cone.origin,
             cone.dir,
             cone.dir.get().orthonormal_basis().0,
         )),
         slope,
-    ));
+    );
+    if super::pose::beside_the_apex(line, &held, (t0, t1), band).is_err() {
+        return Ok(Err(Unsettled::KernelLimit));
+    }
+    let surface = geom::Surface::Cone(held);
     let carrier = geom::Curve3::Line(line);
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);
@@ -1921,6 +1927,57 @@ mod line_cone_rows {
             },
             geom::ConeSlope::fixture_half_angle(alpha),
         )
+    }
+
+    /// **A line past the rounding reach of a cone's apex is not read**, by a
+    /// ray's reader and an edge's alike: a wall of 1 m radius at the run, its
+    /// half-angle 1e-7, whose apex stands 10,000 km off, against a line across it
+    /// and one that stands 1 m clear. The wall whose apex stands 1,000 km off is
+    /// read.
+    /// Mutant, red: the question dropped from either reader.
+    #[test]
+    fn a_line_past_the_reach_of_the_apex_is_a_kernel_limit() {
+        use crate::curve_face::cross::{CrossWhy, cross};
+        use crate::curve_face::pose::PoseRefusal;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for (half_angle, read) in [(1e-6, true), (1e-7, false)] {
+            let (cone, slope) = upright(half_angle);
+            let height = 1.0 / slope.get();
+            let surface = geom::Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
+                    cone.origin,
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                slope,
+            ));
+            for across in [0.0, 2.0] {
+                let line = bits_line(
+                    [-3.0_f64, across, height].map(f64::to_bits),
+                    [1.0_f64, 0.0, 0.0].map(f64::to_bits),
+                );
+                let ray = line_cone_roots(line, (cone, slope), (0.0, 6.0), band);
+                let carrier = geom::Curve3::Line(line);
+                let span = crate::curve_pair::Span::new(&carrier, (0.0, 6.0));
+                let edge = cross(&span, &surface, band);
+                if read {
+                    assert!(matches!(ray, Ok(Ok(_))), "{across}: {ray:?}");
+                    assert!(edge.is_ok(), "{across}: {edge:?}");
+                } else {
+                    assert!(
+                        matches!(ray, Ok(Err(Unsettled::KernelLimit))),
+                        "{across}: {ray:?}"
+                    );
+                    assert!(
+                        matches!(
+                            &edge,
+                            Err(u) if !u.windows.is_empty() && u.windows.iter().all(|w| matches!(w.why, CrossWhy::Pose(PoseRefusal::KernelLimit(_))))
+                        ),
+                        "{across}: {edge:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// **A root beside a narrow cone is the exact one to rounding.** A line
