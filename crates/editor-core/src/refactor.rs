@@ -591,7 +591,8 @@ fn carry<E>(
                 continue;
             };
             if let (Some(was), Some(now)) = (was.def().text(), now.def().text()) {
-                char_map.extend(was.ids().iter().copied().zip(now.ids().iter().copied()));
+                if crate::letters::mu("char_map_rev") { char_map.extend(was.ids().iter().copied().zip(now.ids().iter().rev().copied())); } else {
+                char_map.extend(was.ids().iter().copied().zip(now.ids().iter().copied())); }
             }
             if is_lettering(source, from) {
                 vars.map.insert(from, to);
@@ -2820,7 +2821,7 @@ impl SegRewrite for Remapping<'_> {
                 segment,
             } => ProfileEdgeRef::Letter {
                 step: self.step(step)?,
-                letter: self.letter(letter)?,
+                letter: if crate::letters::mu("remap_edge") { letter } else { self.letter(letter)? },
                 segment,
             },
             ProfileEdgeRef::Section { .. } => e,
@@ -2855,7 +2856,7 @@ impl SegRewrite for Remapping<'_> {
             },
             RegionRef::Letter { step, letter } => RegionRef::Letter {
                 step: self.step(step)?,
-                letter: self.letter(letter)?,
+                letter: if crate::letters::mu("remap_region") { letter } else { self.letter(letter)? },
             },
             RegionRef::Section => r,
         })

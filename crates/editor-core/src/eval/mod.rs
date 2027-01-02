@@ -10454,7 +10454,7 @@ where
                         h.write_u64(u64::from(step));
                     }
                     // What a letter's outline is named by.
-                    if let Some((letter, segments)) = at.letter_sides() {
+                    if let Some((letter, segments)) = at.letter_sides().filter(|_| !crate::letters::mu("key")) {
                         h.write_u64(letter.chars.len() as u64);
                         for id in &letter.chars {
                             h.write_id(id.0);
@@ -11992,8 +11992,10 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         for id in &l.chars {
             h.write_id(id.0);
         }
-        h.write_u64(u64::from(l.glyph));
-        h.write_u64(u64::from(l.contour));
+        if !crate::letters::mu("digest") {
+            h.write_u64(u64::from(l.glyph));
+            h.write_u64(u64::from(l.contour));
+        }
     };
     let pe = |h: &mut SegFeed<'a>, e: &crate::names::ProfileEdgeRef| match e {
         crate::names::ProfileEdgeRef::Letter {

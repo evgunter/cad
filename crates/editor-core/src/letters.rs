@@ -33,6 +33,11 @@ pub struct LetterRef {
     pub contour: u32,
 }
 
+#[allow(missing_docs, clippy::all)]
+pub fn mu(k: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|m| m == k)
+}
+
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's signature
 fn is_first(k: &u32) -> bool {
     *k == 0
@@ -90,7 +95,7 @@ impl Letters {
 
 /// The places among `text`'s characters of those at the bytes `from`.
 fn places(text: &str, from: &core::ops::Range<usize>) -> core::ops::Range<usize> {
-    let before = |byte: usize| text.char_indices().take_while(|&(at, _)| at < byte).count();
+    let before = |byte: usize| if mu("bytes") { byte } else { text.char_indices().take_while(|&(at, _)| at < byte).count() };
     before(from.start)..before(from.end)
 }
 
@@ -266,7 +271,7 @@ const KEPT: usize = 256;
 pub(crate) fn drawing(font: &Font, text: &str) -> Result<Arc<Drawing>, LetterFault> {
     static DRAWN: Mutex<Drawn> = Mutex::new(BTreeMap::new());
     let ReaderId(reader) = font.reader;
-    let key = (reader, font.file.hash(), text.to_owned());
+    let key = (reader, if mu("cache_font") { FileHash([0; 32]) } else { font.file.hash() }, text.to_owned());
     // A poisoned lock holds whole entries, since each is put in by one call.
     if let Some(held) = (DRAWN.lock().unwrap_or_else(PoisonError::into_inner)).get(&key) {
         return held.clone();
@@ -298,12 +303,12 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
     let mut shapes = Vec::new();
     let mut nth: BTreeMap<(usize, usize), u32> = BTreeMap::new();
     for glyph in &line.glyphs {
-        numbers.reads(glyph.place);
+        if !mu("place_unread") { numbers.reads(glyph.place); }
         numbers.reads(glyph.advance);
         let chars = places(text, &glyph.from);
         let count = nth.entry((chars.start, chars.end)).or_default();
         let number = *count;
-        *count += 1;
+        *count += u32::from(!mu("glyph_uncounted"));
         for (contour, at) in glyph.contours.iter().zip(0..) {
             let Some(points) = straight(contour) else {
                 return Err(LetterFault::Curved(Letters::of(text, chars)));
@@ -320,10 +325,11 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
         let at: Vec<[i128; 2]> = (points.iter())
             .map(|&p| {
                 let [x, y] = numbers.whole(p);
-                [x + place_at[0], y + place_at[1]]
+                [x + place_at[0], if mu("no_rise") { y } else { y + place_at[1] }]
             })
             .collect();
         let sides = match sides(&at) {
+            Sides::Nothing if mu("nothing_refuses") => return Err(LetterFault::MeetsItself(Letters::of(text, chars))),
             Sides::Nothing => continue,
             Sides::TurnsBack => {
                 return Err(LetterFault::MeetsItself(Letters::of(text, chars)));
@@ -336,7 +342,7 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
             glyph,
             contour,
             corners: polygon.clone(),
-            segments: sides,
+            segments: if mu("seg_index") { (0..sides.len() as u32).collect() } else { sides },
         });
         exact.push(polygon);
     }
@@ -362,7 +368,7 @@ fn straight(contour: &Contour) -> Option<Vec<[f64; 2]>> {
         points.push(at);
         at = match *segment {
             Segment::Line(to) => to,
-            Segment::Quadratic([a, to]) if a == at && to == at => to,
+            Segment::Quadratic([a, to]) if a == at && to == at && !mu("point_curve") => to,
             Segment::Cubic([a, b, to]) if a == at && b == at && to == at => to,
             Segment::Quadratic(_) | Segment::Cubic(_) => return None,
         };
@@ -548,11 +554,11 @@ fn fits_a_profile(
     let letters = |k: usize| Letters::of(text, outlines[k].chars.clone());
     let boxes: Vec<_> = exact.iter().map(|polygon| bounds(polygon)).collect();
     for (k, polygon) in exact.iter().enumerate() {
-        if meets_itself(polygon) {
+        if !mu("no_itself") && meets_itself(polygon) {
             return Err(LetterFault::MeetsItself(letters(k)));
         }
         for (j, other) in exact.iter().enumerate().take(k) {
-            if !apart(boxes[j], boxes[k])
+            if !mu("no_meet") && !apart(boxes[j], boxes[k])
                 && (0..other.len())
                     .any(|a| (0..polygon.len()).any(|b| meet(side(other, a), side(polygon, b))))
             {
@@ -566,7 +572,7 @@ fn fits_a_profile(
             .filter(|&j| j != k && !apart(boxes[j], boxes[k]) && inside(&exact[j], polygon[0]))
             .collect();
         let filled = turns[k] + around.iter().map(|&j| turns[j]).sum::<i128>() != 0;
-        if filled == around.len().is_multiple_of(2) {
+        if mu("no_filled") || filled == around.len().is_multiple_of(2) {
             continue;
         }
         // The nearest one around it is the one that stands inside all the
@@ -590,9 +596,9 @@ impl Outline {
     /// Its name in `text`.
     pub(crate) fn letter(&self, text: &Text) -> LetterRef {
         LetterRef {
-            chars: text.ids()[self.chars.clone()].to_vec(),
-            glyph: self.glyph,
-            contour: self.contour,
+            chars: if mu("firstchar") { vec![text.ids()[self.chars.start]] } else { text.ids()[self.chars.clone()].to_vec() },
+            glyph: if mu("glyph0") { 0 } else { self.glyph },
+            contour: if mu("contour0") { 0 } else { self.contour },
         }
     }
 }

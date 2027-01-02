@@ -1008,7 +1008,7 @@ fn outline(
     let of = match by.characters(&letter.chars) {
         Some(characters) => format!(
             "outline {} of {}",
-            letter.contour,
+            if crate::letters::mu("say") { 0 } else { letter.contour },
             geom_core::prose::Quoted(characters.as_str())
         ),
         None => format!("outline {} of a letter that is gone", letter.contour),

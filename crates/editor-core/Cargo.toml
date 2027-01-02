@@ -199,3 +199,7 @@ path = "tests/all.rs"
 [[test]]
 name = "probe_text"
 path = "tests/probe_text/main.rs"
+
+[[test]]
+name = "mut_text"
+path = "tests/mut_text/main.rs"
