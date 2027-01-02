@@ -18,8 +18,8 @@
 //! whole bundle.
 //!
 //! **Reading a document back**: [`evaluated`] runs it, and [`body_of`]
-//! is the one body a node made, where it stands in its space
-//! ([`held_of`] keeps the finished body).
+//! is the one body a node made, where it stands in its space, as the
+//! evaluation finished it.
 //!
 //! **The product** is what a document says it is about, and the scene
 //! says it: one copy in the world ([`product_in_world`], and
@@ -45,7 +45,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
 /// What a placement left: the document and the placement it minted.
 pub struct Placed {
@@ -409,34 +409,25 @@ pub fn evaluated(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
 }
 
 /// **The one body that `node` made**, where it stands in its space
-/// ([`in_its_space`]), as the evaluation holds it.
+/// ([`in_its_space`]), as the evaluation finished it.
 ///
 /// # Panics
 ///
 /// If the node refused, naming its refusal, or made anything but one body.
-pub fn held_of<S: crate::scalar::Scalar>(
-    ev: &Evaluation<S>,
-    node: RecipeNodeId,
-    tol: Tol,
-) -> pncad::document::Held<S> {
-    let value = ev
-        .value(node)
-        .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
-    match value.payload.one_body() {
-        Some(Some(body)) => in_its_space(body, tol),
-        _ => panic!("expected one body, got {:?}", value.payload),
-    }
-}
-
-/// [`held_of`]'s body, a copy of its own.
-///
-/// # Panics
-///
-/// As [`held_of`].
 pub fn body_of<S: crate::scalar::Scalar>(
     ev: &Evaluation<S>,
     node: RecipeNodeId,
     tol: Tol,
-) -> Body<S> {
-    Body::clone(&held_of(ev, node, tol))
+) -> AtRestBody<S> {
+    let value = ev
+        .value(node)
+        .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
+    let body = match value.payload.one_body() {
+        Some(Some(body)) => in_its_space(body, tol),
+        _ => panic!("expected one body, got {:?}", value.payload),
+    };
+    let finished = body
+        .finished(tol)
+        .unwrap_or_else(|e| panic!("the node's body is not a finished one: {e}"));
+    std::sync::Arc::unwrap_or_clone(finished)
 }
