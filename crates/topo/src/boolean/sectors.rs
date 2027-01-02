@@ -625,30 +625,24 @@ impl<T: geom_core::Real> BoolSector<T> {
     }
 }
 
-/// Builds the sector array of `vertex`'s neighbourhood (module docs): its
-/// star ([`Star`]), convex in its own geometry and refined against
-/// `datums`, read as one sector per pair of consecutive bounds
-/// ([`BoolSector::of_star`]). The star's corners are divided clear of the
-/// plane of normal `pierced`, the pierced face's tangent plane. The pierce
-/// refines against that plane; the vertex–vertex lane against the partner
-/// vertex's faces ([`datums_of`]), which only a cone's apex on either side
-/// can turn the side of along a sector. `partners` is
+/// **The corners of `vertex` as the pierce reads them**: its star with no corner
+/// cut ([`Star::undivided`]), and that star as sectors
+/// ([`BoolSector::of_star`]), one for each corner between its two edges. A
+/// sector may be of half a turn or more, which no reader of the vertex–vertex
+/// lane takes: that lane's are [`PairStars::sectors`]. `partners` is
 /// [`BoolSector::of_star`]'s: the pierced face, for a face of the piercing
 /// solid glued one carrier with it.
 pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     vertex: VertexKey,
-    tips: &SlitTips,
-    (pierced, datums): (&Around, &[Datum<T>]),
     partners: Option<&dyn Fn(FaceKey) -> PartnerGlue<T>>,
     band: Band,
-) -> Result<Vec<BoolSector<T>>, BooleanError> {
-    let refused = |fault| star_fault(fault, operand, vertex, band);
-    let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
-    crate::star::place(&mut [(body, &mut star)], pierced.clone(), band);
-    star.refine(datums, band).map_err(refused)?;
-    Ok(BoolSector::of_star(&star, body, operand, partners, band))
+) -> Result<(Star<T>, Vec<BoolSector<T>>), BooleanError> {
+    let star = Star::undivided(body, vertex, band)
+        .map_err(|fault| star_fault(fault, operand, vertex, band))?;
+    let sectors = BoolSector::of_star(&star, body, operand, partners, band);
+    Ok((star, sectors))
 }
 
 /// What the partner vertex's faces are glued to one face of a vertex as: what
@@ -1396,10 +1390,12 @@ pub(super) fn abstaining_touches<'s, T: geom_brep::ScalarLanes>(
         .map(|(sa, sb, _)| [sa.face, sb.face])
 }
 
-/// A tangent sector's two bounds, each with its own reach, and the arm
+/// A tangent sector's two bounds, each with its own reach, or those and a
+/// direction inside it, and the arm
 /// its pair's second order is levered at, or the arm's refusal
 /// ([`tangent_lump`]).
-pub(super) type LumpBounds<T> = ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, BooleanError>);
+pub(super) type LumpBounds<T, D = [(Vec3<T>, Lever<T>); 2]> =
+    (D, Result<SecondArm<T>, BooleanError>);
 
 /// The **second-order lump** of a declared-`Tangent` sector pair
 /// (CONTACT-DESIGN C7/C12.2 at the boolean lump sites): first-order
@@ -1449,7 +1445,10 @@ pub(super) type LumpBounds<T> = ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, 
 /// does under the pair's sense bit (`sector_outward` against `other_outward`,
 /// levered at `arm`: opposed the Eq. 15.3 ⁻ lump, aligned the ⁺).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
+pub(super) fn tangent_lump<
+    T: Decide + geom::StoresFoot,
+    D: IntoIterator<Item = (Vec3<T>, Lever<T>)>,
+>(
     sector_surface: &geom::Surface<T>,
     other_surface: &geom::Surface<T>,
     reach: geom_brep::ExtentBall<T>,
@@ -1459,7 +1458,7 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
     op: super::BooleanOp,
     on_side: Operand,
     sector_face: FaceKey,
-    (bounds, second): LumpBounds<T>,
+    (bounds, second): LumpBounds<T, D>,
     arm: Lever<T>,
     glued: Option<geom::Curve3<T>>,
     recorded: Option<super::CoverSide>,
@@ -9673,16 +9672,7 @@ mod edge_on_carrier_rows {
                 assert_eq!(edge.unwrap().recorded, NOTHING, "asked, and nothing glued");
             }
         }
-        let alone = build_sectors(
-            &lower,
-            Operand::A,
-            corner(&lower),
-            &tips,
-            (&Around::default(), &[]),
-            None,
-            band(),
-        )
-        .unwrap();
+        let (_, alone) = build_sectors(&lower, Operand::A, corner(&lower), None, band()).unwrap();
         for edge in alone.iter().flat_map(bound_curves) {
             assert_eq!(edge.unwrap().recorded, NOTHING, "no partner");
         }

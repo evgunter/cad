@@ -43,7 +43,8 @@ use super::{SectorReading, SplitPlane, SplitReduceError};
 use crate::PlaneSide;
 use crate::body::Body;
 use crate::bound_side::BoundSupport;
-use crate::corner_pass::{CornerStand, left_between, sides_passed};
+pub(super) use crate::corner_pass::Entry;
+use crate::corner_pass::{CornerStand, extremal_rulings, left_between, sides_passed};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::link::arc::{End, way_past};
 use crate::plane_side::{EdgeSide, EntryFault, bound_side, side_of};
@@ -147,34 +148,6 @@ pub(super) fn split_star<T: Decide>(
         return Err(SplitReduceError::CurvedBooleanUnsupported { face: s.face, kind });
     }
     Ok(star)
-}
-
-/// One entry of a vertex's neighbourhood against the plane, in the orbit's
-/// order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Entry {
-    /// The edge that is this bound of the star.
-    Edge(usize),
-    /// An arc inside the corner after this bound, on a side of the plane that
-    /// neither edge beside it is on.
-    Between(usize),
-}
-
-impl Entry {
-    /// The sector that the directions after the entry lie in, up to the next.
-    pub(super) fn sector(self) -> usize {
-        match self {
-            Self::Edge(k) | Self::Between(k) => k,
-        }
-    }
-
-    /// The star's bound that the entry is; `None` of an arc between two.
-    pub(super) fn edge(self) -> Option<usize> {
-        match self {
-            Self::Edge(k) => Some(k),
-            Self::Between(_) => None,
-        }
-    }
 }
 
 /// One ON vertex's classified neighbourhood: its star, its entries with
@@ -298,7 +271,7 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
     }
     let corner = |k: usize| [edges[k], edges[(k + 1) % n]];
     let rulings = (0..n)
-        .map(|k| extremal_rulings(&star, k, corner(k), plane, tips, band))
+        .map(|k| sided_rulings(&star, k, corner(k), plane, tips, band))
         .collect::<Result<Vec<_>, _>>()?;
     let mut classes: Vec<PlaneSide> = edges.iter().map(|edge| edge.class()).collect();
     let readings = rules::apply_rule_a(body, plane, &star, &rulings, &mut classes, band)?;
@@ -348,34 +321,19 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
 }
 
 /// **The plane's extremal rulings inside corner `k` of `star`, with each
-/// one's side**, in the orbit's order, where its face is a cone at its apex:
-/// none of another, and none where its two edges, on opposite sides, say that
-/// the plane crosses it once.
-fn extremal_rulings<T: Decide>(
+/// one's side** ([`extremal_rulings`]), in the orbit's order.
+fn sided_rulings<T: Decide>(
     star: &Star<T>,
     k: usize,
-    [own, next]: [EdgeSide; 2],
+    edges: [EdgeSide; 2],
     plane: &SplitPlane<T>,
     tips: &SlitTips,
     band: Band,
 ) -> Result<Vec<(Vec3<T>, PlaneSide)>, SplitReduceError> {
     let sector = &star.sectors[k];
-    let StarFace::Apex(apex) = sector.at else {
-        return Ok(Vec::new());
-    };
-    if crate::star::apart(own.class().strict(), next.class().strict()) {
-        return Ok(Vec::new());
-    }
-    let refused = |fault| StarFault::Shape(sector.face, fault).split_refusal(star.vertex, band);
-    let (end, start) = (star.bounds[k].dir, star.start(k).dir);
-    let bounds = tips.bounds(star.vertex, sector.face, star.bounds.len() == 1);
-    let read =
-        crate::sector_shape::apex_corner_shape((end, start), sector.arm, &apex, bounds, band)
-            .map_err(refused)?;
     let normal = plane.normal.get();
-    let window = (start.get(), read.window);
-    let inside = crate::sector_shape::apex_extrema_inside(&apex, window, normal, sector.arm, band)
-        .map_err(refused)?;
+    let inside = extremal_rulings(star, (k, edges), normal, tips, band)
+        .map_err(|fault| StarFault::Shape(sector.face, fault).split_refusal(star.vertex, band))?;
     let reference = geom_brep::ReferenceNormal::of_split_plane(normal);
     let along = BoundSupport::Extent(sector.seam);
     inside

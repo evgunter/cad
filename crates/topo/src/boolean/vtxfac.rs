@@ -107,12 +107,18 @@ use super::{
     BoolNullEdgeRecord, BooleanError, BooleanOp, EdgeInBand, NullEdgePairRecord, Operand, PairSite,
     PierceRingRecord, ReductionContacts, SectorRead, SideCode, VfContact,
 };
+use crate::PlaneSide;
 use crate::body::Body;
+use crate::bound_side::Side;
+use crate::corner_pass::{CornerStand, Entry as Place, left_between, sides_passed};
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::link::arc::{End, way_past};
 use crate::live::{Proven, linked, proven};
 use crate::null::NewVertexSide;
-use crate::star::CutEnd;
+use crate::plane_side::EdgeSide;
+use crate::star::{CutEnd, Star, StarFace, StarFault};
 use crate::validate::decide;
+use geom_brep::sector_shape::{CornerTurn, corner_turn};
 use geom_core::Tol;
 use geom_core::scalar_map::MapScalar as _;
 
@@ -136,6 +142,13 @@ geom_core::decisions! {
         HeldPierceCurved,
         /// The pierced vertex is on a curved face of the piercing solid.
         HeldOnCurved,
+        /// A corner whose two edges lie in the pierced face's plane lies in it.
+        CornerStand,
+        /// Which side of the plane an edge that lies in it at its own length is
+        /// on at its corner's reach.
+        CornerBearing,
+        /// Which side of the plane a corner goes to past an edge lying in it.
+        CornerSweep,
     }
 }
 
@@ -176,7 +189,10 @@ impl super::refusal_routes::OneQuestion for VertexGlueRead {
             | Self::NodeEdgeSector
             | Self::NodeRimWedge
             | Self::GermLine
-            | Self::PierceGermLine => {
+            | Self::PierceGermLine
+            | Self::CornerStand
+            | Self::CornerBearing
+            | Self::CornerSweep => {
                 super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::HeldPierceCurved => super::BooleanDecision::PierceCurvature,
@@ -814,10 +830,14 @@ pub(super) struct VtxFacOut<T: geom_core::Real> {
     pub moved: Vec<Vec<HalfEdgeKey>>,
 }
 
+/// One entry of the piercing vertex's cycle against the pierced face: an edge,
+/// or an arc of a corner on a side that neither edge beside it is on, which
+/// holds no direction ([`crate::corner_pass`]).
 #[derive(Clone, Copy, Debug)]
 struct Entry {
+    /// The edge, or the one before the arc.
     he: HalfEdgeKey,
-    is_edge: bool,
+    at: Place,
     class: SideCode,
     /// What tied the bound's first-order reading with the face, where it
     /// tied ([`super::sectors::pierce_side`]).
@@ -860,6 +880,213 @@ impl EntryTie {
 fn flat_ties(start: Option<EntryTie>, end: Option<EntryTie>) -> Option<[EntryTie; 2]> {
     let first = |tie: Option<EntryTie>| tie.and_then(EntryTie::at_first_order);
     first(start).zip(first(end)).map(|(a, b)| [a, b])
+}
+
+/// How an edge entry stands to the pierced face, for what the corners beside it
+/// pass ([`crate::corner_pass`]): held in its tangent plane where it ties
+/// there at first order, on the side that it bends or was lumped to.
+fn edge_side(e: Entry) -> EdgeSide {
+    match (e.tie.and_then(EntryTie::at_first_order), e.class) {
+        (None, SideCode::Out) => EdgeSide::Off(Side::Above),
+        (None, SideCode::In) => EdgeSide::Off(Side::Below),
+        (Some(_), _) | (None, SideCode::On) => EdgeSide::Held(side_of_code(e.class)),
+    }
+}
+
+/// A side code as a side of the pierced face's plane, its outward normal up.
+const fn side_of_code(code: SideCode) -> PlaneSide {
+    match code {
+        SideCode::Out => PlaneSide::Above,
+        SideCode::On => PlaneSide::On,
+        SideCode::In => PlaneSide::Below,
+    }
+}
+
+/// [`side_of_code`] back.
+const fn code_of_side(side: PlaneSide) -> SideCode {
+    match side {
+        PlaneSide::Above => SideCode::Out,
+        PlaneSide::On => SideCode::On,
+        PlaneSide::Below => SideCode::In,
+    }
+}
+
+/// **A corner of the piercing vertex, whole, against the plane it is read by**:
+/// the pierced face's tangent plane, or the bisector plane that the sweep found
+/// the pierce on. What is asked of it is asked at its own arm, the nearer of its
+/// two edges' reaches.
+struct CornerAt<'a, T: geom_core::Real> {
+    body: &'a Body<T>,
+    piercing: Operand,
+    star: &'a Star<T>,
+    k: usize,
+    sector: &'a BoolSector<T>,
+    /// What ties its own edge and the next with the plane.
+    ties: [Option<EntryTie>; 2],
+    /// The plane's normal, out of the pierced face's material.
+    normal: Vec3<T::Value>,
+    pierced: (Operand, crate::entity::FaceKey, geom::SurfaceKind),
+    tips: &'a crate::sector_shape::SlitTips,
+    band: Band,
+}
+
+impl<T: Decide + crate::props::AtRestPolicy> CornerAt<'_, T> {
+    /// The ties of the corner's two edges where it lies in the plane: both are
+    /// tied at first order, and its face is `answered` by the glue's record or
+    /// reads along the plane at the corner's arm.
+    fn lies_flat(&self, answered: bool) -> Result<Option<[EntryTie; 2]>, BooleanError> {
+        let Some(ties) = flat_ties(self.ties[0], self.ties[1]) else {
+            return Ok(None);
+        };
+        let StarFace::Tangent(face) = self.sector.at_vertex else {
+            return Ok(None);
+        };
+        if answered {
+            return Ok(Some(ties));
+        }
+        let sine = face.projected().vec().cross(self.normal).norm();
+        let apart = decide(
+            VertexGlueRead::CornerStand,
+            Margin::levered(sine, self.sector.arm.projected()),
+            self.band,
+        )?;
+        Ok((apart == Sign::Zero).then_some(ties))
+    }
+
+    /// How far the corner turns.
+    fn turn(&self) -> Result<CornerTurn, BooleanError> {
+        let (star, k) = (self.star, self.k);
+        let corner = &star.sectors[k];
+        let StarFace::Tangent(normal) = corner.at else {
+            unreachable!("a corner at a cone's apex is read by its rulings")
+        };
+        let dirs = (star.bounds[k].dir, star.start(k).dir);
+        let bounds = (self.tips).bounds(star.vertex, corner.face, star.bounds.len() == 1);
+        corner_turn(dirs, corner.arm, normal, bounds, self.band).map_err(|fault| {
+            let fault = StarFault::Shape(corner.face, fault);
+            super::sectors::star_fault(fault, self.piercing, star.vertex, self.band)
+        })
+    }
+
+    /// The direction a quarter turn in from the next edge, inside every corner
+    /// of half a turn or more.
+    fn quarter_in(&self) -> Vec3<T> {
+        self.sector.tangent().vec().cross(self.sector.start)
+    }
+
+    /// **What the corner passes between its two edges**, which stand as `edges`,
+    /// where it does not lie in the plane. `at_apex` is what a cone's rulings are
+    /// read against: the pierced face's normal where it is analytic, and its
+    /// datum.
+    fn passes(
+        &self,
+        edges: [EdgeSide; 2],
+        at_apex: (Option<OutwardNormal<T>>, PierceDatum<T::Value>),
+    ) -> Result<Vec<PlaneSide>, BooleanError> {
+        let StarFace::Tangent(face) = self.sector.at_vertex else {
+            return self.passes_by_rulings(edges, at_apex);
+        };
+        let face = face.projected().vec();
+        let arm = self.sector.arm.projected();
+        let v = geom_core::Real::without_tangent;
+        let edge = |end| match end {
+            End::Out => self.sector.start.map(v),
+            End::Back => self.sector.end.map(v),
+        };
+        let off = |direction: Vec3<T::Value>| Margin::levered(direction.dot(self.normal), arm);
+        let sweep = |end| {
+            way_past(face, edge(end), |on| {
+                let name = VertexGlueRead::CornerSweep;
+                let read = crate::validate::decide_reported(name, off(on), self.band)?;
+                read.sign.nonzero().ok_or_else(|| {
+                    let tied = self.ties.map(|tie| tie.and_then(EntryTie::at_first_order));
+                    // The face reads along the plane past an edge lying in it:
+                    // the corner is in the plane, and nothing glued it there.
+                    match tied {
+                        [Some(a), b] | [b, Some(a)] => self.unglued([a, b.unwrap_or(a)]),
+                        [None, None] => geom_core::k_stats::gate_rejection(
+                            name,
+                            read,
+                            self.band,
+                            geom_core::SizedPass::NonZero,
+                        )
+                        .into(),
+                    }
+                })
+            })
+        };
+        // A curved wall is its tangent plane to first order alone. Where that
+        // is not told from the plane at an edge held in it, no reading here says
+        // which side the wall leaves to, however far the corner turns.
+        if self.star.sectors[self.k].carrier != crate::sector_face::SectorCarrier::Plane {
+            for (edge, end) in edges.into_iter().zip([End::Back, End::Out]) {
+                if matches!(edge, EdgeSide::Held(_)) {
+                    sweep(end)?;
+                }
+            }
+        }
+        sides_passed(
+            edges,
+            || Ok(CornerStand::Across),
+            |end| {
+                decide(VertexGlueRead::CornerBearing, off(edge(end)), self.band)
+                    .map_err(BooleanError::from)
+            },
+            sweep,
+            || self.turn(),
+        )
+    }
+
+    /// [`Self::passes`] of a cone face at its apex: the sides of the plane's
+    /// extremal rulings inside the corner. One that lies in the plane is a line
+    /// along which the plane grazes the cone, inside the face. The two touch
+    /// along it, and nothing declared that, so it refuses: left out, the vertex
+    /// would read as a touch at a point.
+    fn passes_by_rulings(
+        &self,
+        edges: [EdgeSide; 2],
+        (normal, datum): (Option<OutwardNormal<T>>, PierceDatum<T::Value>),
+    ) -> Result<Vec<PlaneSide>, BooleanError> {
+        let normal = normal.ok_or(BooleanError::ClassificationInvariant {
+            what: "a pierced face at a cone's apex has no analytic normal",
+        })?;
+        let (star, corner) = (self.star, (self.k, edges));
+        let rulings =
+            crate::corner_pass::extremal_rulings(star, corner, normal.vec(), self.tips, self.band)
+                .map_err(|fault| {
+                    let fault = StarFault::Shape(self.sector.face, fault);
+                    super::sectors::star_fault(fault, self.piercing, star.vertex, self.band)
+                })?;
+        let along = crate::bound_side::BoundSupport::Extent(self.sector.arm).projected();
+        let mut sides = Vec::with_capacity(rulings.len());
+        for ruling in rulings {
+            let (code, on) = pierce_side(
+                ruling.map(geom_core::Real::without_tangent),
+                along,
+                datum.normal,
+                datum.bend,
+                datum.lever.within(along.lever().length()),
+                crate::link::metric::Reading::plain(self.band),
+            )?;
+            super::sectors::charge_tie(on.as_ref().map(|on| (&on.by, on.decided)), self.band)?;
+            if code == SideCode::On || on.is_some() {
+                let face = self.sector.face;
+                return Err(BooleanError::CurvedBooleanUnsupported {
+                    operand: self.piercing,
+                    face,
+                    kind: self.body.proven_face(face).expect_described().kind(),
+                });
+            }
+            sides.push(side_of_code(code));
+        }
+        Ok(left_between(edges.map(EdgeSide::class), sides))
+    }
+
+    /// The refusal of the corner lying in the plane on `ties`, unglued.
+    fn unglued(&self, ties: [EntryTie; 2]) -> BooleanError {
+        let corner = (self.body, self.piercing, self.sector);
+        unglued_flat_sector(corner, self.pierced, ties, self.band)
+    }
 }
 
 /// What [`read_vertex_on_face`] read of one pierce, writing nothing,
@@ -1010,32 +1237,14 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let p_value = p.map(geom_core::Real::without_tangent);
     let pierced_values = pierced_surface.value_view();
     let pierced_bend = super::sectors::FaceBend::at(&pierced_values, pierced_face.sense(), p_value);
-    // A corner at a cone's apex is subdivided where the pierced face's
-    // tangent plane turns its side along the cone's rulings: a divider's
-    // direction, built at `T` on an analytic face's normal. A spline
-    // face hands no datum, which only an apex sector reads, and a curved
-    // pierced face at an apex refuses below.
-    let datum: Vec<_> = n_analytic
-        .map(|n| crate::star::Datum::Plane(n.vec()))
-        .into_iter()
-        .collect();
     let glued = |own| declared.bounded_on(piercing, [own], contact.face);
     let partners = |own| {
         let face = glued(own).then_some(contact.face);
         super::sectors::PartnerGlue::of_one_carrier(face.into_iter().collect())
     };
-    let sectors = build_sectors(
-        orbit_body,
-        piercing,
-        vertex,
-        tips,
-        (&crate::star::Around::plane(n_pierced.vec()), &datum),
-        Some(&partners),
-        band,
-    )?;
+    let (star, sectors) = build_sectors(orbit_body, piercing, vertex, Some(&partners), band)?;
     let n = sectors.len();
-    // At a cone's apex the corner is subdivided by the pierced face's
-    // tangent plane, and each germ is the face pair's section node's
+    // At a cone's apex each germ is the face pair's section node's
     // (C5): it rides the arc the node lists along the ruling, so on a
     // curved face the section's curving off the ruling is the arc's,
     // not read here. A spline face hands no tangent-plane datum, and on
@@ -1107,9 +1316,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         }
     };
 
-    // Entries = the bounds in orbit order (entry k = sector k's END
-    // bound: real chord or subdivision bisector), classed against the
-    // pierced face's plane via the F3 primitive. `n_pierced` is the
+    // The edges in orbit order (edge k = sector k's END bound), classed
+    // against the pierced face's plane via the F3 primitive. `n_pierced` is the
     // pierced face's OUTWARD normal (S10, minted by
     // `face_outward_normal`) — In/Out here is a material verdict and
     // would read backwards off a chart normal on a reversed face,
@@ -1163,7 +1371,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         bend: pierced_bend,
         lever: pierced_lever,
     };
-    let mut entries = Vec::with_capacity(n);
+    let mut edges = Vec::with_capacity(n);
     let mut read_against = Vec::with_capacity(n);
     for (k, s) in sectors.iter().enumerate() {
         // A bound lies on the wall of either sector it bounds: entry `k`
@@ -1176,36 +1384,27 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             },
             None => face_datum,
         };
-        if s.end_edge() {
-            read_against.push((s.he, datum));
-        }
-        // A bound of a face glued one carrier with the pierced one is on
+        read_against.push((s.he, datum));
+        // An edge of a face glued one carrier with the pierced one is on
         // it by the glue's record, at this end as at one where the two
-        // solids share a vertex, and nothing of it is measured: an edge
-        // that bounds such a face, and a divider, which lies inside its
-        // sector's.
-        let on_glued = if s.end_edge() {
-            super::sectors::recorded_on_face(
-                s,
-                super::sectors::Which::End,
-                &(pierced_op, contact.face),
-            )
-        } else {
-            glued(s.face)
-        };
+        // solids share a vertex, and nothing of it is measured.
+        let on_glued = super::sectors::recorded_on_face(
+            s,
+            super::sectors::Which::End,
+            &(pierced_op, contact.face),
+        );
         if on_glued {
-            entries.push(Entry {
+            edges.push(Entry {
                 he: s.he,
-                is_edge: s.end_edge(),
+                at: Place::Edge(k),
                 class: SideCode::On,
                 tie: Some(EntryTie::Recorded),
                 lumped: false,
             });
             continue;
         }
-        // An edge, or a divider's section of its face, leaving the vertex
-        // reads its side by where it goes past it
-        // ([`super::sectors::departure_code`]); a bound with no departure
+        // An edge leaving the vertex reads its side by where it goes past
+        // it ([`super::sectors::departure_code`]); one with no departure
         // by its direction, charged, refusing where the charge ties it (at
         // a lever that is read) or leaves it undecided.
         let departs = match (
@@ -1258,9 +1457,9 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             }
             Err(e) => return Err(e),
         };
-        entries.push(Entry {
+        edges.push(Entry {
             he: s.he,
-            is_edge: s.end_edge(),
+            at: Place::Edge(k),
             class,
             tie,
             lumped: false,
@@ -1284,26 +1483,41 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // Where both tie, a glued pair lumps by its record; any other pair
     // refuses on the steeper bound's tie, which a smaller tolerance reads
     // off the plane first ([`unglued_flat_sector`]).
-    let read: Vec<SideCode> = entries.iter().map(|e| e.class).collect();
-    let ties: Vec<Option<EntryTie>> = entries.iter().map(|e| e.tie).collect();
-    let classes = entries
-        .iter()
-        .filter(|e| e.is_edge)
-        .map(|e| (e.he, e.class))
-        .collect();
-    // A cone face at its apex is never coplanar with a plane: its
-    // directions there are rulings off every plane through the apex but
-    // two, and the walk subdivided it where the plane's side turns, so
-    // no sub-sector there has both bounds in the plane.
-    let flat = |k: usize| {
-        let both = flat_ties(ties[k], ties[(k + 1) % n]);
-        debug_assert!(
-            !(both.is_some() && sectors[k].apex().is_some()),
-            "a sub-sector at a cone's apex has both bounds in the pierced plane"
-        );
-        both
+    let read: Vec<SideCode> = edges.iter().map(|e| e.class).collect();
+    let ties: Vec<Option<EntryTie>> = edges.iter().map(|e| e.tie).collect();
+    let classes = edges.iter().map(|e| (e.he, e.class)).collect();
+    // Two edges in the plane do not put their corner in it where they lie
+    // on one line, or are short: how its face stands to the plane is asked
+    // at the corner's own reach. The glue's record answers that first, and a
+    // corner that it has answered is not asked. A cone face at its apex is
+    // in no plane.
+    let corner = |k: usize| CornerAt {
+        body: orbit_body,
+        piercing,
+        star: &star,
+        k,
+        sector: &sectors[k],
+        ties: [ties[k], ties[(k + 1) % n]],
+        normal: on_wall[k]
+            .map_or(n_pierced, |plane| plane.projected())
+            .vec(),
+        pierced: (pierced_op, contact.face, pierced_kind),
+        tips,
+        band,
     };
-    let flush = (0..n).any(|k| flat(k).is_some());
+    let flat = (0..n)
+        .map(|k| {
+            let face = sectors[k].face;
+            let answered = declared
+                .class_of(piercing, face, pierced_op, contact.face)
+                .is_some()
+                || declared.touches_at_vertex((piercing, vertex), face, pierced_op, contact.face);
+            corner(k).lies_flat(answered)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let flush = flat.iter().any(Option::is_some);
+    // The side that each corner in the plane takes, all through it.
+    let mut lumps: Vec<Option<SideCode>> = vec![None; n];
     let mut covered = Vec::new();
     let mut fates = super::fate::Fates::default();
     // A tangent sector touches the face only along the tangency locus,
@@ -1314,9 +1528,12 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let mut tangent_lumps = Vec::new();
     let mut tangent = vec![false; n];
     for (k, s) in sectors.iter().enumerate() {
-        let Some(ties) = flat(k) else {
+        let Some(ties) = flat[k] else {
             continue;
         };
+        // Asked of every corner in the plane: one whose two edges leave along
+        // one ray and bend apart has no turn to read, and refuses here.
+        let turn = corner(k).turn()?;
         // A glued pair is read through its record: a tangency lumps by
         // its curving, a one-carrier pair by the relation the glue door
         // recorded, and neither reads the sector's tilt again.
@@ -1325,9 +1542,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // outside its solid everywhere else.
         if declared.touches_at_vertex((piercing, vertex), s.face, pierced_op, contact.face) {
             for e in [k, (k + 1) % n] {
-                entries[e].class = SideCode::Out;
-                entries[e].lumped = true;
+                edges[e].class = SideCode::Out;
+                edges[e].lumped = true;
             }
+            lumps[k] = Some(SideCode::Out);
             continue;
         }
         let class = declared.class_of(piercing, s.face, pierced_op, contact.face);
@@ -1350,6 +1568,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 band,
             )?;
             tangent_lumps.push((k, lump));
+            lumps[k] = Some(lump);
             tangent[k] = true;
             continue;
         }
@@ -1368,6 +1587,12 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             // Read on the value channel, where the pierced face's normal
             // is: the lump is a side code.
             let v = geom_core::Real::without_tangent;
+            // Both edges of a corner of half a turn or more may run along
+            // the locus, where neither shows which side the wall curves to.
+            // The two walls part to one side of each other all round a
+            // tangency, so any direction off the locus shows it: the one a
+            // quarter turn in is a witness, and its place decides nothing.
+            let inside = (turn != CornerTurn::Convex).then(|| (corner(k).quarter_in(), s.arm));
             let lump = super::sectors::tangent_lump(
                 &s_sector.value_view(),
                 &s_pierced.value_view(),
@@ -1380,6 +1605,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 s.face,
                 (
                     s.reached_bounds()
+                        .into_iter()
+                        .chain(inside)
                         .map(|(dir, l)| (dir.map(v), l.projected())),
                     second.map(super::sectors::SecondArm::projected),
                 ),
@@ -1392,6 +1619,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 band,
             )?;
             tangent_lumps.push((k, lump));
+            lumps[k] = Some(lump);
             tangent[k] = true;
             continue;
         }
@@ -1401,12 +1629,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         ) {
             Some(rel) => rel,
             None => {
-                return Err(unglued_flat_sector(
-                    (orbit_body, piercing, s),
-                    (pierced_op, contact.face, pierced_kind),
-                    ties,
-                    band,
-                ));
+                return Err(corner(k).unglued(ties));
             }
         };
         if let Some(keeper) = super::tables::surviving_copy(op, rel) {
@@ -1426,7 +1649,15 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                let inside = super::fate::inside(s, None, band)?;
+                // The pierced face has no edge at the point, and the join
+                // makes none through a corner lying in it, so any direction
+                // of the corner names the piece.
+                let inside = match turn {
+                    CornerTurn::Convex => super::fate::inside(s, None, band)?,
+                    CornerTurn::Straight | CornerTurn::Reflex | CornerTurn::Whole => {
+                        corner(k).quarter_in()
+                    }
+                };
                 fates.corners.push(super::fate::FateCorner {
                     holder: pierced_op,
                     dropped: super::fate::SectorAt {
@@ -1439,31 +1670,31 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             }
         }
         let lump = eq15_3_lump(op, piercing, rel);
-        entries[k].class = lump;
-        entries[(k + 1) % n].class = lump;
-        entries[k].lumped = true;
-        entries[(k + 1) % n].lumped = true;
+        for e in [k, (k + 1) % n] {
+            edges[e].class = lump;
+            edges[e].lumped = true;
+        }
+        lumps[k] = Some(lump);
     }
 
-    let by_carrier: Vec<bool> = entries.iter().map(|e| e.lumped).collect();
+    let by_carrier: Vec<bool> = edges.iter().map(|e| e.lumped).collect();
     for (k, lump) in tangent_lumps {
         for e in [k, (k + 1) % n] {
             if !by_carrier[e] {
-                entries[e].class = lump;
+                edges[e].class = lump;
             }
+            edges[e].lumped = true;
         }
-        entries[k].lumped = true;
-        entries[(k + 1) % n].lumped = true;
     }
     // A bound two tangent sectors share is neither lump's: it keeps its
     // own side, one order down, so a ruling between walls curving to
     // opposite sides keeps the side it reads, `On` where it rides both.
     for e in (0..n).filter(|&e| n > 1 && !by_carrier[e]) {
         if tangent[e] && tangent[(e + n - 1) % n] {
-            entries[e].class = read[e];
+            edges[e].class = read[e];
         }
     }
-    if let Some(asked) = entries
+    if let Some(asked) = edges
         .iter()
         .filter(|e| !e.lumped)
         .find_map(|e| match e.tie {
@@ -1474,15 +1705,28 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         return Err(asked.raise());
     }
 
-    // On-edge resolution (module docs; the deliberate divergence).
-    for k in 0..n {
-        if entries[k].class == SideCode::On && entries[(k + 1) % n].class == SideCode::On {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "consecutive On entries after Eq. 15.3 lumping",
-            });
-        }
+    // The entries: each edge, and after it what its corner passes between it
+    // and the next that neither is on.
+    let mut entries = Vec::with_capacity(n);
+    for (k, &edge) in edges.iter().enumerate() {
+        entries.push(edge);
+        let sides = [edge, edges[(k + 1) % n]].map(edge_side);
+        let passed = match lumps[k] {
+            Some(lump) => left_between(sides.map(EdgeSide::class), [side_of_code(lump)]),
+            None => corner(k).passes(sides, (n_analytic, face_datum))?,
+        };
+        entries.extend(passed.into_iter().map(|side| Entry {
+            he: edge.he,
+            at: Place::Between(k),
+            class: code_of_side(side),
+            tie: None,
+            lumped: lumps[k].is_some(),
+        }));
     }
-    resolve_on_entries(&mut entries, band)?;
+    let m = entries.len();
+
+    // On-edge resolution (module docs; the deliberate divergence).
+    resolve_on_entries(&mut entries)?;
 
     // The side the piercing runs take, and the one fact the runs, their
     // germs, their copies and the ring's struts follow: Out (the copy
@@ -1508,8 +1752,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .iter()
         .map(|run| {
             (0..run.len)
-                .map(|j| &entries[(run.start + j) % n])
-                .filter(|e| e.is_edge)
+                .map(|j| &entries[(run.start + j) % m])
+                .filter(|e| e.at.edge().is_some())
                 .map(|e| e.he)
                 .collect()
         })
@@ -1584,9 +1828,19 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // Every run's germs are read before any run is minted: a mint moves
     // the orbit the germ loci are read from.
     let v = geom_core::Real::without_tangent;
-    let germ_of = |t: usize, out: CutEnd| -> Result<Germ<T>, BooleanError> {
+    // What an entry beside a crossing read: an edge's own side, as first
+    // read. The crossing's ray runs along an edge only where that edge is
+    // beside it: the other ray of a corner over half a turn is inside the
+    // face, whatever its edges read.
+    let beside = |e: &Entry| match e.at {
+        Place::Edge(k) => read[k],
+        Place::Between(_) => e.class,
+    };
+    // The germ of the crossing between entry `c` and the next.
+    let germ_of = |c: usize, out: CutEnd| -> Result<Germ<T>, BooleanError> {
+        let t = entries[c].at.sector();
         let s = &sectors[t];
-        let codes = (read[(t + 1) % n], read[t]);
+        let codes = (beside(&entries[(c + 1) % m]), beside(&entries[c]));
         let own = super::sectors::germ_locus(
             super::sectors::GermSide {
                 body: orbit_body,
@@ -1633,6 +1887,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                             (orbit_body, piercing),
                             (vertex, s, apex),
                             (p, plane),
+                            out,
                             band,
                         )?;
                         Leaned::upright(ruling.map(v))
@@ -1695,7 +1950,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     };
     // The cuts the runs end at, each naming its Out bound: the
     // transition's codes, whichever side the runs move.
-    let cuts = crate::star::cuts(n, |k| entries[k].class == SideCode::Out);
+    let cuts = crate::star::cuts(m, |k| entries[k].class == SideCode::Out);
     let cut = |k: usize| {
         cuts.iter()
             .find(|c| c.sector == k)
@@ -1705,7 +1960,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let run_germs = runs
         .iter()
         .map(|&run| {
-            let [c0, c1] = run.cut_sectors(n).map(cut);
+            let [c0, c1] = run.cut_sectors(m).map(cut);
             Ok((germ_of(c0.sector, c0.above)?, germ_of(c1.sector, c1.above)?))
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
@@ -1738,7 +1993,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .iter()
         .zip(&run_germs)
         .map(|(&run, (s, e))| {
-            let [t0, t1] = run.cut_sectors(n);
+            let [t0, t1] = run.cut_sectors(m).map(|c| entries[c].at.sector());
             (
                 [
                     (s.1, sectors[t0].arm.projected()),
@@ -1751,13 +2006,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     for ((&run, &(start_germ, end_germ)), (order, bends)) in
         runs.iter().zip(&run_germs).zip(order_germs)
     {
-        // A run of bisector entries alone lies inside one corner P: a
-        // wide sector's one bisector, or one or two of a slit tip's full
-        // turn's three quarters. A corner holds at most one such run: the
-        // run lies between two changes of the face's side of the pierced
-        // plane inside P, which a tangent plane changes at most twice
-        // round P (once in a wide sector; twice in a full turn, which the
-        // plane meets along one line). Runs being maximal, neither P's
+        // A run of arcs alone lies inside one corner P. A corner holds at
+        // most one such run: the run lies between two changes of the face's
+        // side of the pierced plane inside P, which a tangent plane changes
+        // at most twice round P. Runs being maximal, neither P's
         // real entry nor its orbit successor Q's is Out. The other run's
         // mint moves only Out real halves, and splices only before its
         // first half, the successor of its last, or its own strut's
@@ -4432,28 +4684,8 @@ fn unglued_flat_sector<T: Decide>(
 /// refuses before this runs. Against a curved face it is a first-order
 /// tie
 /// (`work/tang/conic-ties-outside-the-vertex-on-face-pass-still-read-first-order.md`).
-///
-/// A bisector entry's On is a direction's, levered at its sector's arm,
-/// and it is resolved only where its code changes no topology. Its two
-/// neighbours are its physical sector's real bounds. Mixed, the
-/// bisector's code only picks which twin of that one sector holds the
-/// transition; the fan it moves crosses no edge. Both definitely on one
-/// side S (readings, not Delta 2 lumps), the bisector cannot read Zero
-/// at an admitted K: with `a` the arm, which is the shorter bound's length,
-/// and `s` that bound's slope, the bound's own reading gives
-/// `s·a ≥ K·zero`. A reflex bisector `−(â + b̂)/|â + b̂|` then reads at
-/// least `(s_a + s_b)·a/2 ≥ K·zero/2`. A straight-band one, `n × b̂`,
-/// reads at least `a·cos δ` (δ, the deviation from π, has `sin δ·a`
-/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2,
-/// which no run admits), and the reflex case would read the wrong side:
-/// it refuses ([`super::sectors::bisector_zero_refusal`]) rather than
-/// resolve. A
-/// neighbour tied at first order reads its side one order down, which
-/// the argument does not bound: the bisector's Zero is then its
-/// sector's tangency, and it folds. A neighbour tied by its charge
-/// ([`EntryTie::at_first_order`]) was decided at first order, so the
-/// argument holds there and the bisector refuses.
-fn resolve_on_entries(entries: &mut [Entry], band: Band) -> Result<(), BooleanError> {
+/// An arc of a corner is on one side or the other, and is never On.
+fn resolve_on_entries(entries: &mut [Entry]) -> Result<(), BooleanError> {
     let n = entries.len();
     for k in 0..n {
         if entries[k].class == SideCode::On && entries[(k + 1) % n].class == SideCode::On {
@@ -4463,30 +4695,10 @@ fn resolve_on_entries(entries: &mut [Entry], band: Band) -> Result<(), BooleanEr
         }
     }
     for k in 0..n {
-        if entries[k].class != SideCode::On {
-            continue;
+        if entries[k].class == SideCode::On {
+            let (before, after) = (entries[(k + n - 1) % n].class, entries[(k + 1) % n].class);
+            entries[k].class = super::sectors::fold_on_bound(before, after);
         }
-        let (before, after) = (&entries[(k + n - 1) % n], &entries[(k + 1) % n]);
-        let (prev, next) = (before.class, after.class);
-        if !entries[k].is_edge
-            && !before.lumped
-            && !after.lumped
-            && before.tie.and_then(EntryTie::at_first_order).is_none()
-            && after.tie.and_then(EntryTie::at_first_order).is_none()
-            && prev == next
-        {
-            // A divider on by the glue's record stands between two sectors
-            // of the glued face, which the lump takes.
-            let Some(EntryTie::Tie(on)) = entries[k].tie else {
-                unreachable!(
-                    "a bisector classed On with no Zero of its own: a bisector reads On only at \
-                     its own first-order Zero, or from a lump of two bounds both read On ({:?})",
-                    entries[k].he
-                )
-            };
-            return Err(super::sectors::bisector_zero_refusal(on, band));
-        }
-        entries[k].class = super::sectors::fold_on_bound(prev, next);
     }
     Ok(())
 }
@@ -4540,15 +4752,13 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
     Ok(line)
 }
 
-/// **A pierce transition sector's germ at a cone's apex**: the section
-/// ruling inside it, of the cone face by the pierced face's plane through
-/// the pierce point `p` ([`crate::chord_join::apex_section_ruling`], the
-/// trace the split reads its apex germs by). The walk subdivided the
-/// apex corner where the plane's side along its rulings turns
-/// ([`super::sectors::build_sectors`]), so the transition sector's
-/// bounds read opposite sides and exactly one section ruling lies inside
-/// it; a ruling is a ray from the apex, so the germ needs no sense read
-/// off its bounds.
+/// **A pierce's germ at a cone's apex**: the ruling that the pierced face's
+/// plane through the pierce point `p` cuts the cone face in
+/// ([`crate::chord_join::apex_section_ruling`], the trace the split reads its
+/// apex germs by) and that the cone's sweep crosses the plane at the way this
+/// crossing does, `out` saying which. Round the cone the plane is crossed
+/// outward at the one ruling and inward at the other, so that tells them apart
+/// however far the corner turns.
 ///
 /// # Errors
 ///
@@ -4560,6 +4770,7 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     (piercing_body, operand): (&Body<T>, Operand),
     (vertex, s, apex): (VertexKey, &BoolSector<T>, &crate::sector_face::ConeApex<T>),
     (p, n_pierced): (geom_core::Point3<T>, OutwardNormal<T>),
+    out: CutEnd,
     band: Band,
 ) -> Result<Vec3<T>, BooleanError> {
     use crate::chord_join::ApexRulingFault;
@@ -4580,9 +4791,14 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
         (p, normal),
         (s.face, vertex),
         apex,
-        // Its turn from each bound into the sweep, the lesser.
+        // The side that the sweep goes to past the ruling.
         (s.end, |ruling| {
-            apex.turn(s.start, ruling).min(apex.turn(ruling, s.end))
+            let on = apex.normal_along(ruling).vec().cross(ruling);
+            let rises = on.dot(normal.get());
+            match out {
+                CutEnd::End => rises,
+                CutEnd::Start => -rises,
+            }
         }),
         s.arm,
     )
@@ -4692,7 +4908,7 @@ impl crate::star::Member for Entry {
         self.he
     }
     fn real(&self) -> bool {
-        self.is_edge
+        self.at.edge().is_some()
     }
     fn moved(&self) -> bool {
         self.class == SideCode::Out
@@ -4898,11 +5114,11 @@ mod tests {
         }
     }
 
-    /// A bound's entry; an `On` carries the Zero `on_margin` it read.
-    fn entry(is_edge: bool, class: SideCode, on_margin: f64) -> Entry {
+    /// An edge's entry; an `On` carries the Zero `on_margin` it read.
+    fn entry(class: SideCode, on_margin: f64) -> Entry {
         Entry {
             he: HalfEdgeKey::default(),
-            is_edge,
+            at: Place::Edge(0),
             class,
             tie: (class == On).then(|| {
                 EntryTie::Tie(super::super::sectors::OnReading {
@@ -4924,13 +5140,11 @@ mod tests {
     ///
     /// - a sector whose bounds tie on their charges is not flat, and
     ///   Delta 2 does not lump it ([`flat_ties`]); red if any tie counts;
-    /// - a bisector read `On` between two bounds read `Out`, one tied on
-    ///   its charge, still refuses on its own Zero; red if a neighbour's
-    ///   charge tie folds it, as a first-order tie's does.
+    /// - the corners beside an edge tied on its charge take it off the plane,
+    ///   and one tied at first order in it ([`edge_side`]); red if any tie counts.
     #[test]
     fn a_charge_tie_is_no_first_order_tie() {
         use crate::bound_side::TiedBy;
-        let band = Band::linear(Tol::witness()).unwrap();
         let tie = |by| {
             EntryTie::Tie(super::super::sectors::OnReading {
                 predicate: BoundSideRead::SectorSideCurved.erased(),
@@ -4955,116 +5169,34 @@ mod tests {
             flat_ties(Some(first), Some(charge)).is_none(),
             "one charge tie"
         );
-        for (neighbour, refuses) in [(None, true), (Some(charge), true), (Some(first), false)] {
-            let mut entries = [
-                Entry {
-                    tie: neighbour,
-                    ..entry(true, Out, 0.0)
-                },
-                entry(false, On, 0.1 * band.zero()),
-                entry(true, Out, 0.0),
-            ];
-            assert_eq!(
-                resolve_on_entries(&mut entries, band).is_err(),
-                refuses,
-                "a neighbour tied {:?}",
-                neighbour.map(|t| match t {
-                    EntryTie::Tie(on) => Some(on.by),
-                    EntryTie::Bend(_) | EntryTie::Recorded => None,
-                })
-            );
+        for (tie, want) in [
+            (None, EdgeSide::Off(Side::Above)),
+            (Some(charge), EdgeSide::Off(Side::Above)),
+            (Some(first), EdgeSide::Held(PlaneSide::Above)),
+        ] {
+            let edge = Entry {
+                tie,
+                ..entry(Out, 0.0)
+            };
+            assert_eq!(edge_side(edge), want);
         }
     }
 
-    /// A bisector reading On between two bounds read Out is the band's
-    /// Zero (reachable only at K ≤ 2, which no run admits), and it
-    /// refuses as the nonzero gate's rejection of the Zero the bisector's
-    /// own side reading decided, quoting that reading's margin, on the
-    /// frame's log; an edge's On there, a real one, resolves; a bisector
-    /// between mixed neighbours resolves, since its code moves no edge.
-    ///
-    /// The Zero is read, not supplied: a bisector of arm `1` tilted off
-    /// the face's plane by `asin(f·ε)` reads `f·ε` through
-    /// [`pierce_side`], and the refusal quotes exactly that, on
-    /// the log under `geom_brep::EntersRead::Enters`, the predicate that decided it.
+    /// **An edge in the plane takes the side its neighbours say**: theirs where
+    /// they agree, In where they part. Two beside each other have nothing that
+    /// says it, and refuse.
     #[test]
-    fn a_bisector_on_between_one_sided_bounds_refuses() {
-        use super::super::sectors::{BoundSupport, NO_CURVATURE, pierce_side};
-        use geom_brep::OutwardNormal;
-        use geom_core::{ErrorTextReading, Vec3};
-        let band = Band::linear(Tol::witness()).unwrap();
-        let up = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
-        for f in [-0.7, 0.2, 0.9] {
-            let rise = f * band.zero();
-            let dir = Vec3::new((1.0 - rise * rise).sqrt(), 0.0, rise);
-            let (side, on) = pierce_side(
-                dir,
-                BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0)),
-                up,
-                crate::bound_side::FaceBend::Plane,
-                crate::bound_side::ChargeLever::Read(NO_CURVATURE()),
-                crate::link::metric::Reading::plain(band),
-            )
-            .unwrap();
-            assert_eq!(side, On, "f {f}: the bisector reads On");
-            for side in [Out, In] {
-                let what = format!("f {f}, {side:?}");
-                let bisector = Entry {
-                    tie: on.map(EntryTie::Tie),
-                    ..entry(false, On, 0.0)
-                };
-                let mut one_sided = [entry(true, side, 0.0), bisector, entry(true, side, 0.0)];
-                let bracket = geom_core::k_stats::Bracket::open();
-                let got = resolve_on_entries(&mut one_sided, band);
-                let log = bracket.finish();
-                let Some((super::super::BooleanDecision::BisectorSide, diag)) =
-                    got.as_ref().err().and_then(BooleanError::escalated)
-                else {
-                    panic!("{what}: the bisector's Zero refuses as its own decision: {got:?}");
-                };
-                assert_eq!(
-                    diag.predicate,
-                    geom_brep::EntersRead::Enters.erased(),
-                    "{what}: logged under the predicate that decided the Zero"
-                );
-                assert_eq!(
-                    diag.margin.rejected_sign(),
-                    Some(geom_core::Sign::Zero),
-                    "{what}: the nonzero gate's rejection of the Zero"
-                );
-                let ErrorTextReading::Value(quoted) = diag.margin.diagnostic_f64_for_error_text()
-                else {
-                    panic!("{what}: a point reading: {diag:?}");
-                };
-                assert!(
-                    (quoted - rise).abs() <= 4.0 * f64::EPSILON * band.zero(),
-                    "{what}: the refusal quotes the bisector's own reading {rise:e}, not \
-                     {quoted:e}"
-                );
-                assert_eq!(
-                    log.escalations.iter().map(|e| e.source).collect::<Vec<_>>(),
-                    vec![diag],
-                    "{what}: the rejection is the one escalation on the log"
-                );
-            }
+    fn an_edge_on_the_face_folds_to_its_neighbours() {
+        for (before, after, want) in [(Out, Out, Out), (In, In, In), (Out, In, In), (In, Out, In)] {
+            let mut cycle = [before, On, after].map(|class| entry(class, 0.0));
+            resolve_on_entries(&mut cycle).unwrap();
+            assert_eq!(cycle[1].class, want, "{before:?}, {after:?}");
         }
-        let mut edge = [
-            entry(true, Out, 0.0),
-            entry(true, On, 0.0),
-            entry(true, Out, 0.0),
-        ];
-        resolve_on_entries(&mut edge, band).unwrap();
-        assert_eq!(edge[1].class, Out, "an edge's On resolves");
-        let mut mixed = [
-            entry(true, Out, 0.0),
-            entry(false, On, 0.0),
-            entry(true, In, 0.0),
-        ];
-        resolve_on_entries(&mut mixed, band).unwrap();
-        assert_eq!(
-            mixed[1].class, In,
-            "a bisector between mixed bounds resolves"
-        );
+        let mut two = [Out, On, On].map(|class| entry(class, 0.0));
+        assert!(matches!(
+            resolve_on_entries(&mut two),
+            Err(BooleanError::ClassificationInvariant { .. })
+        ));
     }
 
     /// **A partner's bounds are read over its offset from the touch
@@ -6444,17 +6576,17 @@ mod tests {
         }
     }
 
-    /// **A run's germs come from the sectors either side of it, signed
-    /// by the bound that run holds**, read off a real orbit: the L
-    /// prism's reflex top corner `(1, 1, 1)` (five sectors, the reflex
-    /// one bisected) against planes through it turned about every way.
-    /// For each Out run, its two cuts (`star::cuts`, `Run::cut_sectors`) name sectors whose codes
-    /// are the transitions they are given, and the germ each sector reads
-    /// lies inside it and its opposite does not.
+    /// **A run's germs are the rays its corners cross the plane along**, of a
+    /// corner however wide, read off a real orbit: the L prism's reflex top
+    /// corner `(1, 1, 1)` (three corners, the reflex one whole) against planes
+    /// through it turned about every way, those that hold an edge of it among
+    /// them. Each germ lies inside its corner, and the corner is on the one
+    /// entry's side of it past the ray and on the other's before it. A corner
+    /// over half a turn can hold both rays of the plane's line: red where a
+    /// germ is the other one, and where such a corner is taken by its edges.
     #[test]
-    fn a_runs_germs_are_its_transition_sectors_rays() {
-        use super::super::sectors::{NO_CURVATURE, build_sectors, side_code, within};
-        use geom_brep::OutwardNormal;
+    fn a_runs_germs_are_the_rays_its_corners_cross_along() {
+        use super::super::sectors::{FaceBend, NO_CURVATURE, build_sectors, pierce_side};
         use geom_core::{Point3, Vec3};
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
@@ -6472,71 +6604,127 @@ mod tests {
             .vertices()
             .find(|(v, _)| (body.resolve_vertex_point(*v, Proven) - corner).norm() < 1e-12)
             .expect("the reflex top corner");
-        let sectors = build_sectors(
-            &body,
-            Operand::A,
-            vertex,
-            &crate::sector_shape::SlitTips::default(),
-            (&crate::star::Around::plane(Vec3::<f64>::unit_z()), &[]),
-            None,
-            band,
-        )
-        .unwrap();
+        let (star, sectors) = build_sectors(&body, Operand::A, vertex, None, band).unwrap();
+        let tips = crate::sector_shape::SlitTips::default();
         let n = sectors.len();
-        let (mut runs_read, mut twin_runs) = (0, 0);
+        assert_eq!(n, 3, "one corner for each face");
+        // Turned counterclockwise about the face's normal.
+        let turned = |s: &BoolSector<f64>, d: Vec3<f64>, by: f64| {
+            d * by.cos() + s.tangent().vec().cross(d) * by.sin()
+        };
+        let round = |s: &BoolSector<f64>, d: Vec3<f64>| {
+            let from = s.start.normalize();
+            let at = s.tangent().vec().cross(from).dot(d).atan2(from.dot(d));
+            at.rem_euclid(std::f64::consts::TAU)
+        };
+        let mut normals = Vec::new();
         for az in (0..16).map(|k| 0.1 + f64::from(k) * std::f64::consts::TAU / 16.0) {
             for el in [-1.2_f64, -0.5, 0.2, 0.7, 1.3] {
-                let n_p = Vec3::new(el.cos() * az.cos(), el.cos() * az.sin(), el.sin());
-                let label = format!("az {az:.3}, el {el}");
-                let outward = OutwardNormal::from_chart(n_p, geom_brep::FaceSense::ALONG);
-                let mut entries: Vec<Entry> = sectors
-                    .iter()
-                    .map(|s| {
-                        let class =
-                            side_code(s.end, s.end_reach, outward, NO_CURVATURE(), band).unwrap();
-                        Entry {
-                            he: s.he,
-                            is_edge: s.end_edge(),
-                            class,
-                            tie: (class == SideCode::On)
-                                .then_some(entry(true, On, 0.0).tie)
-                                .flatten(),
-                            lumped: false,
-                        }
-                    })
-                    .collect();
-                resolve_on_entries(&mut entries, band).unwrap();
-                let runs = crate::star::runs(&entries);
-                let cuts = crate::star::cuts(n, |k| entries[k].class == Out);
-                twin_runs += usize::from(runs.len() == 2);
-                for run in runs {
-                    runs_read += 1;
-                    for t in run.cut_sectors(n) {
-                        let out = cuts.iter().find(|c| c.sector == t).unwrap().above;
-                        let (start, end) = (entries[(t + 1) % n].class, entries[t].class);
-                        let want = match out {
-                            CutEnd::Start => (Out, In),
-                            CutEnd::End => (In, Out),
-                        };
-                        assert_eq!(
-                            (start, end),
-                            want,
-                            "{label}, run {run:?}: sector {t}'s codes"
-                        );
-                        let s = &sectors[t];
-                        let germ = pierce_germ_dir(s, n_p, out, band).unwrap().dir;
-                        let member = |d| within(s, d, false, DeclarationRead::Moot, band).unwrap();
-                        assert!(
-                            member(germ) && !member(-germ),
-                            "{label}, run {run:?}: sector {t}'s germ {germ:?} ({out:?})"
-                        );
+                normals.push(Vec3::new(
+                    el.cos() * az.cos(),
+                    el.cos() * az.sin(),
+                    el.sin(),
+                ));
+            }
+        }
+        for s in &sectors {
+            for k in 0..16 {
+                let off = s.start.cross(Vec3::new(0.3, 0.5, 0.8)).normalize();
+                let at = 0.1 + f64::from(k) * std::f64::consts::TAU / 16.0;
+                normals.push(off * at.cos() + s.start.normalize().cross(off) * at.sin());
+            }
+        }
+        let (mut runs_read, mut both_rays, mut far_ray) = (0, 0, 0);
+        for n_p in normals {
+            let label = format!("{n_p:?}");
+            let outward = OutwardNormal::from_chart(n_p, geom_brep::FaceSense::ALONG);
+            let edges: Vec<Entry> = (sectors.iter().enumerate())
+                .map(|(k, s)| {
+                    let lever = crate::bound_side::ChargeLever::Read(NO_CURVATURE());
+                    let plain = crate::link::metric::Reading::plain(band);
+                    let read =
+                        pierce_side(s.end, s.end_reach, outward, FaceBend::Plane, lever, plain);
+                    let (class, tie) = read.unwrap();
+                    Entry {
+                        he: s.he,
+                        at: Place::Edge(k),
+                        class,
+                        tie: tie.map(EntryTie::Tie),
+                        lumped: false,
+                    }
+                })
+                .collect();
+            let mut entries = Vec::new();
+            for (k, sector) in sectors.iter().enumerate() {
+                let beside = [edges[k], edges[(k + 1) % n]];
+                let corner = CornerAt {
+                    body: &body,
+                    piercing: Operand::A,
+                    star: &star,
+                    k,
+                    sector,
+                    ties: beside.map(|e| e.tie),
+                    normal: n_p,
+                    pierced: (
+                        Operand::B,
+                        crate::entity::FaceKey::default(),
+                        geom::SurfaceKind::Plane,
+                    ),
+                    tips: &tips,
+                    band,
+                };
+                assert!(corner.lies_flat(false).unwrap().is_none(), "{label}");
+                let datum = PierceDatum {
+                    normal: outward,
+                    bend: FaceBend::Plane,
+                    lever: PierceLever::Everywhere(NO_CURVATURE()),
+                };
+                let passed = corner
+                    .passes(beside.map(edge_side), (Some(outward), datum))
+                    .unwrap();
+                entries.push(edges[k]);
+                entries.extend(passed.into_iter().map(|side| Entry {
+                    at: Place::Between(k),
+                    class: code_of_side(side),
+                    tie: None,
+                    ..edges[k]
+                }));
+            }
+            let m = entries.len();
+            resolve_on_entries(&mut entries).unwrap();
+            let cuts = crate::star::cuts(m, |k| entries[k].class == Out);
+            for run in crate::star::runs(&entries) {
+                runs_read += 1;
+                let ends = run.cut_sectors(m);
+                let corners = ends.map(|c| entries[c].at.sector());
+                both_rays += usize::from(corners[0] == corners[1]);
+                for c in ends {
+                    let k = entries[c].at.sector();
+                    let s = &sectors[k];
+                    let out = cuts.iter().find(|cut| cut.sector == c).unwrap().above;
+                    let germ = pierce_germ_dir(s, n_p, out, band).unwrap().dir;
+                    let (at, wide) = (round(s, germ), round(s, s.end));
+                    let what = format!("{label}, {run:?}, entry {c}: {germ:?}");
+                    let tau = std::f64::consts::TAU;
+                    assert!(
+                        at < wide + 1e-6 || at > tau - 1e-6,
+                        "{what} at {at} of {wide}"
+                    );
+                    far_ray += usize::from(
+                        [k, (k + 1) % n].iter().any(|&e| edges[e].class == On)
+                            && at > 1e-6
+                            && at < wide - 1e-6,
+                    );
+                    for (entry, by) in [(c, 1e-3), ((c + 1) % m, -1e-3)] {
+                        let side = turned(s, germ, by).dot(n_p) > 0.0;
+                        assert_eq!(side, entries[entry].class == Out, "{what} by {by}");
                     }
                 }
             }
         }
         assert!(
-            runs_read >= 60 && twin_runs >= 4,
-            "{runs_read} runs, {twin_runs} pairs"
+            runs_read >= 60 && both_rays > 0 && far_ray > 0,
+            "{runs_read} runs, {both_rays} in one corner, {far_ray} at the far ray"
         );
     }
 

@@ -35,13 +35,75 @@
 //!   quarter turn from either, and there the table takes each edge's *bearing*: the
 //!   side that its direction is on at the reach that the sweep is read at.
 
-use geom_brep::sector_shape::CornerTurn;
-use geom_core::Sign;
+use geom_brep::sector_shape::{CornerTurn, SectorFault};
+use geom_core::{Band, Decide, Sign, Vec3};
 
 use crate::PlaneSide;
 use crate::bound_side::Side;
 use crate::link::arc::{End, On, Way, Width, ends_by};
 use crate::plane_side::EdgeSide;
+use crate::sector_shape::SlitTips;
+use crate::star::{Star, StarFace};
+
+/// **One entry of a vertex's cycle against a plane**, in the orbit's order, as the
+/// split and the pierce read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Entry {
+    /// The edge that is this bound of the star.
+    Edge(usize),
+    /// An arc inside the corner after this bound, on a side of the plane that
+    /// neither edge beside it is on.
+    Between(usize),
+}
+
+impl Entry {
+    /// The sector that the directions after the entry lie in, up to the next.
+    pub(crate) fn sector(self) -> usize {
+        match self {
+            Self::Edge(k) | Self::Between(k) => k,
+        }
+    }
+
+    /// The star's bound that the entry is; `None` of an arc between two.
+    pub(crate) fn edge(self) -> Option<usize> {
+        match self {
+            Self::Edge(k) => Some(k),
+            Self::Between(_) => None,
+        }
+    }
+}
+
+/// **The extremal rulings, of a plane of unit normal `normal` through the
+/// vertex, inside corner `k` of `star`**, in the orbit's order, where its face is
+/// a cone at its apex: none of another, and none where its two `edges`, on
+/// opposite sides, say that the plane crosses it once. The plane's side is
+/// monotone between them, so their sides are the corner's ([`left_between`]).
+/// A caller reads each one's side by its own reading.
+///
+/// # Errors
+///
+/// How wide the corner is, or whether a ruling is inside it, in the band.
+pub(crate) fn extremal_rulings<T: Decide>(
+    star: &Star<T>,
+    (k, [own, next]): (usize, [EdgeSide; 2]),
+    normal: Vec3<T>,
+    tips: &SlitTips,
+    band: Band,
+) -> Result<Vec<Vec3<T>>, SectorFault> {
+    let sector = &star.sectors[k];
+    let StarFace::Apex(apex) = sector.at else {
+        return Ok(Vec::new());
+    };
+    if crate::star::apart(own.class().strict(), next.class().strict()) {
+        return Ok(Vec::new());
+    }
+    let (end, start) = (star.bounds[k].dir, star.start(k).dir);
+    let bounds = tips.bounds(star.vertex, sector.face, star.bounds.len() == 1);
+    let read =
+        crate::sector_shape::apex_corner_shape((end, start), sector.arm, &apex, bounds, band)?;
+    let window = (start.get(), read.window);
+    crate::sector_shape::apex_extrema_inside(&apex, window, normal, sector.arm, band)
+}
 
 /// How a corner's face stands to the plane, asked where both its edges
 /// leave along it.

@@ -177,7 +177,8 @@ fn value<T: Decide>(x: Vec3<T>) -> Option<Vec3<f64>> {
 
 impl Around {
     /// One plane through the point, by its normal, read as far out as
-    /// what is read against it: a pierced face's tangent plane.
+    /// what is read against it.
+    #[cfg(test)]
     pub(crate) fn plane<T: Decide>(normal: Vec3<T>) -> Self {
         let plane = value(normal).map(|dir| Beside {
             dir,
