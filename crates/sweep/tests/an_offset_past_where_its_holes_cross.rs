@@ -314,10 +314,9 @@ fn a_void_grown_through_a_keyways_floor_refuses() {
         );
         match grown(0.0035) {
             Err(ReplaceFaceError::MovedFacesMeet { face, other }) => {
-                let mut kinds = [face, other].map(|f| part.face_surface(f).unwrap().kind());
-                kinds.sort_by_key(|k| *k != geom::SurfaceKind::Plane);
-                let want = [geom::SurfaceKind::Plane, geom::SurfaceKind::Cylinder];
-                assert_eq!(kinds, want, "seam {seam}");
+                // The void's side or its end, and the floor.
+                let of_void = [face, other].map(|f| is_void(f) != (false, false));
+                assert!(of_void[0] != of_void[1], "seam {seam}: {of_void:?}");
             }
             other => panic!("seam {seam}: {:?}", other.map(|_| ())),
         }
