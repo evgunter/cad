@@ -286,3 +286,24 @@ fn a_ring_across_the_seam_that_meets_no_edge_refuses() {
     let less = topo::subtract(&wall, &block, tol());
     assert!(less.is_err(), "the Boolean: {less:?}");
 }
+
+/// Probe only.
+#[test]
+fn zz_probe_level_cut_of_a_wall_of_revolution() {
+    for (name, straight) in [("straight", true), ("bulging", false)] {
+        for (a, b) in [(0.0, 0.5), (0.2, 0.7)] {
+            for h in [0.5, 0.3] {
+                let body = barrel_solid_split_on_the_seam(&round_barrel(straight), ChartAxis::U, (a, b), tol());
+                let wall = finished("w", body, tol());
+                let partner = finished("h", half_space(h, 0.0), tol());
+                let got = topo::subtract(&wall, &partner, tol());
+                let said = match got {
+                    Ok(BooleanResult::Body(b)) => format!("built {:?}", mesh::tessellate(&b.body, 2e-2, tol()).map(|_| ()).err()),
+                    other => format!("{other:?}").chars().take(900).collect(),
+                };
+                println!("PROBE {name} cut ({a},{b}) z {h}: {said}");
+            }
+        }
+    }
+    panic!("probe");
+}
