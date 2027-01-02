@@ -3963,27 +3963,36 @@ fn apex_by_the_sphere(past: f64) -> Vec<(String, [Surface<f64>; 2], ExtentBall<f
 ///
 /// Red where a step's chord is held against the cube before the sphere, and
 /// where a march ends at an apex that the section does not list: a branch then
-/// ends at a node that the section does not name.
+/// ends at a node that the section does not name. The two turned poses are red
+/// also where the steps beside such an apex are not graded: no tube is then
+/// decided about the arc's end.
 #[test]
 fn an_apex_past_the_regions_sphere_ends_no_branch() {
+    let (at_1e_3, at_1e_4) = (apex_by_the_sphere(-1e-3), apex_by_the_sphere(-1e-4));
+    // Still, each of the three balls; turned, in both orders.
+    let mut poses: Vec<_> = at_1e_3[..3].iter().map(|pose| (pose, false)).collect();
+    poses.extend([(&at_1e_3[7], false), (&at_1e_3[7], true)]);
     // At ε 1e-6 the certificate reads the cone's and the rod's tangency near
     // an end that stands nearer the apex than these, and does not decide it.
-    let near = (band().zero() < 1e-7).then_some(1e-4);
-    for short in [3e-3, 1e-3].into_iter().chain(near) {
-        for (what, [cone, rod], region) in apex_by_the_sphere(-short) {
-            for (order, a, b) in [("", &cone, &rod), (", the rod first", &rod, &cone)] {
-                let what = format!("{what}{order}");
-                let Ok(SectionRead::Built(section)) = read(a, b, region) else {
-                    panic!("{what}: it is read")
-                };
-                assert!(section.nodes().is_empty(), "{what}: no node is listed");
-                let listed = section.counted().unwrap();
-                let carried = carried_on_both(&what, &section);
-                for (c, l) in carried.components().iter().zip(listed) {
-                    assert!(l.cut_ends.is_some(), "{what}: each arc is cut");
-                    cut_ends_meet_their_branchs_ends(&what, (a, b), region, c, l);
-                }
-            }
+    if band().zero() < 1e-7 {
+        poses.push((&at_1e_4[5], false));
+    }
+    for ((what, [cone, rod], region), rod_first) in poses {
+        let (order, a, b) = if rod_first {
+            (", the rod first", rod, cone)
+        } else {
+            ("", cone, rod)
+        };
+        let what = format!("{what}{order}");
+        let Ok(SectionRead::Built(section)) = read(a, b, *region) else {
+            panic!("{what}: it is read")
+        };
+        assert!(section.nodes().is_empty(), "{what}: no node is listed");
+        let listed = section.counted().unwrap();
+        let carried = carried_on_both(&what, &section);
+        for (c, l) in carried.components().iter().zip(listed) {
+            assert!(l.cut_ends.is_some(), "{what}: each arc is cut");
+            cut_ends_meet_their_branchs_ends(&what, (a, b), *region, c, l);
         }
     }
 }
