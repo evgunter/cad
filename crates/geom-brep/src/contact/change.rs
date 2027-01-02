@@ -34,8 +34,9 @@ use crate::EdgeEnd;
 use crate::dihedral::decide_magnitude;
 
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, EdgeSpans,
-    HeldImage, Piece, PieceRead, PosedRow, classify, explore, norm_bounds, row_pieces, touch,
+    Along, AlongFaces, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH,
+    EdgeSpans, HeldImage, Piece, PieceRead, PosedRow, classify, explore, norm_bounds, round_cover,
+    row_pieces, sine_factor, touch,
 };
 
 /// How many times a bracket is halved: a place within `2^-52` of its knot
@@ -154,7 +155,7 @@ pub(crate) fn faces_at_end<T: Decide>(
     end: EdgeEnd,
     band: Band,
 ) -> Option<Result<[NormalThere<T>; 2], Indeterminate>> {
-    let cover = match row_pieces(faces, carrier, span, band)? {
+    let cover = match cover(faces, carrier, span, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };
@@ -170,10 +171,47 @@ fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
     Vec3::new(v[0].at(x), v[1].at(x), v[2].at(x))
 }
 
-/// **Every change of a crease's sign along an edge** beside a spline
-/// face, in the carrier's order, each with its own answer; `None` where the
-/// edge is no row of the faces' charts ([`row_pieces`]), and between two
-/// analytic faces.
+/// Whether a face is a curved analytic one.
+fn is_round<T: Real>(face: &Surface<T>) -> bool {
+    !matches!(face, Surface::Plane { .. }) && face.spline_chart().is_none()
+}
+
+/// **The cover a crease's changes are read on**: two analytic faces' along
+/// their carrier ([`conic_cover`]), a spline face's row beside a curved
+/// analytic face ([`round_cover`]), and else the rows' ([`row_pieces`]).
+/// `None` where the edge is no row of its spline faces' charts.
+fn cover<T: Decide>(
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
+    let [(plus, image_plus), (minus, image_minus)] = faces;
+    if super::conic_reaches([plus, minus], carrier) {
+        return super::conic_cover([plus, minus], carrier, span, true, band);
+    }
+    match (is_round(plus), is_round(minus)) {
+        (false, true) => round_cover(
+            super::wall(plus, image_plus)?,
+            (minus, false),
+            carrier,
+            span,
+            band,
+        ),
+        (true, false) => round_cover(
+            super::wall(minus, image_minus)?,
+            (plus, true),
+            carrier,
+            span,
+            band,
+        ),
+        _ => row_pieces(faces, carrier, span, band),
+    }
+}
+
+/// **Every change of a crease's sign along an edge**, in the carrier's
+/// order, each with its own answer; `None` where no cover reaches the edge
+/// ([`cover`]).
 ///
 /// # Errors
 ///
@@ -192,11 +230,20 @@ pub(crate) fn changes_over<T: Decide>(
     Some(read.map(|turns| turns.found.into_iter().map(|turn| turn.answer).collect()))
 }
 
+/// What a cover's pieces are decided over ([`classify`]).
+#[derive(Clone, Copy)]
+struct Levers<'a, T: Real> {
+    arms: ContactArms<'a, T>,
+    /// The two faces, where the cover lies between analytic ones.
+    faces: Option<AlongFaces<'a, T>>,
+}
+
 /// What is read of an edge in metres, between two of its parameters.
 #[derive(Clone, Copy)]
 struct Edge<'a, T: Real> {
-    /// The edge's own curve, for its length.
-    along: &'a EdgeSpans<'a, T>,
+    /// The edge's own curve, for its length; `None` where none is read
+    /// ([`EdgeSpans::of`]), and no stretch is then let go by its length.
+    along: Option<&'a EdgeSpans<'a, T>>,
     /// How far the narrower of its faces goes from it, at most, of those that
     /// say ([`reach_over`]).
     narrower: &'a dyn Fn((T, T)) -> Option<T>,
@@ -205,7 +252,8 @@ struct Edge<'a, T: Real> {
 impl<T: Decide> Edge<'_, T> {
     /// Whether the edge from `from` to `to` is decided to be within the band.
     fn within(&self, (from, to): (T, T), band: Band) -> bool {
-        matches!(self.along.place(from, to, band), Ok(geom_core::Sign::Zero))
+        (self.along)
+            .is_some_and(|edge| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
     }
 }
 
@@ -244,33 +292,39 @@ fn turns_along<T: Decide>(
     arms: ContactArms<T>,
     band: Band,
 ) -> Option<Result<Turns<T>, Indeterminate>> {
-    if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
-        return None;
-    }
-    let cover = row_pieces(faces, carrier, span, band)?;
-    let along = EdgeSpans::of(carrier, span)?;
+    let cover = cover(faces, carrier, span, band)?;
+    let along = EdgeSpans::of(carrier, span);
     let narrower = |stretch| {
-        let reach = faces.map(|face| reach_over(face, span, stretch, band));
+        let reach = faces.map(|face| reach_over(face, (carrier, span), stretch, band));
         reach.into_iter().flatten().reduce(T::min)
     };
     let edge = Edge {
-        along: &along,
+        along: along.as_ref(),
         narrower: &narrower,
     };
-    Some(cover.map(|cover| turns_of(cover, edge, arms, band)))
+    let pair = [faces[0].0, faces[1].0];
+    let levers = Levers {
+        arms,
+        faces: super::conic_reaches(pair, carrier).then_some(AlongFaces {
+            faces: pair,
+            carrier,
+            span,
+        }),
+    };
+    Some(cover.map(|cover| turns_of(cover, edge, levers, band)))
 }
 
 fn turns_of<T: Decide>(
     first: Vec<Piece<T>>,
     edge: Edge<'_, T>,
-    arms: ContactArms<'_, T>,
+    levers: Levers<'_, T>,
     band: Band,
 ) -> Turns<T> {
     let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
     let first_cuts = first.clone();
-    let read = explore(first, arms, None, END_DEPTH, band).into_iter();
-    let read = read.map(|piece| asked(piece, edge, arms, band)).collect();
-    let (pieces, untold) = told(read, edge, arms, band);
+    let read = explore(first, levers.arms, levers.faces, END_DEPTH, band).into_iter();
+    let read = read.map(|piece| asked(piece, edge, levers, band)).collect();
+    let (pieces, untold) = told(read, edge, levers, band);
     let mut turns = Turns {
         pieces,
         found: Vec::new(),
@@ -384,12 +438,12 @@ impl<T: Decide> Turns<T> {
 fn told<T: Decide>(
     read: Vec<Asked<T>>,
     edge: Edge<'_, T>,
-    arms: ContactArms<'_, T>,
+    levers: Levers<'_, T>,
     band: Band,
 ) -> (Vec<Asked<T>>, Vec<Hiding>) {
     let mut told = Told {
         edge,
-        arms,
+        levers,
         band,
         left: HIDDEN_READS,
         pieces: Vec::with_capacity(read.len()),
@@ -402,7 +456,7 @@ fn told<T: Decide>(
 /// [`told`], as far as it has come.
 struct Told<'a, T: Real> {
     edge: Edge<'a, T>,
-    arms: ContactArms<'a, T>,
+    levers: Levers<'a, T>,
     band: Band,
     /// How many of [`HIDDEN_READS`] are left.
     left: usize,
@@ -469,8 +523,8 @@ impl<T: Decide> Told<'_, T> {
                         .piece
                         .halves(whole.piece.asks && cause.margin.is_invalid());
                     finer.extend(halves.map(|half| {
-                        let got = aside(&half, self.arms, self.band);
-                        asked((half, got), self.edge, self.arms, self.band)
+                        let got = aside(&half, self.levers, self.band);
+                        asked((half, got), self.edge, self.levers, self.band)
                     }));
                 }
                 _ => finer.push(whole),
@@ -571,13 +625,13 @@ fn goes_one_way<T: Decide>(pieces: &[Asked<T>], band: Band) -> bool {
 fn asked<T: Decide>(
     (piece, got): (Piece<T>, PieceRead),
     edge: Edge<'_, T>,
-    arms: ContactArms<'_, T>,
+    levers: Levers<'_, T>,
     band: Band,
 ) -> Asked<T> {
     let signs = if matches!(got, PieceRead::Touching) {
         Signs::default()
     } else {
-        signs_past(&piece, edge, arms, band)
+        signs_past(&piece, edge, levers, band)
     };
     let within = signs.leans.iter().all(Option::is_none);
     let got = match got {
@@ -592,8 +646,9 @@ fn asked<T: Decide>(
     clippy::disallowed_methods,
     reason = "reader door, dropped: the piece is explored aside, as the cover's own are"
 )]
-fn aside<T: Decide>(piece: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> PieceRead {
-    geom_core::k_stats::sealed(|| classify(piece, arms, None, band)).dropped_under("F86")
+fn aside<T: Decide>(piece: &Piece<T>, levers: Levers<'_, T>, band: Band) -> PieceRead {
+    geom_core::k_stats::sealed(|| classify(piece, levers.arms, levers.faces, band))
+        .dropped_under("F86")
 }
 
 /// **A stretch that may hide a change** ([`told`]): the pieces from one place
@@ -737,7 +792,7 @@ struct Signs {
 fn signs_past<T: Decide>(
     piece: &Piece<T>,
     edge: Edge<'_, T>,
-    arms: ContactArms<'_, T>,
+    levers: Levers<'_, T>,
     band: Band,
 ) -> Signs {
     use geom_core::k_stats::sealed;
@@ -750,11 +805,12 @@ fn signs_past<T: Decide>(
     let width = core::cell::LazyCell::new(|| {
         (edge.narrower)((piece.param(piece.num), piece.param(piece.num + 1)))
     });
+    let touching = sine_factor(piece, levers.arms, levers.faces).touching;
     let mut vague = false;
     // Whether a coefficient may pass the band on the side where it is `c`.
     let mut passes = |c: T| {
         let most = norms.magnitude(c.max(T::zero()));
-        let lean = sealed(|| touch(most, None, arms.touching, band)).dropped_under("F86");
+        let lean = sealed(|| touch(most, None, touching, band)).dropped_under("F86");
         if matches!(lean, Ok(Magnitude::Zero)) {
             return false;
         }
@@ -899,7 +955,7 @@ pub(crate) fn place_at<T: Decide>(
     place: ChangePlace,
     band: Band,
 ) -> Option<Result<T, Indeterminate>> {
-    let cover = match row_pieces(faces, carrier, span, band)? {
+    let cover = match cover(faces, carrier, span, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };
@@ -930,9 +986,10 @@ pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band
 
 /// **How far a face goes from the edge between two of the carrier's
 /// parameters**, at most: its farthest point there from the edge's point at its
-/// own height, in metres. Read where the face's chart runs along the edge
-/// in one straight span, as a loft's slab wall does; `None` elsewhere, and
-/// for a plane.
+/// own height, in metres. Read of a round face by its size: across its axis
+/// from a ruling, and from any edge of one that is bounded. Read of a spline
+/// face where its chart runs along the edge in one straight span, as a loft's
+/// slab wall does. `None` elsewhere, and for a plane.
 ///
 /// Every net row of such a chart is a line along the edge, and a point of
 /// the face at `s` is a mean of the rows' points at `s` (positive weights),
@@ -942,10 +999,13 @@ pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band
 /// distance from the edge's is convex in `s`: greatest at one of the ends.
 fn reach_over<T: Decide>(
     face: (&Surface<T>, Option<HeldImage<'_, T>>),
-    span: (T, T),
+    (carrier, span): (&Curve3<T>, (T, T)),
     (from, to): (T, T),
     band: Band,
 ) -> Option<T> {
+    if is_round(face.0) {
+        return round_reach(face.0, carrier, (from, to));
+    }
     let (chart, image) = super::wall(face.0, face.1)?;
     let row = PosedRow::of(chart, image.0, span, band)?.ok()?;
     let net = &row.row.chart;
@@ -971,10 +1031,33 @@ fn reach_over<T: Decide>(
         .reduce(T::max)
 }
 
+/// [`reach_over`] of a round face: its greatest width, square to its axis at
+/// the edge's own height where the edge is a ruling, and anywhere where the
+/// face is bounded. `None` round the rim of a face that runs on along its axis.
+fn round_reach<T: Decide>(face: &Surface<T>, carrier: &Curve3<T>, (from, to): (T, T)) -> Option<T> {
+    let on_a_ruling = matches!(carrier, Curve3::Line(_));
+    let half = match *face {
+        Surface::Cylinder { radius, .. } if on_a_ruling => radius.get(),
+        Surface::EllipticCylinder { section, .. } if on_a_ruling => section.greatest(),
+        Surface::Cone(cone) if on_a_ruling => {
+            let axis = (cone.held_point(), cone.axis());
+            super::parallel_radii_along(axis, carrier, (from.min(to), from.max(to)))?.1
+        }
+        Surface::Sphere { radius, .. } => radius.get(),
+        Surface::Spheroid { radii, .. } => radii.equatorial_radius().max(radii.polar_radius()),
+        Surface::Torus { .. } | Surface::Spindle { .. } => {
+            let (major, minor) = face.revolved_radii();
+            major.abs() + minor
+        }
+        _ => return None,
+    };
+    Some(T::from_f64(2.0) * half)
+}
+
 /// [`reach_over`] the edge from the carrier's `t` to its `end`.
 pub(crate) fn reach_past<T: Decide>(
     face: (&Surface<T>, Option<HeldImage<'_, T>>),
-    span: (T, T),
+    (carrier, span): (&Curve3<T>, (T, T)),
     (t, end): (T, EdgeEnd),
     band: Band,
 ) -> Option<T> {
@@ -982,7 +1065,7 @@ pub(crate) fn reach_past<T: Decide>(
         EdgeEnd::Start => span.0,
         EdgeEnd::Finish => span.1,
     };
-    reach_over(face, span, (t, end), band)
+    reach_over(face, (carrier, span), (t, end), band)
 }
 
 impl<T: Decide> Directions<T> {
@@ -1006,6 +1089,10 @@ impl<T: Decide> Directions<T> {
                     run: Some(*widths * normal.norm() / along / rate_weight.at(x).powi(2)),
                 }
             }
+            Along::Field(field) => NormalThere {
+                normal: vec_at(field, x).normalize(),
+                run: None,
+            },
         })
     }
 }
@@ -1531,12 +1618,207 @@ mod tests {
         let held = crate::PcurveCache::certify(image, 0.0, 1.0, &carrier, &wall, band).unwrap();
         let read = reach_over(
             (&wall, Some(HeldImage::of(&held))),
-            span,
+            (&carrier, span),
             (0.45, 0.55),
             band,
         );
         // The far row's point at the edge's middle, against the edge's there.
         let far = (0.9_f64 - 0.5).hypot(0.1 * 0.01 + 0.9);
         assert!(read.is_some_and(|read| read >= far), "{read:?} for {far}");
+    }
+
+    /// **A wall turns beside a cylinder where it is tangent to it**: along
+    /// the cylinder's top ruling the wall leans from over it to under it,
+    /// halfway between the knot and the end. Red if the cylinder's normal is
+    /// not the one it has on the edge.
+    #[test]
+    fn a_wall_that_turns_beside_a_cylinder_turns_where_it_touches_it() {
+        fn case<T: Decide>() {
+            let ruling = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]];
+            let below = Point3::new(T::zero(), T::zero(), -T::one());
+            let axis = geom::Frame::new(below, Vec3::unit_x(), Vec3::unit_z());
+            let tol = Tol::witness();
+            let tube = Surface::Cylinder {
+                frame: axis,
+                radius: geom::Radius::fixture_at(1.0, tol),
+            };
+            let beside = |ends: [f64; 3]| {
+                let step = ends.map(|z| [T::zero(), T::one(), T::from_f64(z)]);
+                let knots = (1, &[(0.0, 2), (1.0, 1), (2.0, 2)][..]);
+                let read = between(knots, &ruling, [&step; 2], |[wall, _], rim, span, arms| {
+                    let band = Band::linear(tol).unwrap();
+                    changes_over([wall, (&tube, None)], rim, span, arms, band)
+                });
+                let each = read.expect("one row of the wall").expect("it is read");
+                each.into_iter().collect::<Result<Vec<_>, _>>().unwrap()
+            };
+            let turned = beside([0.5, 0.5, -0.5]);
+            let [there] = turned.as_slice() else {
+                panic!("one change: {turned:?}")
+            };
+            let band = Band::linear(tol).unwrap();
+            for (face, run) in there.faces.into_iter().zip([true, false]) {
+                let across = (face.normal.x.powi(2) + face.normal.y.powi(2)).sqrt();
+                let upright = across.sign_within(band).map(|read| read.sign);
+                assert!(
+                    upright.is_ok_and(|s| s == geom_core::Sign::Zero),
+                    "{face:?}"
+                );
+                assert_eq!(face.run.is_some(), run, "a chart's alone has a run");
+            }
+            assert!(beside([0.5, 0.2, 0.5]).is_empty(), "it keeps over it");
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// The changes along the unit circle at the origin over `span`, between
+    /// the upright cylinder on it or the cone about its axis that widens by
+    /// `widens` for each unit up, and the cylinder on it that leans along
+    /// `x` by `leans`. The sine of the two is as `widens − leans·cos t`.
+    fn round_rim<T: Decide>(
+        pair: [f64; 2],
+        span: (f64, f64),
+    ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
+        round_rim_at(pair, span, 1.0)
+    }
+
+    /// [`round_rim`], for an edge whose arm is `arm`.
+    fn round_rim_at<T: Decide>(
+        [widens, leans]: [f64; 2],
+        span: (f64, f64),
+        arm: f64,
+    ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
+        let c = T::from_f64;
+        let band = Band::linear(Tol::witness()).unwrap();
+        let start = geom_core::RigidMotion::<T>::identity();
+        let swept = |x: f64| {
+            let lean = geom_core::Vec2::new(c(x), T::zero());
+            let role = geom_core::SizeRole::Computed;
+            Surface::swept_from_circle(start, T::one(), lean, role, band).unwrap()
+        };
+        let upright = if widens == 0.0 {
+            swept(0.0)
+        } else {
+            let apex = Point3::new(T::zero(), T::zero(), -c(1.0 / widens));
+            let apex = geom::Frame::of_motion(&start).with_origin(apex);
+            let slope = geom::ConeSlope::new(c(widens)).unwrap();
+            Surface::Cone(geom::Cone::at_apex(apex, slope))
+        };
+        let size = geom_core::Size::fixture(T::one());
+        let [z, x] = [
+            Vec3::new(T::zero(), T::zero(), T::one()),
+            Vec3::new(T::one(), T::zero(), T::zero()),
+        ];
+        let rim = Curve3::circle(Point3::origin(), z, size, x);
+        let arm = geom_core::test_support::fixture_lever(c(arm));
+        let arms = ContactArms {
+            crossing: super::super::LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let faces = [(&upright, None), (&swept(leans), None)];
+        changes_over(faces, &rim, (c(span.0), c(span.1)), arms, band)
+            .expect("the identity means reaches two analytic faces")
+            .and_then(|each| each.into_iter().collect())
+    }
+
+    const TURN: (f64, f64) = (0.0, core::f64::consts::TAU);
+
+    /// **Two analytic faces turn along their edge as two walls do.** An
+    /// upright cylinder and one that leans along `x` meet in a circle, and
+    /// lie flat where it runs along `x`: a quarter turn from its start and
+    /// three, once each way. Red if no cover reaches the pair, or a place is
+    /// off the normals' agreement.
+    #[test]
+    fn two_cylinders_that_lean_apart_turn_twice_round_their_circle() {
+        fn case<T: Decide>() {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let turned = round_rim::<T>([0.0, 0.4], TURN).unwrap();
+            let [there, back] = turned.as_slice() else {
+                panic!("two changes: {turned:?}")
+            };
+            assert_ne!(there.past, back.past, "one each way");
+            for (change, y) in [(there, 1.0), (back, -1.0)] {
+                for face in change.faces {
+                    let off = face.normal - Vec3::new(T::zero(), T::from_f64(y), T::zero());
+                    let off = off.norm().sign_within(band).map(|read| read.sign);
+                    let flat = off.is_ok_and(|sign| sign == geom_core::Sign::Zero);
+                    assert!(flat, "flat at y = {y}: {:?}", face.normal);
+                    assert!(face.run.is_none(), "an analytic face has a normal");
+                }
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **How many places there are is the pair's and the edge's**: one on
+    /// half the circle; on one that starts and ends where the faces lie
+    /// flat, the one inside it, as a crease that closes at a vertex has no
+    /// change there; none beside a cone that widens faster than the
+    /// cylinder leans, however little, and two where it is a little slower.
+    /// Red if a place at a vertex is counted, or a dip that keeps its sign.
+    #[test]
+    fn a_pair_that_comes_close_to_turning_does_not() {
+        use core::f64::consts::{FRAC_PI_2, PI, TAU};
+        fn case<T: Decide>() {
+            let count = |pair, span| round_rim::<T>(pair, span).map(|c| c.len());
+            assert_eq!(count([0.0, 0.4], (0.0, PI)).unwrap(), 1, "half of it");
+            let from_flat = (FRAC_PI_2, FRAC_PI_2 + TAU);
+            assert_eq!(count([0.0, 0.4], from_flat).unwrap(), 1, "from flat");
+            assert_eq!(count([0.5, 0.4], TURN).unwrap(), 0, "a cone");
+            let near = (100.0 * Tol::witness().eps()).max(1e-6);
+            assert_eq!(count([0.4 + near, 0.4], TURN).unwrap(), 0, "close to it");
+            assert_eq!(count([0.4 - near, 0.4], (-PI, PI)).unwrap(), 2, "just past");
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **A lean of two round faces is told by the band**, at the least of
+    /// their own arms: one within it is no change, one past it two, and one
+    /// that is not decided is not told. So it is where the faces lean by no
+    /// more all round, and where a cone beside a cylinder does over a short
+    /// part of the circle alone. Red where the caller's reach is the lever.
+    #[test]
+    fn a_lean_of_two_round_faces_is_told_by_the_band() {
+        use core::f64::consts::PI;
+        fn case<T: Decide>() {
+            let eps = Tol::witness().eps();
+            for reach in [1.0, 1e3] {
+                let told = [
+                    (0.005, Some(0)),
+                    (0.3, Some(0)),
+                    (4.0, None),
+                    (100.0, Some(2)),
+                ];
+                for (lean, want) in told {
+                    let all_round = ([0.0, lean * eps], TURN);
+                    let dip = ([0.4 - lean * eps, 0.4], (-PI, PI));
+                    for (pair, span) in [all_round, dip] {
+                        let read = round_rim_at::<T>(pair, span, reach);
+                        let got = read.ok().map(|c| c.len());
+                        assert_eq!(got, want, "{lean} of the band, {pair:?}, {reach}");
+                    }
+                }
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **What rounding leaves a piece is levered as the piece is**: a cone
+    /// that widens as fast as the cylinder leans touches it and has no turn,
+    /// though an interval of the cone's slope is past the band at the edge's
+    /// arm, and within it at the faces' own. Red where the signs that a piece
+    /// may have are asked at the caller's reach.
+    #[test]
+    fn a_touch_that_rounding_blurs_is_told_at_the_faces_own_arms() {
+        let lean = 5.0 * f64::EPSILON / Tol::witness().eps();
+        for reach in [1.0, 1e3] {
+            let read = round_rim_at::<Interval>([lean, lean], (-0.3, 0.4), reach);
+            let read = read.unwrap_or_else(|e| panic!("{reach}: {e:?}"));
+            assert!(read.is_empty(), "{reach}: {read:?}");
+        }
     }
 }

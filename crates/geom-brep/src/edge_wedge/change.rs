@@ -126,8 +126,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// corner that turns there closes there. It is asked of such a vertex
     /// alone: at any other the two normals say how wide the corner is. `None`
     /// where no reader forms both faces' normals: a spline face whose chart
-    /// does not run along the edge as a certified row, or one beside an
-    /// analytic face that is no plane.
+    /// does not run along the edge as a certified row.
     ///
     /// # Errors
     ///
@@ -162,8 +161,9 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// concave or back, in the carrier's order**, each with how the faces
     /// stand there; none where it keeps one sign, a crease that goes flat
     /// and returns to its own side among them. `None`
-    /// where no reader follows the sign along the edge: between two analytic
-    /// faces, or where the edge is no row of its spline faces' charts.
+    /// where no reader follows the sign along the edge: where it is no row
+    /// of its spline faces' charts, or on a spiric or a periodic
+    /// spline between two analytic faces.
     ///
     /// The edge is first asked for the one class check 4 reads, by its
     /// reader and at its arm ([`crate::contact`]; `reach` folded with each
@@ -187,9 +187,10 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// beside it. What is undecided by both, and cannot be told, refuses. Two
     /// changes within the band of each other along the edge are none.
     ///
-    /// *Not yet*: a face's width is read only where its chart runs along the
-    /// edge in one straight span, as a loft's slab wall does. Any other pair is
-    /// asked at the crease's reach alone
+    /// *Not yet*: a spline face's width is read only where its chart runs along
+    /// the edge in one straight span, as a loft's slab wall does, and an
+    /// analytic one's only along a ruling, or where the face is bounded. Any
+    /// other face is asked at the crease's reach alone
     /// (`work/loftmatch/a-wall-of-several-spans-has-no-width-read-beside-a-turn.md`).
     ///
     /// The piece at each end is halved on toward the vertex, where a face
@@ -262,7 +263,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
                 let past = place(change).zip(change.beside);
                 past.is_some_and(|past| {
                     on_values.faces.into_iter().any(|face| {
-                        reach_past(face, span, past, band).is_some_and(|far| {
+                        reach_past(face, (carrier, span), past, band).is_some_and(|far| {
                             let read =
                                 decide_magnitude(ContactRead::ChangePast, Margin::of(far), band);
                             matches!(read, Ok(Magnitude::Zero))
