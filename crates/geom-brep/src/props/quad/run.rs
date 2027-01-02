@@ -123,6 +123,20 @@ impl RoundWindow {
         }
     }
 
+    /// **A face's first reading**: round 0, and past it only the rounds that a
+    /// ring undecided there takes to be decided ([`Run::ringed`]).
+    ///
+    /// Until its rings are decided a face has no enclosure, and no question
+    /// about a surface has an answer without one for each of its faces. So no
+    /// budget refuses those rounds. They are spent all the same, and are no part
+    /// of the unit that a budget is a multiple of ([`LaneRun::first_cost`]): how
+    /// many there are depends on how the surface is cut into faces. The
+    /// kernel's own constant bounds them, a face at a time.
+    #[must_use]
+    pub const fn first_enclosure() -> Self {
+        Self::at(0).within(KERNEL_QUESTION_WORK)
+    }
+
     /// The same rounds, spending at most `budget` on them.
     #[must_use]
     pub const fn within(self, budget: usize) -> Self {
@@ -195,6 +209,9 @@ pub struct LaneRun {
     /// The work the call spent: its rounds, and what it spent on
     /// entering the face.
     pub spent: usize,
+    /// The work of the window's first round, with what entering the face
+    /// costs: of `spent`, all but the rounds past it.
+    pub first_cost: usize,
     /// The work of the round after the last one the call ran, with what
     /// entering the face costs: what a caller resuming the face admits.
     pub next_cost: usize,
@@ -579,6 +596,7 @@ impl<'c> Run<'c> {
             (self.cost)(round + 1).saturating_add(self.held.map_or(self.entry, |(_, next)| next)),
             self.removable,
         );
+        let first_cost = (self.cost)(self.window.first).saturating_add(self.entry);
         let held = self.held.map(|(held, _)| held);
         if accepted {
             return Some(LaneRun {
@@ -587,6 +605,7 @@ impl<'c> Run<'c> {
                 rounds,
                 end: LaneEnd::Accepted(stop),
                 spent,
+                first_cost,
                 next_cost,
                 removable,
                 held,
@@ -609,6 +628,7 @@ impl<'c> Run<'c> {
             rounds,
             end,
             spent,
+            first_cost,
             next_cost,
             removable,
             held,
@@ -635,7 +655,16 @@ impl<'c> Run<'c> {
     ///
     /// "Can refine past" is [`LaneStop::Refinable`]: the next round fits
     /// the call's budget. A window with no budget past its first round
-    /// ([`RoundWindow::at`]) stands on its ring reading there.
+    /// ([`RoundWindow::at`]) stands on its ring reading there, so a face is
+    /// first read over [`RoundWindow::first_enclosure`].
+    ///
+    /// **What still refuses**, over that window too: a ring wholly inside the
+    /// band, or undecided at the lane's floor, which no round decides; one whose
+    /// rounds pass the kernel's constant, as the ring's own escalation
+    /// (`work/quad/a-ring-stopped-by-the-kernels-constant-does-not-name-the-cap.md`);
+    /// and a ring that reads as a sliver only against a length bounded far too
+    /// long
+    /// (`work/quad/a-small-loop-far-wider-than-the-band-reads-as-degenerate.md`).
     pub(in crate::props) fn ringed(
         &self,
         round: usize,

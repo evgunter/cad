@@ -30,9 +30,11 @@ built, one of them misses it, and one of the edges that end there is between two
 planes that do not meet there. Three planes always share a point, so a corner of
 three does not do this.
 
-PR 11562's review found the same of holes in cones printed to 8 digits
-(`review/PR-11932/sound-cones.md` on `importgate/review-two-bands`, cause C),
-which are 102 of the 144 refusals it counts there.
+Holes in cones printed to 8 digits are *not* this, though this row said so until
+2027-01-02: the file that the review of PR 11562 kept
+(`review/PR-11932/sound-cones/cross-hole-8-digits.step` on
+`importgate/review-two-bands`) has three faces and no vertex on more than two
+surfaces. Their cause is being traced by itself.
 
 It is not what
 `a-vertex-near-every-surface-refuses-past-the-files-band-from-their-corner` (on

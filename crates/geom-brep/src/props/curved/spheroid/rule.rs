@@ -24,11 +24,11 @@
 //! hundredth of the rounding ([`CLEAR`]). Over a box the panels are chosen at
 //! its middle, and nothing bounds it
 //! (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
-//!
-//! *Not yet*: nor does the enclosure of a rate hold the rate of an edge's
-//! strip, where the edge is no section of its spheroid by part of the band.
-//! Its value holds the strip ([`Stretch::slack`])
-//! (`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`).
+//! What an edge's strip moves a rate by, where the edge is no section of its
+//! spheroid by part of the band or leaves it as a number moves, the enclosure
+//! does hold ([`Stretch::slack`]). *Not yet* what corners that part move it
+//! by, which the sphere's reading leaves out
+//! (`work/nearpoint/a-loop-whose-corners-part-has-a-rate-that-its-enclosure-misses.md`).
 
 use geom::{Curve3, Surface};
 use geom_core::scalar_map::Reads as _;
@@ -194,7 +194,7 @@ impl<T: Decide> Stretch<T> {
                 _ => image.radius(),
             };
             let round = Round::of(&image, self.center, radius);
-            self.read_as(e, &round, T::zero())
+            self.read_as(e, &image, &round, T::zero())
         };
         let each = |lp: &&[LoopEdge<T>]| with_vertices(lp).iter().map(section).collect();
         loops.iter().map(each).collect()
@@ -217,7 +217,7 @@ impl<T: Decide> OnSphere<T> {
             let read = along((ratio, whole), by.axis.get(), round, (e.t0, e.t1));
             if e.forward { sum + read } else { sum - read }
         });
-        let slack = by.slack(self.strips);
+        let slack = self.slack();
         let area = self.area_less(region, (whole, sum), &slack, sense);
         [ratio * region.shape_term + slack.flux, area]
     }
