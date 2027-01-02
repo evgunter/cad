@@ -88,3 +88,8 @@ the same volume, and passes tier 3′. Pinned in
 `a_crossing_not_read_refuses_where_no_piece_reads_in`,
 `a_crossing_not_read_goes_to_the_division_where_a_piece_reads_in` and
 `an_end_placed_by_its_record_misses_no_crossing`.
+
+**On main `f563aab9b1` (2027-01-02), measured again.** Main had come to ask a
+piece whose middle is on the boundary again at its quarter points, so the
+first class refused `EdgeInFace { gap: Unrecorded }` there and shipped
+nothing wrong. The second refused at the gate. Both build with the fix.
