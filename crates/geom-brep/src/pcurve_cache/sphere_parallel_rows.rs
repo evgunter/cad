@@ -7,7 +7,7 @@ use super::{
     Channel, Derivation, EnvelopeTerms, Pcurve, PcurveCache, PcurveCertifyError, carrier_harmonic,
     chart_pcurve, incidence,
 };
-use crate::admission_family_rows::{floor, read};
+use crate::admission_family_rows::read;
 use crate::pcurve_cache::HeldEnds as _;
 use geom::{Curve3, Surface};
 use geom_core::predicate::Band;
