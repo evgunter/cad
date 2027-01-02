@@ -44,7 +44,7 @@ mod tests {
             let bb = seamed(&label, out);
             pncad::topo::validate_geometric(&bb.body, tol)
                 .unwrap_or_else(|e| panic!("{label}: tier 3, {e:?}"));
-            assert_volume(&label, &bb.body, expected, tol);
+            assert_volume(&label, &bb.body, expected);
         }
     }
 
@@ -71,7 +71,7 @@ mod tests {
             let bb = seamed(&label, out);
             pncad::topo::validate_geometric(&bb.body, tol)
                 .unwrap_or_else(|e| panic!("{label}: tier 3, {e:?}"));
-            assert_volume(&label, &bb.body, expected, tol);
+            assert_volume(&label, &bb.body, expected);
         }
     }
 
@@ -101,7 +101,7 @@ mod tests {
             let bb = seamed(&label, out);
             pncad::topo::validate_geometric(&bb.body, tol)
                 .unwrap_or_else(|e| panic!("{label}: tier 3, {e:?}"));
-            assert_volume(&label, &bb.body, expected, tol);
+            assert_volume(&label, &bb.body, expected);
         }
     }
 }

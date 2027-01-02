@@ -2,10 +2,11 @@
 id: a-cylinder-that-grazes-a-section-is-undecided
 kind: issue
 title: A cylinder within some micrometres of a corner of the section, or that grazes a round wire, is refused as undecided
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
+branch: finethread/bend-at-a-point
 ---
 
 Random cuts by a cylinder about the axis, at ε 1e-9, either operand first, in

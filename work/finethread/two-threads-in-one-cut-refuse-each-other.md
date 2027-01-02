@@ -2,10 +2,11 @@
 id: two-threads-in-one-cut-refuse-each-other
 kind: issue
 title: Two threaded walls refuse each other wherever their boxes overlap, whether or not they meet
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P2
 cost: M
+branch: finethread/wall-clear-of-a-face
 ---
 
 The boolean gate asks `geom_brep::screw_stand::screw_stand` how a screw's
@@ -33,3 +34,11 @@ torus on the same terms.
 Two taps side by side, their threads clear of each other and their boxes
 overlapping, are both cut from one plate with no report of a general route,
 and two that meet still refuse.
+
+## Two pieces of one thread (from LATHE, 2027-01-02)
+
+A thread of two turns cut square in two, at 0.9 of a turn or at one, cannot be
+united again: the same refusal, for both hands, turned down first or not, at
+1e-9, 1e-6 and 1.37e-12. Their walls meet along the cut's row alone. Whoever adds
+an answer for two walls should ask it of these too; the merge door has never been
+given a cut wall of a screw, so it is unread there.

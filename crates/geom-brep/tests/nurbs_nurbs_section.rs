@@ -169,14 +169,14 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
     let cert = &at.certificate();
     assert_eq!(
         (
-            cert.on_locus_max.to_bits(),
+            cert.on_locus.map(|l| l.max.to_bits()),
             cert.hull_sup.to_bits(),
             cert.tube_transversality.to_bits(),
             cert.tube_boxes,
             format!("{:?}", cert.tube),
         ),
         (
-            rest.on_locus_max.to_bits(),
+            rest.on_locus.map(|l| l.max.to_bits()),
             rest.hull_sup.to_bits(),
             rest.tube_transversality.to_bits(),
             rest.tube_boxes,
@@ -393,15 +393,7 @@ fn a_near_tangent_pair_refuses_at_the_seed() {
         .branch_at(Point3::new(0.5, 0.5, 0.0))
         .expect_err("a seed where the two surfaces are tangent");
     assert!(
-        matches!(
-            e,
-            SsiError::TransversalityBand { .. }
-                | SsiError::Escalated {
-                    decision: geom_brep::TraceDecision::Transversality
-                        | geom_brep::TraceDecision::TransversalityArm,
-                    ..
-                }
-        ),
+        matches!(e, SsiError::TransversalityBand { .. }),
         "the seed's transversality refuses: {e:?}"
     );
 }
@@ -502,15 +494,7 @@ fn two_fits_sharing_a_smooth_seam_refuse_at_the_seed() {
         .branch_at(Point3::new(0.0, 0.5, d))
         .expect_err("two fits tangent along their seam");
     assert!(
-        matches!(
-            e,
-            SsiError::TransversalityBand { .. }
-                | SsiError::Escalated {
-                    decision: geom_brep::TraceDecision::Transversality
-                        | geom_brep::TraceDecision::TransversalityArm,
-                    ..
-                }
-        ),
+        matches!(e, SsiError::TransversalityBand { .. }),
         "the seed's transversality refuses: {e:?}"
     );
 }

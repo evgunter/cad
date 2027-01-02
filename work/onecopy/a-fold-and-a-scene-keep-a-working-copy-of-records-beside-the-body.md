@@ -19,9 +19,11 @@ their own beside a body:
   `unreachable!` where `Carry::contacts` finds the citation list and
   the body's records of different lengths
   (`crates/editor-core/src/eval/carry.rs`, `Citing::Each`).
-- **The tour's scenes**, `SceneBody { body, contacts }` in `demos/tour`:
-  a bare `Body` with its records as a public field beside it, read by
-  the scenes' own tier-3′ pass.
+- **Some of the tour's scenes** (`SceneBody::seamed` in `demos/tour`):
+  a bare `Body` with its records beside it, read by the scenes' own
+  tier-3′ pass. `SceneBody::finished` holds the finished body and reads
+  its records; the scenes still to move are listed on
+  `work/demos/scenes-drop-a-body-s-finish-and-take-it-again.md`.
 
 Neither is read after its body changes, by inspection. The gather's
 `product::Source.contacts` was a third and is gone (the gather reads

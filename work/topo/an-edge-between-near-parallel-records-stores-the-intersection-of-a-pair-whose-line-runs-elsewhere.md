@@ -6,8 +6,7 @@ status: open
 opened: 2026-12-11
 priority: P1
 cost: M
-design: true
-branch: topo/near-parallel-edge
+branch: topo/line-in-two-planes-build
 ---
 
 Found by ONEROUND on 2026-12-05 (PR 8330's walled body) and measured on `origin/main` at `c87e3da600` on 2026-12-11. It is the same, byte for byte, on `877b48a052`, before main's `[topo.one-record]` landed. `[simple.conditioned]`: a description names what the edge is, and this one names a pair whose line is a unit away.
@@ -32,7 +31,7 @@ Pinned by `two_long_tops_beside_a_wall::the_cut_floors_edge_stores_the_pair_of_t
 
 ## Which door minted it
 
-**`describe_edges` (`crates/topo/src/boolean/ops.rs`), called by `Body::merge_coplanar_faces` for the boundary of the faces that it kept.** Traced on 2026-12-26 on `a9d6ccf026`, at eps 1e-9, by printing each stored `Intersection` of two near-parallel planes with its backtrace, and what `describe_edges` read at the edge. The prints are not committed.
+**`describe_edges` (`crates/topo/src/describe.rs`), called by `Body::merge_coplanar_faces` for the boundary of the faces that it kept.** Traced on 2026-12-26 on `a9d6ccf026`, at eps 1e-9, by printing each stored `Intersection` of two near-parallel planes with its backtrace, and what `describe_edges` read at the edge. The prints are not committed.
 
 | Step of A minus B | What edge 3v5 stores |
 |---|---|
@@ -61,19 +60,23 @@ A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge
 
 **Found by reading, and not run.** These also mint or keep an `Intersection` on the angle, or on incidence, with no reading of where the pair's line is. The search was for `reask_pair`, `reask_on`, `into_intersection` and `seam_intersection` in `crates/`, and for `Intersection {` in `crates/topo/src`. Not every hit of the last was followed (`replace_face.rs`, `offset_axial.rs`, `boolean/join.rs` and `chord_join.rs` were not), so the list may be short.
 
-- `geom_brep::reask_pair`, whose crease answer is the pair's `Intersection` at the carrier's middle. The callers that store it are `Body::describe_at_rest`, `split.rs`, `boolean/edge_join.rs`, `shell.rs` and `offset_restate.rs`;
+- `geom_brep::reask_pair`, whose crease answer is the pair's `Intersection` at the carrier's middle. The callers that store it are `Body::describe_at_rest`, `split.rs`, `edge_join.rs`, `shell.rs` and `offset_restate.rs`;
 - `boolean/slit.rs` `part`, which states the pair of the floor and the wall, with no reading of the angle either;
-- `Body::one_record` and the graft (`boolean/combine.rs`), which name a stored one by new keys and certify it again.
+- `Body::one_record` and the graft (`graft.rs`), which name a stored one by new keys and certify it again.
 
-**One reader takes the pair for the line.** `boolean/edge_join.rs` joins two straight edges that both store the `Intersection` of the same two planes, with no reading of their carriers, because two planes that cross share one line. Where two such edges stand on two lines, that reason fails. No body that reaches it is known.
+**One reader took the pair for the line.** `edge_join.rs` joined two straight edges that both store the `Intersection` of the same two planes, with no reading of their carriers. It took real corners away, and PR 11488 mended it (`work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md`).
 
 ## Fix
 
-**Owed: what an edge stores where its two faces definitely part and the line where their planes cross is not the edge.** It is an open design question. The text that an answer has to agree with, or change:
+**Decided** (Ev, 2026-12-28, PR 11426, question 2: "sounds good!"): a line between two planes is stated by its image in each plane, at every angle, and a witness is kept for a curve that has to be found numerically. The text is `[edges]` in `docs/DESIGN.md` and "Edge descriptions" in `crates/geom-brep/README.md`.
 
-- DESIGN `[edges]`: every two-surface edge is an `Intersection`, and a witness certifies its reading at rest;
-- `crates/geom-brep/README.md`, "Edge descriptions": tier 3 refuses any other description where the surfaces definitely cross (`TransverseNotIntrinsic`);
-- `crates/topo/README.md` `[topo.one-record.rest]`: two records at an edge are their intersection;
-- DESIGN `[topology.tiers]`: this body's boundary is legal, and it passes tier 3 at volume 103.
+**To build:**
 
-Two open PRs change code on this path. PR 10868 (`restfront/open-edge`) changes `describe_edges` and certifies a line between two planes at any angle by incidence alone, so two planes within ε of each other over the whole edge pass with any line that lies in both. PR 11333 (`lever/faces-stay-two`) lets undecided neighbours stand, which is where length 40 refuses today.
+- the structural selector for a line in two planes, minted by every door listed above, with no angle read to choose it;
+- its certificate, which reads each image against its own plane;
+- every reader that works the edge out from the pair (a re-chart, a restatement, an export, `edge_join.rs`) reads the stated line;
+- a rigid move, a re-base and an import give the same form.
+
+Two changes on this path came in since the trace: PR 10868 (`restfront/open-edge`) certifies a line between two planes at any angle by incidence alone, and PR 11488 makes the join read whether two edges lie on one line.
+
+**Closes when** the pin `the_cut_floors_edge_stores_the_pair_of_two_near_parallel_records` goes red and is rewritten for the stated line, the split's edge reads the same way, and no `Intersection` of two planes is stored with a witness.

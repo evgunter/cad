@@ -18,7 +18,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use pncad::topo::{AtRestBody, Body, BooleanBody, BooleanError, BooleanResult, BooleanResultKind};
+use pncad::topo::{
+    AtRestBody, Body, BooleanBody, BooleanError, BooleanResult, BooleanResultKind, MassProperties,
+};
 
 use crate::scalar::Scalar;
 use pncad::geom_core::Tol;
@@ -66,10 +68,11 @@ impl<S: Scalar> Operand<S> for AtRestBody<S> {
     }
 }
 
-/// A copy of `body` finished for the measurement doors
+/// A copy of a bare `body` finished for the measurement doors
 /// (`mass_properties`, `classify_shells`), which read a finished body
 /// (Ev's decision on PR 4822). Each body a stop measures is finished
-/// once, where props and classification both read it.
+/// once, where props and classification both read it; a body that a door
+/// finished is measured as it is ([`measured`]).
 pub fn at_rest<S: Scalar>(body: &Body<S>, tol: Tol) -> AtRestBody<S> {
     finished("the measured body", body.clone(), tol)
 }
@@ -126,18 +129,10 @@ pub enum Verdict<S: Scalar> {
     Empty,
 }
 
-pub fn check<S: Scalar>(
-    r: Result<BooleanResult<S>, BooleanError>,
-    expected: f64,
-    tol: Tol,
-) -> Verdict<S> {
+pub fn check<S: Scalar>(r: Result<BooleanResult<S>, BooleanError>, expected: f64) -> Verdict<S> {
     match r {
         Ok(BooleanResult::Body(b)) => {
-            let v = pncad::topo::mass_properties(&b.body, tol, crate::printed())
-                .expect("mass properties")
-                .enclosure
-                .volume
-                .f();
+            let v = volume(&b.body);
             if (v - expected).abs() <= 1e-9 {
                 Verdict::Good(b, v == expected)
             } else {
@@ -200,11 +195,17 @@ pub fn expect_body<S: Scalar>(
     }
 }
 
-/// A finished body's volume (m³), at the tour's printed precision.
-pub fn volume<S: Scalar>(body: &AtRestBody<S>, tol: Tol) -> f64 {
-    pncad::topo::mass_properties(body, tol, crate::printed())
-        .expect("the body measures")
+/// A finished body's volume and area with their pads, at the tour's
+/// printed precision: measured on from the rounds its finish took
+/// ([`AtRestBody::measure`]), so no gate runs again.
+pub fn measured<S: Scalar>(body: &AtRestBody<S>) -> MassProperties<S> {
+    body.measure(crate::printed())
+        .unwrap_or_else(|e| panic!("the body does not measure: {e}"))
         .enclosure
-        .volume
-        .f()
+}
+
+/// A finished body's volume (m³), at the tour's printed precision
+/// ([`measured`]).
+pub fn volume<S: Scalar>(body: &AtRestBody<S>) -> f64 {
+    measured(body).volume.f()
 }

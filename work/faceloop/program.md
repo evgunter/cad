@@ -13,7 +13,7 @@ keep_out: [opened 2026-11-22 by PROFILE's cut of the ruling on PR 7284 - the par
 
 One build, ruled by Ev on PR 7284 (2026-11-21: "this sounds good!"):
 a profile drawn on a face's chart may hold that face's own boundary
-loops as loops of its own, `Boundary { Outer | Through(edge) }`. The
+loops as loops of its own, the outline or the hole through an edge. The
 ruled text is `docs/DESIGN.md` `[variables.kinds]`; the parent row,
 `a-faces-loop-or-closed-trace-cannot-become-a-profile-loop`, holds the
 weighing (fork log row 297), the corrections to the original question
@@ -26,8 +26,8 @@ It is a read of body topology from a profile, done in editor-core's
 evaluation, naming and persistence, with one read in `topo`. That is a
 different mechanism and different ground, so the seam is here.
 
-U1 has landed; U2 is the live unit, with the viewer's click (on VSEAM) and the Python
-spelling (on PYDOOR) waiting on U2. Charter and order:
+U1 and U2 have landed; what is left is the viewer's click (on VSEAM) and
+the Python spelling (on PYDOOR). Charter and order:
 `work/faceloop/plan.md`; narrative in `work/faceloop/log.md`.
 
 ## Ratified ground (cited, not re-litigated)
