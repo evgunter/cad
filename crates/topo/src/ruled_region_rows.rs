@@ -6,8 +6,8 @@
 
 use super::*;
 use crate::entity::{EdgeKey, LoopKey};
-use crate::region::QueryFoot;
 use crate::region::refusal_class as class;
+use crate::region::{Course as _, QueryFoot};
 use core::f64::consts::{PI, TAU};
 use geom_brep::curve_pair::on_surface::MeetingReach;
 use slotmap::KeyData;
@@ -691,9 +691,16 @@ fn an_aimed_path_turns_at_its_targets_reach_wherever_the_cone_is_held() {
             );
             let then = then().unwrap_or_else(|_| panic!("{case}: the second leg is read"));
             let turn = on_cone(0.5, vt.abs().copysign(vp));
+            let geom_brep::curve_pair::on_surface::Shape::Circle(round) =
+                then.course.curve().shape()
+            else {
+                panic!("{case}: the second leg is a parallel")
+            };
+            let centre = round.frame().origin();
+            let off = [(turn - centre).norm() - round.radius(), turn.z - centre.z];
             assert!(
-                then.course.values().passes(turn, b()),
-                "{case}: past {turn:?}"
+                off.iter().all(|off| off.abs() < 1e-12),
+                "{case}: {off:?} off {turn:?}"
             );
         }
     }

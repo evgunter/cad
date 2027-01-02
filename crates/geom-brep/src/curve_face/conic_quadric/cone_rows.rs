@@ -904,6 +904,34 @@ fn a_small_carrier_through_the_apex_refuses_at_the_rung_that_cannot_read_it() {
     }
 }
 
+/// **The apex's spread charges where the cone is held**
+/// ([`apex_spread`]): a circle whose point at `θ_a` is the apex, read a
+/// zero offset from it, still spreads, and by as many times more as the
+/// held circle stands farther off. Red with the offset's rounding
+/// uncharged, whose spread is zero.
+#[test]
+fn the_apexs_spread_grows_with_the_held_circles_distance() {
+    let apex = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5);
+    let through = geom::Curve3::circle(
+        Point3::new(-1.0, 0.0, 0.0),
+        Vec3::unit_y(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let conic = through.conic().unwrap();
+    assert_eq!((conic.point_at(0.0) - Point3::origin()).norm(), 0.0);
+    let spread = |up: f64| {
+        let geom::Surface::Cone(held) = held_up(&apex, up) else {
+            unreachable!("a cone")
+        };
+        let h = crate::conic_cone_form(conic, &held);
+        apex_spread(conic, &held, &h, 0.0)
+    };
+    let (near, far) = (spread(1.0), spread(1024.0));
+    assert!(near > 0.0 && near < 1e-13, "{near:e}");
+    assert!(far > 100.0 * near && far < 1e-10, "{far:e} beside {near:e}");
+}
+
 /// **The apex's spread bound refuses where either factor of `λ` is not
 /// positive** ([`apex_spread_bound`]). With `|ε₀| = 50`, `ε₁ = 0` and
 /// `|G(0)| = R = 1`, `G(0)` alone gives `10`, the window `Φ = 20`: past
