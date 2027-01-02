@@ -21,7 +21,9 @@ where they touch along one line. Where they touch along two, as the two
 halves of an egg do (a half circle and a half ellipse on one axis), the edge
 refuses as a tangency along a line that may not be the only one: the section lists both
 lines (`CcStance::Abreast`), and `elliptic_walls_locus`
-(`crates/geom-brep/src/locus.rs`) answers for one alone. A tangency of
+(`crates/geom-brep/src/locus.rs`) answers for one alone. An egg's edge that
+is a ruling of both halves to within the run's ε does import, as the row
+that the two share. A tangency of
 any other pose or pair, and a tangency
 against a spline wall (which the file band reads from the section's
 `Tangent` verdict), has no construction, and refuses
@@ -56,6 +58,11 @@ A fifth, read at
 `66af1522b4fb`,
 `mechanics/foot_contact_switch_v1/step_files/foot_structure.STEP`
 (sha256 `0a8abaa62780`), at `#301`, two tori.
+
+The first of them, a plane tangent to a cone along a ruling, is read as
+the row it is of both walls where the ruling stays clear of the cone's
+apex, and refuses here at edge `#95`, whose ruling ends at the apex: a
+row is certified only clear of a chart's singular points.
 
 ## Two poses our own exports reach (2026-12-23, PR 10224)
 

@@ -48,7 +48,7 @@ use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
 
 mod spheroid;
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any};
 pub(super) use spheroid::{
     mean_to_the_pole as spheroid_mean_to_the_pole, whole_mean as spheroid_whole_mean,
 };
@@ -123,6 +123,9 @@ geom_core::decisions! {
         /// winding together: Positive on its right, Negative on its left,
         /// Zero on it.
         PoleSide,
+        /// Some arc of a seam region's members holds a pole, asked of the
+        /// arcs together.
+        PoleHeld,
         /// A pole's turning about a loop is past a half turn.
         PoleTurning,
         /// An arc is a whole circle.
@@ -392,8 +395,8 @@ pub fn boundary_material_sign<T: Decide>(
 /// - **cone**: the sign of its area against the chart normal, from the
 ///   axial vector area its flux reads ([`cone_material_sign`],
 ///   `ConeFaceRead::AreaSide`);
-/// - **spheroid**: its sphere's, which the stretch between them keeps
-///   ([`spheroid`]);
+/// - **spheroid**: its sphere's, which the stretch between them keeps, for
+///   loops of any plane sections ([`spheroid`]);
 /// - **sphere**: [`sphere_loop_side`] — the sign of the Gauss–Bonnet
 ///   area for a face with holes, the pole-free side of the loop for a
 ///   one-loop face.
@@ -490,9 +493,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
         Surface::EllipticCylinder { frame, section } => {
             super::elliptic::material_sign(surface, &frame, section, loops, band)
         }
-        Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
-            .face(loops, held, band)?
-            .side(band),
+        Surface::Spheroid { frame, radii } => {
+            spheroid::Stretch::of(frame, radii).side(surface, loops, held, band)
+        }
         // As `curved_face_loops`: no closed form for a spline or for an
         // offset description over one.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
@@ -2778,9 +2781,10 @@ fn curved_face_read<T: Decide>(
         Surface::EllipticCylinder { frame, section } => {
             super::elliptic::face(surface, &frame, section, loops, band)
         }
-        Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
-            .face(loops, held, band)?
-            .measure(loops, sense, band),
+        Surface::Spheroid { frame, radii } => {
+            let by = spheroid::Stretch::of(frame, radii);
+            spheroid::face(by, surface, loops, held, sense, band)
+        }
         // The volume/area inventory is closed-form per analytic kind;
         // a spline has no entry and neither does an offset description
         // over one. `Approx` refuses here rather than answer as its
@@ -3829,7 +3833,7 @@ fn cone_generator_miss<T: Decide>(apex: Point3<T>, dir: UnitVec3<T>, e: &LoopEdg
             &geom::Line { origin: near, dir },
             (T::zero(), T::zero()),
             Ruling::Generator {
-                apex,
+                through: apex,
                 g: far.normalize(),
             },
         )
@@ -6353,30 +6357,19 @@ pub fn sphere_region_material_sign<T: Decide>(
     };
     agreed_side(axis, |pole| {
         let p = center + pole * radius;
-        // A pole on any member's arc ([`climb`], [`Answering::Any`]: a
-        // theorem, the boundary holds that pole whichever arc it lies on),
-        // so an arc read in band is kept and refuses only where no other
-        // arc holds the pole.
+        // A pole on any member's arc, whichever: one question, and an arc read
+        // in band refuses only where no other arc holds the pole.
         // any-climb: pin — a_member_arc_holding_the_pole_answers_past_one_in_band
-        let held = climb(
-            Answering::Any,
+        let held = climb_any(
+            SphereFaceRead::PoleHeld,
             region.members.iter().flat_map(|m| &m.arcs),
-            |arc| {
-                Rung::holds(
-                    pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
-                    (),
-                    PropsError::refusal,
-                )
-            },
-        );
-        match held {
-            Climb::Answered { answer, .. } => {
-                answer?;
-                Ok(pole_side(center, radius, arm, pole, one, band)?.map(Sign::flip))
-            }
-            Climb::Passed => Ok(None),
-            Climb::Undecided(e) => Err(e),
+            |arc| pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
+            PropsError::refusal,
+        )?;
+        if !held {
+            return Ok(None);
         }
+        Ok(pole_side(center, radius, arm, pole, one, band)?.map(Sign::flip))
     })
 }
 

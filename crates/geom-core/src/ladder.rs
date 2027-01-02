@@ -68,7 +68,7 @@
 use crate::decision::{Decision, Escalation, Names};
 use crate::descent::Capped;
 use crate::k_stats::{
-    Answered, AttemptEnd, CandidateRead, Detached, Magnitude, SearchSite, ask,
+    Answered, AttemptEnd, CandidateRead, Detached, Magnitude, SearchSite, ask, ask_found,
     decide_magnitude_reported, decide_reported, detached, note_unsettled, read_candidate, splice,
     splice_superseded, unshown_in,
 };
@@ -759,23 +759,18 @@ pub fn climb_any_found<I, A, E>(
     standing: impl Fn(&E) -> Result<Refusal, Aborts>,
 ) -> Result<Option<A>, E> {
     let caller = std::panic::Location::caller();
-    let mut found = None;
-    let any = yes_or_no(name, || {
+    let readings = || {
         let climbed = climb_from(caller, Answering::Any, items, |item| match finds(item) {
             Ok(Some(what)) => Rung::Answers(Ok(what)),
             Ok(None) => Rung::Passes,
             Err(e) => Rung::refused(e, &standing, Err),
         });
         match climbed {
-            Ok((_, held)) => {
-                found = Some(held?);
-                Ok(true)
-            }
-            Err(kept) => kept.refusal().map_or(Ok(false), Err),
+            Ok((_, held)) => held.map(Some),
+            Err(kept) => kept.refusal().map_or(Ok(None), Err),
         }
-    })?;
-    debug_assert_eq!(any, found.is_some());
-    Ok(found)
+    };
+    ask_found(name, readings, |_| AttemptEnd::Unread)
 }
 
 /// **Whether every one of `items` holds**: [`climb_any`]'s dual. An item
@@ -912,11 +907,15 @@ impl Run {
     /// ([`climb_agreeing`]). At a point it may, whatever the rung was kept on:
     /// no other member could decide it otherwise.
     fn passed(&self, at_a_point: bool) -> bool {
-        let left = &self.log.recorded().escalations;
+        let log = self.log.recorded();
         match self.left {
             Left::Decided => true,
             Left::InBand | Left::Limit if at_a_point => true,
-            Left::InBand => !left.is_empty() && left.iter().all(|left| left.source.terminal_sliver),
+            Left::InBand => {
+                let open = log.left_open();
+                (open.escalated.is_some() && !open.on_no_margin())
+                    && (log.escalations.iter()).all(|left| left.source.terminal_sliver)
+            }
             Left::Limit => false,
         }
     }
@@ -1067,7 +1066,8 @@ pub struct Disagree<A> {
 /// which is that member's [`Disagree`], and a leaf that answered would certify
 /// past it. Over an enclosing scalar `T` the rung's own record shows it, where
 /// the rung was kept in band and all it left undecided are terminal slivers
-/// ([`Indeterminate::terminal_sliver`]).
+/// ([`Indeterminate::terminal_sliver`]), with nothing left open on no margin
+/// beside them ([`LeftOpen::on_no_margin`](crate::k_stats::LeftOpen::on_no_margin)).
 ///
 /// **At a point there are no other members, and any decided rung answers past
 /// every kept one**, whatever it was kept on. A reading that is no number is no
@@ -2013,11 +2013,11 @@ mod tests {
         assert_eq!(unsettled.into_rung::<()>(), Rung::Unsettled("unsettled"));
     }
 
-    /// **An agreeing ladder answers past a rung that every member leaves
-    /// undecided, and past no other** ([`super::climb_agreeing`]): beside one
-    /// reading on the line, a second in band throughout, one in band at some
-    /// members and past it at others, one kept on no margin, and one that is
-    /// no number.
+    /// **Over a box an agreeing ladder answers past a rung that every member
+    /// leaves undecided, and past no other, and at a point past any**
+    /// ([`super::climb_agreeing`]): beside one reading on the line, a second in
+    /// band throughout, one in band at some members and past it at others, one
+    /// kept on no margin, and one that is no number.
     #[test]
     fn an_agreeing_ladder_answers_past_a_rung_in_band_throughout() {
         use super::climb_agreeing;
@@ -3237,6 +3237,40 @@ mod agreeing_rows {
             .map_err(|_| ())
         });
         assert!(over.0 != Ok(Some(Sign::Negative)) || !over.1, "{over:?}");
+    }
+
+    /// **A sliver beside something open on no margin**: a candidate left unread
+    /// or a question that ended on none may be decided at a member, against the
+    /// rung that answered. With neither, the rung is in band at every member
+    /// and is passed.
+    #[test]
+    fn a_rung_in_band_beside_something_open_on_no_margin_is_not_passed() {
+        const SEARCH: crate::k_stats::SearchSite =
+            crate::k_stats::SearchSite::new("a_rungs_search", "the test's search in a rung");
+        let over = |beside: fn()| {
+            said(|| {
+                climb_agreeing::<Interval, _, _, _>(
+                    [Asked::A, Asked::B],
+                    |name| match name {
+                        Asked::A => Rung::Answers(Sign::Negative),
+                        Asked::B => {
+                            let at = Interval::from_bounds(4e-9, 6e-9);
+                            let _ = crate::k_stats::decide(name, Margin::of(at), band());
+                            beside();
+                            Rung::InBand("in band")
+                        }
+                    },
+                    |a, b| a == b,
+                )
+                .map_err(|_| ())
+            })
+            .0
+        };
+        assert_eq!(over(|| {}), Ok(Some(Sign::Negative)));
+        assert_eq!(over(crate::k_stats::unanswered), Ok(None));
+        let unread =
+            || crate::k_stats::read_candidate(SEARCH, [0, 1], || (CandidateRead::Unread, ()));
+        assert_eq!(over(unread), Ok(None));
     }
 
     /// **No rung answers and one is kept on no margin**: the caller may go on

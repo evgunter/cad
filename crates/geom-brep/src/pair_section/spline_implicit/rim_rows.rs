@@ -453,12 +453,12 @@ fn a_shallow_tangent_end_is_cut_past_its_box() {
 }
 
 /// **An angle the kernel cannot bound is not the faces' fault**: a wall
-/// crossing at 0.23° all along the rim, a fiftieth of [`LEAN`]'s slope,
+/// crossing at 0.06° all along the rim, a two hundredth of [`LEAN`]'s slope,
 /// refuses at 1e-6 beside the sphere and the cone on the tube's bound, the
 /// enclosure there being loose, and the refusal of an edge the kernel built
 /// ends in the kernel's limit. Under a finer band, whose tubes are
 /// narrower, the same walls certify. Turning the pair changes neither
-/// answer, and a wall crossing at 11° certifies turned or not.
+/// answer, and a wall crossing at 11° or 0.23° certifies turned or not.
 #[test]
 fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
     let axis = geom_core::UnitVec3::new(
@@ -472,9 +472,11 @@ fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
             continue;
         }
         for by in [RigidMotion::identity(), turn] {
-            let steep = read(&rim, [LEAN; 3], &by);
-            assert!(steep.is_ok(), "{} at 11°: {steep:?}", rim.what);
-            let got = read(&rim, [0.02 * LEAN; 3], &by);
+            for part in [1.0, 0.02] {
+                let steep = read(&rim, [part * LEAN; 3], &by);
+                assert!(steep.is_ok(), "{} at {part}: {steep:?}", rim.what);
+            }
+            let got = read(&rim, [0.005 * LEAN; 3], &by);
             if band().zero() < 1e-7 {
                 assert!(got.is_ok(), "{}: {got:?}", rim.what);
                 continue;

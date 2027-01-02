@@ -1971,7 +1971,10 @@ fn a_traced_boss_rewritten_with_a_named_step_kept_is_admitted() {
             .into(),
         ),
     );
-    let (doc, _shell) = fixture::insert(scene.doc, Node::shell(scene.boss, len(0.01), vec![wall]));
+    let (doc, _shell) = fixture::insert(
+        scene.doc,
+        Node::shell(scene.boss, len(0.01), crate::fixture::flat(vec![wall])),
+    );
     let mut steps = boss_steps();
     steps[5] = ProgramStep::LineTo(ProgramTarget::Point(len2([REACH, 0.9 * BACK])));
     let applied = doc
