@@ -2,11 +2,12 @@
 id: line-torus-coefficients-lose-a-shallow-crossing-to-their-formation
 kind: issue
 title: line_torus_roots forms p, q̂ and s with cancellation at a large torus, and the ladder certifies Miss on a shallow in-band crossing the formation lost
-status: open
+status: spec
 opened: 2026-11-25
-priority: P2
-cost: M
+priority: P1
+cost: H
 refs: [ray-torus-count-certifies-on-an-uncharged-discriminant, the-half-angle-ladder-certifies-in-band-configurations]
+branch: oneround/torus-root-count
 ---
 
 
@@ -74,3 +75,16 @@ as it was: the move is rounding-level, the cancellation this row names
 (`M = m + R² − r²` and `m − n²` at `R²` and `R⁴`) is untouched by it, and
 it moved `sweep`'s `bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring`
 onto a reading of the ring. The row stands as filed.
+
+## 2027-01-02: a wrong answer, past the band
+
+Moved here from INSIDE and raised to P1. The misses are not only in band. On
+lines aimed 0.9 to 30 `Kε` inside the tube beside a random tangent point, at the
+least ε (1.37e-12) and `R` = 300 m, `line_torus_roots` certifies `Miss` on 2,135
+of 40,000 at R/r 1e3 to 1e5, on 3,788 at 1e5 to 1e7 and on 20 at 10 to 1e3. At
+1e-9, and on rings of 1.5 m and 10 mm, it did so on none. Most other such lines
+are refused, since the quartic's band at a repeated root is as wide as
+`√(Kε·(R + r))`: 85 in 100 at R/r 1e3 to 1e5.
+
+`oneround/torus-root-place` reads each crossing's place on the line's own
+distance to the tube, and takes the count from the quartic still.

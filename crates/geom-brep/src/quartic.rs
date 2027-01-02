@@ -301,7 +301,7 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 /// sign certifies is the coefficients' own; where `Δ` or `D` overflows
 /// both are poison and rung 1 escalates. What the coefficients' formation lost is
 /// the caller's
-/// (`work/inside/line-torus-coefficients-lose-a-shallow-crossing-to-their-formation.md`).
+/// (`work/oneround/line-torus-coefficients-lose-a-shallow-crossing-to-their-formation.md`).
 ///
 /// # The ladder, rung by rung
 ///
