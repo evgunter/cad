@@ -14,6 +14,8 @@ test_utils::gated_to![
     "crates/topo/src/census/depth_gap.rs",
     "crates/topo/src/census/face_pair.rs",
     "crates/topo/src/boolean/reduce.rs",
+    "crates/sweep/tests/screw_walls_cut_square.rs",
+    "crates/sweep/tests/sections_swept_along_a_screw.rs",
 ];
 
 use core::f64::consts::{PI, TAU};
@@ -350,17 +352,71 @@ fn any_gap(rng: &mut fuzz::Rng) -> f64 {
     }
 }
 
-/// Whether the Boolean says that `a` and `b` hold nothing in common, which two
-/// that share a point deeper than `gap` under nought never do.
-fn judge(what: &str, gap: f64, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> bool {
-    let said = topo::intersect(a, b, tol());
+/// How far from its axis a thread reaches at the azimuth `by` and height `h`,
+/// by its outline.
+pub(super) fn reach((slide, hand): (f64, f64), by: f64, h: f64) -> f64 {
+    let phase = ((h - slide) / P - hand * by / TAU).rem_euclid(1.0);
+    let down = if phase <= 0.125 {
+        0.0
+    } else if phase <= 0.4375 {
+        (phase - 0.125) / 0.3125
+    } else if phase <= 0.6875 {
+        1.0
+    } else {
+        (1.0 - phase) / 0.3125
+    };
+    R - DEPTH * down
+}
+
+/// Where `q` stands about the axis of `pose`: how far off it, and how far a
+/// thread over `[0, TURNS]` climbs that begins as `begun` reaches there, nought
+/// past its ends.
+fn beside_the_outline(pose: &Pose, begun: (f64, f64), q: Point3<f64>) -> (f64, f64) {
+    let q = q - pose.o;
+    let (x, y, h) = (q.dot(pose.u), q.dot(pose.v), q.dot(pose.w));
+    let within = (0.0..=TURNS * P).contains(&h);
+    let reach = if within {
+        reach(begun, y.atan2(x), h)
+    } else {
+        0.0
+    };
+    (x.hypot(y), reach)
+}
+
+fn volume(body: &AtRestBody<f64>) -> f64 {
+    let at = topo::test_support::pinned_resolution(tol());
+    let read = topo::mass_properties(body, tol(), at).unwrap();
+    let (lo, hi) = (read.met().unwrap().enclosure().volume.unwrap()).pair();
+    f64::midpoint(lo, hi)
+}
+
+/// Whether the Boolean says that `a` and `part` hold nothing in common, which
+/// two that share a point, `gap` under nought, never do. Where it says that
+/// they share something, with no edge of one met by the other, that is all of
+/// the part: each vertex of it is `inside` the thread's own outline.
+fn judge(
+    what: &str,
+    gap: f64,
+    a: &AtRestBody<f64>,
+    part: &AtRestBody<f64>,
+    inside: impl Fn(Point3<f64>) -> bool,
+) -> bool {
+    let said = topo::intersect(a, part, tol());
     let replay = fuzz::replay();
     match said {
         Ok(BooleanResult::Empty) => {
             assert!(gap > 0.0, "{what}, {gap:e} m: said to be clear. {replay}");
             true
         }
-        Ok(BooleanResult::Body(_)) => panic!("{what}, {gap:e} m: holds a body. {replay}"),
+        Ok(BooleanResult::Body(shared)) => {
+            let (got, all) = (volume(&shared.body), volume(part));
+            let held = part.vertex_points().all(|(_, q)| inside(q));
+            assert!(
+                held && (got - all).abs() <= 1.0e-6 * all,
+                "{what}, {gap:e} m: {got:e} of {all:e}. {replay}"
+            );
+            false
+        }
         Err(_) => false,
     }
 }
@@ -408,7 +464,10 @@ fn nothing_that_reaches_into_a_crest_is_said_to_be_clear() {
                     ("a thread", other.thread(begun, (0.0, TURNS * P)))
                 }
             };
-            clear[round % 4] += usize::from(judge(what, gap, &thread, &part));
+            clear[round % 4] += usize::from(judge(what, gap, &thread, &part, |q| {
+                let (off, reach) = beside_the_outline(&pose, begun, q);
+                off < reach
+            }));
         }
     }
     println!("clear: {clear:?}");
@@ -484,7 +543,10 @@ fn nothing_that_reaches_into_a_root_is_said_to_be_clear() {
                     }),
                 )
             };
-            clear[round % 2] += usize::from(judge(what, gap, &die.body, &part));
+            clear[round % 2] += usize::from(judge(what, gap, &die.body, &part, |q| {
+                let (off, reach) = beside_the_outline(&pose, begun, q);
+                (reach..4.0 * MM).contains(&off) && reach > 0.0
+            }));
         }
     }
     println!("clear: {clear:?}");
