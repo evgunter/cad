@@ -2,8 +2,9 @@
 id: a-test-binary-run-by-hand-below-the-least-tolerance-passes-at-the-default
 kind: issue
 title: A test binary run by hand, or by cargo test, at a tolerance the kernel does not admit passes at the default one without a word
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: E
 branch: ssi/no-tolerance-fallback
@@ -31,3 +32,11 @@ suite's `all.rs` runs first, or the test-support feature of geom-core.
 
 **Done when** `cargo test` at an ε the kernel refuses fails, and names the
 least one.
+
+## Closed (2026-12-26)
+
+`cargo test`, a test binary run by hand and nextest all stop at the first
+`Tol::witness`, whose panic names the variable, its text and the least ε.
+The nextest setup script (`scripts/admitted-eps.py`) is retired: it
+restated the kernel's rule beside it, for one of the ways to run a test,
+and could not say what the kernel says at another K.

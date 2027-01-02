@@ -26,6 +26,8 @@ pncad = { path = "$checkout/crates/pncad" }
 
 [features]
 older-kernel = []
+older-tolerance = []
+older-paths = []
 
 [profile.release]
 opt-level = 1
@@ -36,4 +38,8 @@ TOML
 # `topo::finish` door; scenes.rs finishes through the at-rest gate there.
 features=()
 grep -q "pub fn finish<" "$checkout/crates/topo/src/finish.rs" 2>/dev/null || features=(--features older-kernel)
+# One with no `Tol::try_witness` gives a program its tolerance by `Tol::witness`.
+grep -q "pub fn try_witness" "$checkout/crates/geom-core/src/tolerance.rs" || features+=(--features older-tolerance)
+# One whose chains open with `Open.at` has no `start` in the prelude.
+grep -Eq "(^|[ {,])start,$" "$checkout/crates/pncad/src/prelude.rs" || features+=(--features older-paths)
 cargo run --release --manifest-path "$crate/Cargo.toml" "${features[@]}" -- "$2" "$3" "$4"
