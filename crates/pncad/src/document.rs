@@ -668,6 +668,13 @@ pub use editor_core::{
 // name. A module, so its arms keep their names (`pose::PoseDef::Plane`).
 pub use editor_core::pose;
 pub use topo::coincidence;
+// What a claim about a mould answers: whether a body releases, and
+// whether faces have a least draft, each with the evidence it was
+// decided on.
+pub use editor_core::mould::{
+    ClaimedFace, DraftShort, DraftVerdict, LeastDraftRefusal, ReleaseUndercut, ReleaseUnproven,
+    ReleaseVerdict,
+};
 pub use topo::{OpenFaces, Opening, OpeningMode};
 
 // The profile description node type and its document alias, plus the
