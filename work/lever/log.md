@@ -193,3 +193,15 @@ no test has run on it. The line hinge starts stacked on it
 (`session_01EdpJs4SSDyZTWj1tW1zqj5`), with a survey first, since PR 10868 took
 away most of what PR 10486 was for. PR 12467 (the key rows) is read and merges
 when its gate is green.
+
+## 2027-01-02, 15:20Z: two Opus reviewers on a hard unit, with no draw and no row
+
+Ev on PR 12461 (15:12Z): "opus, close the experiment, and always dual-review hard
+changes". So PRs 10741 and 12468, the pipes, the faces and the hinge get two
+current Opus reviewers at once, and none owes a row. PR 10741's lost first review
+is replaced by a fresh one, with nothing to record. `PR-10639.md` under
+`docs/opus-first-log/rows/` goes from the integration branch with its next
+merge of main (ONEROUND's note).
+
+PR 12468 (the pen) is open and not yet frozen. Its text on PATHS-DESIGN only says how
+the tip's position is held, and the general rule stands in `pose.rs`.
