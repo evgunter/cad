@@ -123,6 +123,38 @@ fn a_held_window_records_what_every_member_records() {
     tally.holds_beside("first_held", 150);
 }
 
+/// **A window that touches the wall inside its face is held at its first
+/// piece, over a box as wide as the window**, and no piece is cut. Red where
+/// the walk halves a piece whose middle may itself be a meeting on the face:
+/// hundreds of pieces, for the one answer.
+#[test]
+fn a_window_on_the_face_is_held_at_its_first_piece() {
+    use crate::boolean::carrier_touch::CarrierTouchRead;
+    let tol = Tol::witness();
+    let (body, face) = patch::<Interval>();
+    let surface = CylFrame::canonical(1.0).surface::<Interval>(tol);
+    let l = Interval::from_f64;
+    for half in [0.0, 1e-6, 1e-3] {
+        let slid = Interval::from_bounds(-half, half);
+        let touch = Point3::new(l(0.7).cos() + slid, l(0.7).sin(), l(0.5));
+        let along = Vec3::new(-l(0.7).sin(), l(0.7).cos(), l(0.0));
+        let line = geom::Curve3::line(touch - along * l(0.3), geom_core::UnitVec3::along(along));
+        let span = geom_brep::curve_pair::Span::new(&line, (l(0.0), l(0.6)));
+        let window = (l(0.3 - 1e-3), l(0.3 + 1e-3));
+        let frame = geom_core::k_stats::Bracket::open();
+        let band = members::band(tol);
+        let off = window_off_face(&body, face, &surface, &span, window, band);
+        assert!(matches!(off, Ok(false)), "±{half:e}: {off:?}");
+        let read = frame.finish();
+        let names = read.verdicts.iter().map(|v| v.predicate);
+        let pieces = names
+            .chain(read.escalations.iter().map(|e| e.predicate()))
+            .filter(|&name| name == CarrierTouchRead::PieceClear.erased())
+            .count();
+        assert!(pieces <= 1, "±{half:e}: {pieces} pieces");
+    }
+}
+
 /// Whether the window `(a, b)` of the [`line`] at `pose` is off the wall, whose
 /// trim runs over azimuth `[0, 1.5]`.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls window_off_face, which

@@ -109,3 +109,51 @@ fn the_walk_past_a_shared_end_shows_a_pair_apart_over_a_box() {
         assert_eq!(shown, [true; 2], "{span:?}");
     }
 }
+
+/// **Two parts of one spline stand apart past the cut between them, known to a box of any
+/// width**: a cut is one point of one curve ([`Span::ending_at_cut`]), so neither part
+/// runs past the other there by the width of the box. `topo` reads an edge against itself
+/// so.
+///
+/// Red where the cut is read from the numbers: from a hundred zeros up the box is then
+/// wider than what a part runs on by within the escalation.
+#[test]
+fn two_parts_of_a_boxed_spline_stand_apart_past_their_cut() {
+    let k = Interval::from_f64;
+    let spans = 6;
+    let knots: Vec<f64> = [0.0; 3]
+        .into_iter()
+        .chain((0..=spans).map(f64::from))
+        .chain([f64::from(spans); 3])
+        .collect();
+    let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+    for wide in [0.0, 100.0 * band().zero(), 1e-5, 1e-3] {
+        let boxed = |x: f64| Interval::from_bounds(x - wide, x + wide);
+        // Three quarters of a turn, the radius in and out by a fiftieth.
+        let net = (0..spans + 3)
+            .map(|i| {
+                let a = 4.5 * f64::from(i) / f64::from(spans + 2);
+                let r = 1.0 + 0.02 * (5.0 * a).sin();
+                Point3::new(boxed(r * a.cos()), boxed(r * a.sin()), k(0.0))
+            })
+            .collect();
+        let knots = geom_core::spline::Knots::from(knots.clone()).fixture_at(k);
+        let weights = vec![k(1.0); 9];
+        let curve = geom::NurbsCurve3::new(knots, net, weights).unwrap();
+        let curve = Curve3::Nurbs(std::sync::Arc::new(curve));
+        let whole = Span::new(&curve, (k(0.0), k(f64::from(spans))));
+        let parts = super::parts_that_run_on(&whole, band()).unwrap();
+        assert!(parts.len() > 2, "premise: cut more than once, ±{wide:e}");
+        for pair in parts.windows(2) {
+            let before = Span::new(&curve, pair[0]).ending_at_cut(SpanEnd::Stop);
+            let after = Span::new(&curve, pair[1]).ending_at_cut(SpanEnd::Start);
+            let cut = [(SpanEnd::Stop, SpanEnd::Start)];
+            let up = Some(Vec3::new(k(0.0), k(0.0), k(1.0)));
+            assert!(
+                super::apart_past_ends(&before, &after, &cut, up, band()),
+                "±{wide:e}, at the cut {:?}",
+                pair[0].1
+            );
+        }
+    }
+}

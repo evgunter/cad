@@ -205,34 +205,3 @@ fn p5_reported_residual_dominates_measured_deviation() {
         "measured deviation {worst:e} exceeds certified residual {residual:e}"
     );
 }
-
-/// P6 — a double-wound closed carrier (two full turns, six 120-degree
-/// spans covering the circle twice): documents the promotion outcome.
-#[test]
-fn p6_double_wound_circle_outcome() {
-    let radius = 0.005f64;
-    let tau = core::f64::consts::TAU;
-    let mut control = Vec::new();
-    let mut weights = Vec::new();
-    for k in 0..13 {
-        let on = k % 2 == 0;
-        let theta = 2.0 * tau * (k as f64) / 12.0;
-        let r = if on { radius } else { radius * 2.0 };
-        control.push(Point3::new(r * theta.cos(), r * theta.sin(), 0.0));
-        weights.push(if on { 1.0 } else { 0.5 });
-    }
-    let mut kv = vec![0.0, 0.0, 0.0];
-    for k in 1..6 {
-        kv.push(f64::from(k));
-        kv.push(f64::from(k));
-    }
-    kv.extend([6.0, 6.0, 6.0]);
-    let knots = KnotVector::clamped(kv, 2).unwrap();
-    let curve = NurbsCurve3::new(knots, control, weights).unwrap();
-    match recognize(&curve, crate::interpret::FileBand::test(EPS_IN)) {
-        CurveRecognition::Promoted { residual, .. } => {
-            eprintln!("P6: double-wound circle PROMOTES (residual {residual:e})");
-        }
-        other => eprintln!("P6: double-wound circle does not promote: {other:?}"),
-    }
-}

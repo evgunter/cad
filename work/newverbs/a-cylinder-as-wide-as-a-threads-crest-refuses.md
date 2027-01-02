@@ -2,7 +2,7 @@
 id: a-cylinder-as-wide-as-a-threads-crest-refuses
 kind: unit
 title: A shank or a blank exactly as wide as the thread refuses
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: H

@@ -19,7 +19,7 @@ use crate::expr::Unlowered;
 use crate::expr::{Dimension, DimensionError, Expr, ExprPath};
 use crate::formula::{Formula, FreshFault, LowerFault, NameFault, SlotRoot};
 use crate::meta::{MetaValue, MetaVersionError};
-use crate::names::{EntityKind, ProfileEdgeRef};
+use crate::names::EntityKind;
 use crate::node::{
     AssertionBoundFault, Node, RecipeNodeId, SlotDimension, SlotDimensionFault, SlotId, StableName,
     StepId,
@@ -262,8 +262,8 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
     SetProgram {
         /// The profile node whose program is replaced.
         node: RecipeNodeId,
-        /// The whole new program, outer loop first then holes in
-        /// description order — every loop stated in full.
+        /// The whole new program, its loops in any order, every loop
+        /// stated in full.
         loops: Vec<crate::program::LoopEntry<Formula>>,
         /// Per new loop, per step in program order: the id of the old
         /// step it keeps, or `None` for a new step.
@@ -4153,6 +4153,9 @@ pub enum BoundShapeFault {
     NotAnAssertion,
     /// A band, over a value: only a clearance's bounds have two ends.
     BandOverValue,
+    /// The claim has no choice of bound: that a body releases has none, and
+    /// a least draft is a least.
+    OneShape,
     /// The shape the claim already has. Refused rather than recorded,
     /// so a log's shape edit always moved a shape
     /// ([`EditError::LabelUnchanged`]'s twin).
@@ -5045,11 +5048,15 @@ impl EditError {
                         slot.agree("reads", "read")
                     )
                 )?;
+                let numbered: Vec<String> = (0..)
+                    .zip(ports.iter())
+                    .map(|(at, port): (usize, _)| format!("{at} for its {port}"))
+                    .collect();
                 tail.recourse(
                     f,
                     format_args!(
-                        "name the port the {seat_said} {}",
-                        slot.agree("reads", "read")
+                        "read one output, by the node and a port: {}",
+                        numbered.join(", ")
                     ),
                 )
             }
@@ -6285,6 +6292,20 @@ impl EditError {
             }
             Self::BoundShape {
                 node,
+                fault: BoundShapeFault::OneShape,
+            } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " claims a release or a least draft, which has no choice of bound"
+                )?;
+                tail.recourse(
+                    f,
+                    format_args!("aim the bound's shape at a claim about a value or a clearance"),
+                )
+            }
+            Self::BoundShape {
+                node,
                 fault: BoundShapeFault::Unchanged { shape },
             } => {
                 say!(f, by.mention(node), "'s bound is already ", shape.words())?;
@@ -6757,6 +6778,8 @@ pub enum Took {
     /// The pieces the name names were kept and drawn, and the corner it
     /// names became a station inside a run.
     Corner,
+    /// The step the name names was kept, and another step opens its loop.
+    Region,
     /// A read was re-pointed, and the node that minted the name is no
     /// longer upstream of the node that carries it.
     Reach,
@@ -6796,6 +6819,9 @@ impl Took {
                         "kept the pieces it names but continued one into the other at the \
                          corner it names",
                     ),
+                    Took::Region => {
+                        f.write_str("kept the step it names but opened its loop with another")
+                    }
                     Took::Reach => say!(
                         f,
                         "re-pointed a read past ",
@@ -7260,18 +7286,15 @@ impl Reshaped {
     /// construction (N1, "Undrawn pieces vanish rather than alias") or
     /// a `circle_split` count dropped, is [`Took::Piece`]; a run it
     /// joined or broke with every piece still drawn, [`Took::Run`]; a
-    /// corner it made a station inside a run, [`Took::Corner`]. `None`
+    /// corner it made a station inside a run, [`Took::Corner`]; a step
+    /// that opened its loop and no longer does, [`Took::Region`]. `None`
     /// where it took nothing: what the name denotes is still drawn,
     /// or never was in the old partition.
     fn took(&self, spelled: &crate::names::SpelledIds) -> Option<Took> {
         spelled
             .referents
             .iter()
-            .filter(|r| {
-                r.pieces()
-                    .iter()
-                    .all(|p| p.step().is_some_and(|s| self.kept.contains(&s)))
-            })
+            .filter(|r| r.steps().iter().all(|s| self.kept.contains(s)))
             .filter(|r| self.before.denotes(r) && !self.after.denotes(r))
             .map(|r| {
                 if r.pieces().iter().any(|p| {
@@ -7282,6 +7305,8 @@ impl Reshaped {
                     Took::Piece
                 } else if matches!(r, crate::names::Referent::Wall(_)) {
                     Took::Run
+                } else if matches!(r, crate::names::Referent::Region(_)) {
+                    Took::Region
                 } else {
                     Took::Corner
                 }
@@ -7503,7 +7528,8 @@ pub struct Applied<P> {
 /// - A [`Maintenance::StrandedAppearance`] survives when the store
 ///   still holds its key.
 /// - A strand of what a reshaping took from kept steps
-///   ([`Took::Piece`], [`Took::Run`], [`Took::Corner`]) survives only
+///   ([`Took::Piece`], [`Took::Run`], [`Took::Corner`],
+///   [`Took::Region`]) survives only
 ///   where the start document's structure draws what the name denotes
 ///   and the end document's does not: a later reshaping that draws it
 ///   again takes the strand back, and a name that denoted something
@@ -7627,7 +7653,8 @@ fn redrawn<P: crate::program::ProfilePayload>(
         return false;
     };
     let draws = |doc: &Doc<P>| drawn(doc, &doc.spells(carrier.name()));
-    matches!(took, Took::Piece | Took::Run | Took::Corner) && (draws(end) || !draws(start))
+    matches!(took, Took::Piece | Took::Run | Took::Corner | Took::Region)
+        && (draws(end) || !draws(start))
 }
 
 /// **Whether `doc`'s structure draws everything a name denotes of a
@@ -7647,12 +7674,12 @@ fn drawn<P: crate::program::ProfilePayload>(
                 let Node::Profile(program) = node else {
                     return false;
                 };
-                let holds = |piece: &ProfileEdgeRef| {
+                let holds = |step: &StepId| {
                     program
                         .step_ids()
-                        .is_some_and(|ids| ids.iter().flatten().any(|id| Some(*id) == piece.step()))
+                        .is_some_and(|ids| ids.iter().flatten().any(|id| id == step))
                 };
-                referent.pieces().iter().all(holds)
+                referent.steps().iter().all(holds)
                     && program
                         .partition()
                         .is_ok_and(|partition| partition.denotes(referent))
@@ -12276,7 +12303,7 @@ fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
     let Node::Assertion(claim) = held else {
         return Err(refused(BoundShapeFault::NotAnAssertion));
     };
-    if claim.shape() == shape {
+    if claim.shape() == Some(shape) {
         return Err(refused(BoundShapeFault::Unchanged { shape }));
     }
     let bounds = match claim {
@@ -12287,6 +12314,9 @@ fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
             return Ok(Vec::new());
         }
         crate::measure::Claim::Clearance { bounds, .. } => bounds.clone(),
+        crate::measure::Claim::Releases { .. } | crate::measure::Claim::LeastDraft { .. } => {
+            return Err(refused(BoundShapeFault::OneShape));
+        }
     };
     let (reshaped, dropped) = bounds.reshaped(shape);
     for (end, var) in dropped {

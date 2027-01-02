@@ -133,8 +133,19 @@ fn gap(
 }
 
 /// An extrude's cap, read where its copy holds it.
-fn cap(copy: RecipeNodeId, of: RecipeNodeId, end: CapEnd) -> SitedRef {
-    SitedRef::new(copy, fname(of, RoleSeg::Cap(end)))
+fn cap(
+    doc: &editor_core::ProfileDoc,
+    copy: RecipeNodeId,
+    of: RecipeNodeId,
+    end: CapEnd,
+) -> SitedRef {
+    SitedRef::new(
+        copy,
+        fname(
+            of,
+            editor_core::test_support::cap_role(doc, of, end, geom_core::Tol::witness()),
+        ),
+    )
 }
 
 // ---- Row 11: a contact is one finding ----
@@ -224,7 +235,10 @@ fn a_contacts_cells_are_named_in_each_copys_own_table() {
 #[test]
 fn a_contact_is_quiet_under_its_gap_and_nothing_else() {
     let (doc, big, small, p, q) = stacked("s5c-contact-quiet", 0.0);
-    let (top, bottom) = (cap(p, big, CapEnd::End), cap(q, small, CapEnd::Start));
+    let (top, bottom) = (
+        cap(&doc, p, big, CapEnd::End),
+        cap(&doc, q, small, CapEnd::Start),
+    );
     let rim = SitedRef::new(
         q,
         crate::fixture::rim_edge(
@@ -305,8 +319,8 @@ fn a_gap_whose_cells_parted_is_violated_and_there_is_no_row() {
     let (doc, big, small, p, q) = stacked("s5c-contact-parted", 0.01);
     let (doc, assertion) = gap(
         &doc,
-        &cap(p, big, CapEnd::End),
-        &cap(q, small, CapEnd::Start),
+        &cap(&doc, p, big, CapEnd::End),
+        &cap(&doc, q, small, CapEnd::Start),
         AssertionRelation::Equal,
         0.0,
     );
@@ -345,8 +359,8 @@ fn a_flush_pair_is_quiet_under_its_gap() {
     let (doc, q) = in_world(doc, b, &editor_core::test_support::shift([1.0, 0.0, 0.0]));
     let (doc, assertion) = gap(
         &doc,
-        &cap(p, a, CapEnd::End),
-        &cap(q, b, CapEnd::End),
+        &cap(&doc, p, a, CapEnd::End),
+        &cap(&doc, q, b, CapEnd::End),
         AssertionRelation::Equal,
         0.0,
     );
@@ -405,7 +419,10 @@ fn resting(rest: Rest) -> (ProfileDoc, SitedRef, SitedRef) {
         Rest::Edge => ename(prism, RoleSeg::LateralEdge(apex)),
         Rest::Vertex => vname(prism, RoleSeg::CapVertex(CapEnd::End, apex)),
     };
-    let top = fname(block, RoleSeg::Cap(CapEnd::End));
+    let top = fname(
+        block,
+        editor_core::test_support::cap_role(&doc, block, CapEnd::End, geom_core::Tol::witness()),
+    );
     (doc, SitedRef::new(p, top), SitedRef::new(q, cell))
 }
 
@@ -463,7 +480,10 @@ fn a_vertex_and_an_edge_on_a_face_are_quiet_under_their_gap() {
 #[test]
 fn a_gap_across_two_spaces_is_refused() {
     let (doc, big, small, p, q) = stacked("s5c-gap-spaces", 0.0);
-    let (top, bottom) = (cap(p, big, CapEnd::End), cap(q, small, CapEnd::Start));
+    let (top, bottom) = (
+        cap(&doc, p, big, CapEnd::End),
+        cap(&doc, q, small, CapEnd::Start),
+    );
     let across = MeasurePrimitive::Gap {
         outer: top.clone(),
         inner: bottom.clone(),
@@ -1244,7 +1264,15 @@ fn a_gap_over_a_pick_of_the_piece_quiets_its_contact() {
         let (doc, rest) = in_world(doc, cap, &editor_core::test_support::shift([0.0, 0.0, 1.0]));
         let picked = piece(bolt, plate);
         let piece_var = doc.output(picked, 0).expect("a piece");
-        let top = fname(picked, RoleSeg::Cap(CapEnd::End));
+        let top = fname(
+            picked,
+            editor_core::test_support::cap_role(
+                &doc,
+                picked,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        );
         let (doc, measure) = crate::fixture::measure_node(
             &doc,
             MeasurePrimitive::Gap { outer: 0, inner: 1 },
@@ -1255,7 +1283,15 @@ fn a_gap_over_a_pick_of_the_piece_quiets_its_contact() {
                 ),
                 Operand::select(
                     Operand::Node(rest),
-                    vec![fname(cap, RoleSeg::Cap(CapEnd::Start))],
+                    vec![fname(
+                        cap,
+                        editor_core::test_support::cap_role(
+                            &doc,
+                            cap,
+                            CapEnd::Start,
+                            geom_core::Tol::witness(),
+                        ),
+                    )],
                 ),
             ],
         );

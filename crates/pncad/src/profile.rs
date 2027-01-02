@@ -117,8 +117,8 @@ pub use ::profile::{
 pub use ::profile::{
     ArcCheck, BlendArc, ContactKind, DecidedJoint, EllipseCheck, EscalationSite, FilletLeg,
     FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, PairUnread,
-    ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment,
-    ValueNotAPoint,
+    ProfileError, RegionLoops, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
+    ValidatedRegion, ValidatedSegment, ValueNotAPoint,
 };
 // A line's director and signed length, which `SegmentKind::Line` and
 // `ConstructedSegment::Line` hold: a caller reading a validated or a

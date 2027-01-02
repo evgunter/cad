@@ -326,7 +326,11 @@ fn a_leg_onto_a_flat_trace_is_placed_or_refused() {
             let ValuePayload::Profile(p) = &ev.value(profile).expect("a value").payload else {
                 panic!("a profile")
             };
-            let off = p.validated.loops()[0]
+            let off = p
+                .validated
+                .loops()
+                .next()
+                .unwrap()
                 .segments()
                 .iter()
                 .map(|s| (s.start.x - x).abs())
