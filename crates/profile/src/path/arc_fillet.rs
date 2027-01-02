@@ -49,7 +49,7 @@
 //!
 //! 1. derive the corners (0, 1 or 2), squared-radius forms, and keep the
 //!    one alone where the path turns the way the step says, if it says one
-//!    ([`turning`]): which that is follows from the pair and its senses,
+//!    (`turning`): which that is follows from the pair and its senses,
 //!    and nothing is measured for it;
 //! 2. gate each corner: **advance** on the incoming side (ahead of its
 //!    anchor) and **reach** on the arrival side (behind its anchor, where
@@ -589,7 +589,7 @@ fn gate_corners<T: Decide>(
 }
 
 /// **Which corner of a pair turns the path to `side`**, as its index in
-/// [`derive`]'s list, which holds two that a gate told apart.
+/// [`derive`](fn@derive)'s list, which holds two that a gate told apart.
 ///
 /// It is read off the pair's kind and its circles' senses alone. On a circle
 /// of travel sense w (+1 counter-clockwise) the direction at a point whose

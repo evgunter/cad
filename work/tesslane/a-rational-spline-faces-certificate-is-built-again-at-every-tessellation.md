@@ -2,8 +2,9 @@
 id: a-rational-spline-faces-certificate-is-built-again-at-every-tessellation
 kind: issue
 title: A rational spline face's certificate is built again at every tessellation, a warm memo hit included, and takes seconds
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -61,3 +62,24 @@ span, shared by its clones (PR 10528). `NurbsSurface` already holds
   left is shown to be what the certificate costs;
 - `mesh`'s hosted criterion bench has a row with a rational spline wall.
   It has a torus and a washer today, so nothing would have shown this.
+
+## Closed
+
+The table was the whole cost: on `lily_leaf_a` 4126 ms of table against a
+3584 ms call, and a warm memo spared none of it. It is now held for the
+process under the chart's own numbers
+(`geom_brep::patch_bound::chart_sups`), it holds the five norms the mesher
+reads and forms nothing else, and its knot span cells run in parallel.
+
+Release, 4 vCPU, a two-walled lens loft with that leaf's cell count
+(25 stations, 11264 cells) and one of 9 stations (3072), the same bytes of
+mesh before and after at four δ:
+
+| loft | before, every time | first | again |
+|---|---|---|---|
+| 25 stations | 3.3 to 4.5 s | about 0.58 s | 2 to 45 ms |
+| 9 stations | 0.8 to 1.3 s | about 0.17 s | 1 to 30 ms |
+
+`tessellate/lens_loft/{first,again}` are its rows in the criterion bench.
+What is left of a first bound is
+`work/tesslane/a-rational-walls-first-bound-still-takes-half-a-second.md`.
