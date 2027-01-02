@@ -1,0 +1,16 @@
+[package]
+name = "ringlab"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+topo = { path = "/home/user/rv-12000/crates/topo", features = ["test-support", "sweep-testing"] }
+sweep = { path = "/home/user/rv-12000/crates/sweep", features = ["test-support"] }
+profile = { path = "/home/user/rv-12000/crates/profile", features = ["test-support"] }
+geom-core = { path = "/home/user/rv-12000/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "/home/user/rv-12000/crates/geom-brep", features = ["test-support"] }
+geom = { path = "/home/user/rv-12000/crates/geom", features = ["test-support"] }
+test-utils = { path = "/home/user/rv-12000/crates/test-utils" }
+[profile.dev]
+opt-level = 1
+debug = 0
+[workspace]

@@ -1,0 +1,63 @@
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index f17f54567bd..31f623a54fa 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -6110,11 +6110,22 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
+                     Ok(read) => read,
+                     Err(fault) => return Rung::Aborts(Err(fault)),
+                 };
++                if rv("TRACE") > 0 { eprintln!("  rung {read:?}"); }
++                if rv("MUT") == 3 && let Err(PathRefusal::Band(_)) = read {
++                    return Rung::Answers(Ok(RingSide::Out));
++                }
+                 Rung::of_option(read.map(|side| side.map(Ok)), PathRefusal::rung)
+             },
+         )
+         .into_reading()
+     };
++    // Faults: 2 drops what the readings left open beside an answer, 4 what they left open beside a refusal.
++    let read = || {
++        let (got, left) = geom_core::k_stats::detached(&read);
++        let drop = match rv("MUT") { 2 => got.is_ok(), 4 => got.is_err(), _ => false };
++        if !drop { geom_core::k_stats::splice(left); }
++        got
++    };
+     let asked = |()| match read().map(Option::transpose) {
+         Ok(Ok(side)) => Ok(Answered::<_, ()>::bare(side.unwrap_or(RingSide::Unsaid))),
+         Ok(Err(fault)) => Err((Box::new(fault), Err(Aborts))),
+@@ -6149,7 +6160,14 @@ fn side_by_paths<T: geom_brep::ScalarLanes>(
+             Err(diag) if detours => return PathRefusal::Band(*diag).rung(),
+             Err(_) => return Rung::Passes,
+         };
+-        let read = |paths| paths_rung(paths, |path| island.read(path, band));
++        let read = |paths| {
++            let got = paths_rung(paths, |path| {
++                let said = island.read(path, band);
++                if rv("TRACE") > 0 { eprintln!("    path detour {detours} {said:?}"); }
++                said
++            });
++            got
++        };
+         rung(if detours {
+             let steered = points.iter().flat_map(|&p| {
+                 guides.iter().flat_map(move |&guide| {
+@@ -7947,6 +7965,11 @@ struct Pending {
+     unread: Option<(FaceKey, PathRefusal)>,
+ }
+ 
++/// Probe: the switch `RV_<name>`.
++fn rv(name: &str) -> u8 {
++    std::env::var(format!("RV_{name}")).ok().and_then(|v| v.parse().ok()).unwrap_or(0)
++}
++
+ /// Where ring re-homing puts a bystander ring.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ enum RingSide {
+@@ -7973,6 +7996,7 @@ impl Answer for RingSide {
+             Self::In => (Sign::Negative, [None, None]),
+             Self::Out => (Sign::Positive, [None, None]),
+             Self::Unsaid => (Sign::Zero, tied(Sign::Negative)),
++            Self::Tied if rv("MUT") == 1 => (Sign::Positive, [None, None]),
+             Self::Tied => (Sign::Zero, tied(Sign::Positive)),
+         };
+         Says { sign, beside }

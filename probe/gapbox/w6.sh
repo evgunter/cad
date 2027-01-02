@@ -1,0 +1,2 @@
+cd /home/user/mut-wt; git checkout -q -f --detach origin/main; git clean -fdq crates; bash /tmp/mkprobe.sh /home/user/mut-wt; . /tmp/env.sh; cd /home/user/mut-wt; export CARGO_TARGET_DIR=/home/user/ordn-target CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_BUILD_JOBS=3
+flock /tmp/cad-build.lock cargo test -p sweep --test zz_touching --no-run 2>&1 | grep -E "^error|Executable" -A9 | head -40 && cp $(ls -t $CARGO_TARGET_DIR/debug/deps/zz_touching-* | grep -v '\.d$' | head -1) /tmp/zt.base; echo DONE
