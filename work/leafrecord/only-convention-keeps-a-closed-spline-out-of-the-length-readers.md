@@ -47,3 +47,9 @@ contact is undecided. The at-rest wedge check reads the view.
 `EdgeCurve::carrier` and certification's restated spec hand out, or the
 view taken at the head of `must_carry_over_edge`; and a body that takes
 the route, or the reason that none does.
+
+**2026-12-28 (PR 12060)**: the offset doors carry the loop now, and hand the
+rule a view of it: `topo` `offset_restate.rs`, `as_read`, called in
+`re_ask_on_pair`, `re_ask_chart` and `plan_reanchors`. That is one more place
+where only the caller's choice keeps the loop out, and one that a view taken
+at the head of `must_carry_over_edge` would retire.

@@ -56,6 +56,14 @@ wall's flux is as wide as its lune pad, which reads the flux over the whole
 knot span (`a-polynomial-walls-lune-pad-reads-the-flux-over-its-whole-knot-span`).
 The area's width is not explained by it.
 
+**At 1000 ε deep the body now builds at 1e-9** (PR 11224, 2026-12-27), for a
+rod of radius 0.01 and of 0.02 (`a_thin_rod_grazing_the_bulge_builds`): the
+sign is decided, and the bracket is still wide. It reads
+2.0278613e-13 ± 1.66e-13 where the lens is 2.0278640e-13, and
+2.8678478e-13 ± 1.73e-13 where it is 2.8678507e-13, the same at a width of
+1e-6 to 1e-9. The 30 ε lens of `a_rod_grazing_the_bulge_builds` refuses as
+before.
+
 ## First step
 
 Find what a round leaves of the wall's 5.46e-7 m²: a third of the face's area,

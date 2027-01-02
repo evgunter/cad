@@ -33,7 +33,7 @@ run needs only a bound on each side, and both are written:
 `geom::cover::to_spheroid` shows a point on, and
 `geom::cover::off_spheroid` shows one off. The two part by a thirtieth of
 the distance near the surface. A curved span's run has no such form, and is
-`a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`'s.
+`a-conics-run-on-a-spheroid-is-read-by-its-chord-alone`'s.
 
 ## Closed
 
@@ -46,13 +46,13 @@ and no decision was recorded for it.
 `ConvexLine` has the spheroid's arm (`SpheroidLine`). It bounds the run from
 below by the planes that touch the spheroid beside the run's ends and its
 nearest point. At 200 poses each, at 1:1.5, 1:30, 1:100, 100:1 and
-10:1000, no pose ends in the invariant and 91 to 94 % build. The PR's second
-review asked 150 at each ratio: all build from 1:10 to 30:1, 82 % at 1:100,
-79 % at 100:1, 21 % at 1:0.01 and 13 % at 0.01:1. What refuses is mostly the
-side that an edge leaves on (`PierceCurvature`,
-`CurvedSectorSideUnsupported`), whose curvature is read at the body's
-sharpest place wherever the corner stands, and some are a ring's run on a
-spheroid face (`join.rs`, `RingClosure::Chord`). All are typed.
+10:1000, no pose ended in the invariant and 91 to 94 % built. The PR's second
+review asked 150 at each ratio: all built from 1:10 to 30:1, 82 % at 1:100,
+79 % at 100:1, 21 % at 1:0.01 and 13 % at 0.01:1. What refused was mostly the
+side that an edge leaves on, whose curvature was read at the body's sharpest
+place wherever the corner stood, and a ring's run on a spheroid face
+(`join.rs`, `RingClosure::Chord`). The aslant cut opened both, and
+`a_brick_with_its_corner_on_the_wall_is_cut_out` builds at every ratio.
 
 A chord through the middle of the body was read as a run on its wall, since
 the plane drawn from so deep touched nothing. There the pole's plane is

@@ -68,7 +68,7 @@
 use crate::decision::{Decision, Escalation, Names};
 use crate::descent::Capped;
 use crate::k_stats::{
-    Answered, AttemptEnd, CandidateRead, Detached, Magnitude, SearchSite, ask,
+    Answered, AttemptEnd, CandidateRead, Detached, Magnitude, SearchSite, ask, ask_found,
     decide_magnitude_reported, decide_reported, detached, note_unsettled, read_candidate, splice,
     splice_superseded, unshown_in,
 };
@@ -759,23 +759,18 @@ pub fn climb_any_found<I, A, E>(
     standing: impl Fn(&E) -> Result<Refusal, Aborts>,
 ) -> Result<Option<A>, E> {
     let caller = std::panic::Location::caller();
-    let mut found = None;
-    let any = yes_or_no(name, || {
+    let readings = || {
         let climbed = climb_from(caller, Answering::Any, items, |item| match finds(item) {
             Ok(Some(what)) => Rung::Answers(Ok(what)),
             Ok(None) => Rung::Passes,
             Err(e) => Rung::refused(e, &standing, Err),
         });
         match climbed {
-            Ok((_, held)) => {
-                found = Some(held?);
-                Ok(true)
-            }
-            Err(kept) => kept.refusal().map_or(Ok(false), Err),
+            Ok((_, held)) => held.map(Some),
+            Err(kept) => kept.refusal().map_or(Ok(None), Err),
         }
-    })?;
-    debug_assert_eq!(any, found.is_some());
-    Ok(found)
+    };
+    ask_found(name, readings, |_| AttemptEnd::Unread)
 }
 
 /// **Whether every one of `items` holds**: [`climb_any`]'s dual. An item
@@ -2018,11 +2013,11 @@ mod tests {
         assert_eq!(unsettled.into_rung::<()>(), Rung::Unsettled("unsettled"));
     }
 
-    /// **An agreeing ladder answers past a rung that every member leaves
-    /// undecided, and past no other** ([`super::climb_agreeing`]): beside one
-    /// reading on the line, a second in band throughout, one in band at some
-    /// members and past it at others, one kept on no margin, and one that is
-    /// no number.
+    /// **Over a box an agreeing ladder answers past a rung that every member
+    /// leaves undecided, and past no other, and at a point past any**
+    /// ([`super::climb_agreeing`]): beside one reading on the line, a second in
+    /// band throughout, one in band at some members and past it at others, one
+    /// kept on no margin, and one that is no number.
     #[test]
     fn an_agreeing_ladder_answers_past_a_rung_in_band_throughout() {
         use super::climb_agreeing;

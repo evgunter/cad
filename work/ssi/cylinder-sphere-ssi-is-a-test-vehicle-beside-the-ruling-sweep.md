@@ -2,8 +2,9 @@
 id: cylinder-sphere-ssi-is-a-test-vehicle-beside-the-ruling-sweep
 kind: issue
 title: cylinder_sphere_ssi is a public door no production path reads, beside the section value's ruling sweep: retire it or move it under test support
-status: dispatched
+status: closed
 opened: 2026-11-04
+closed: 2026-12-26
 priority: P3
 cost: M
 refs: [cylinder-sphere-reads-its-pose-on-the-ruling-sweep]
@@ -41,3 +42,10 @@ Either retire it, moving its rows onto a door that still reads the 3-D
 sweeps (sphere × torus, or torus × torus), or move it under
 `test-support`, so a public door no longer reads this pair's
 exhaustiveness a second way beside the value (`[one-way.readings]`).
+
+## Closed, 2026-12-26
+
+Moved under `test-support`, with `idealized_trace_r3`, and it takes the
+two sizes a row moves (`SsiScale`) and no box. Its rows keep reading the
+3-D sweeps' floors, budgets and receipts, which no production door lets a
+caller move. The rows that cut a branch at a box face went with the box.

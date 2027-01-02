@@ -1,7 +1,7 @@
 ---
 id: python-evaluation-has-no-edge-carrier-kind-twin
 kind: issue
-title: Three named-entity reads that Rust has are unbound on Python's Evaluation: edge_carrier_kind, entity_pose and boundary_corners
+title: "Four named-entity reads that Rust has are unbound on Python's Evaluation: edge_carrier_kind, entity_pose, boundary_corners and faces_share_area"
 status: open
 opened: 2026-09-14
 priority: P3
@@ -68,3 +68,7 @@ fails on a chartered id no entry cites.
 ## Merged from `python-cannot-ask-a-face-or-an-edge-for-its-corners` (2026-12-24)
 
 `pncad::select::boundary_corners` gives a named face's or edge's boundary, edge by edge (`BoundaryEdge`: two named ends with positions, and a circle's centre). Python can list and place every vertex, and cannot ask which bound a face. It wants a method beside `vertex_position`, a row shape, a stub entry that says that an edge with an unnamed end is left out, and a row over a box face and a round edge. Census family `B-BOUNDARY-CORNERS`.
+
+## Added 2026-12-29: `faces_share_area` (PR 11297)
+
+`pncad::select::faces_share_area` says whether two named faces would share area once the body of the first is moved, or `None` where they do not lie on one carrier or nothing decides it. The viewer asks it before it brings two sides level. Python has no spelling. It wants a method beside `face_frame` that takes a rigid motion, a stub entry, and a row asking a box over a plate, on it and beside it. Census family `B-FACES-SHARE-AREA`.

@@ -199,11 +199,18 @@ impl<T: geom_core::Real> ConeOffset<T> {
         self.cone.apex() - self.cone.axis() * (self.d / self.cone.slope().sin())
     }
 
-    /// The chart parameter shift: `v ↦ v + d/k` at matched `u`, `k = tan α`
-    /// the cone's slope, and `v` from the base's apex. A base held at a
-    /// circle counts its own from there, `r/sin α` further along.
+    /// **How far a point moves along its slant from the apex**, `d/k`,
+    /// `k = tan α` the cone's slope: a base point at the slant `s` from the
+    /// base's apex is the minted cone's at `s + slide` from its own.
+    pub fn slide(&self) -> T {
+        self.d / self.cone.slope().get()
+    }
+
+    /// The chart parameter shift at matched `u`: [`Self::slide`], and, as
+    /// the minted cone is held at its apex, the slant that a base held at a
+    /// circle counts its own `v` from.
     pub fn shift(&self) -> T {
-        self.d / self.cone.slope().get() - self.cone.apex_v()
+        self.slide() - self.cone.apex_v()
     }
 
     /// The displacement the action applies to `p`, a point of the BASE
@@ -329,7 +336,7 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
             ),
             Self::ApproxNesting => write!(
                 f,
-                "the surface is already a fitted offset, and offsetting one again is not \
+                "the surface is already a fitted one, and offsetting one again is not \
                  built. {NOT_YET_ENDING}"
             ),
             Self::ScrewWall => write!(
@@ -514,7 +521,7 @@ fn kind_refusal<T: geom_core::Real>(surface: &Surface<T>) -> OffsetError<T> {
 /// [`OffsetDistanceError::Offset`] carrying [`offset_surface`]'s own
 /// refusal of `from`'s kind, where it has one independent of `d`:
 /// [`OffsetError::NotClosedUnderOffset`] for a NURBS,
-/// [`OffsetError::ApproxNesting`] for a fitted offset,
+/// [`OffsetError::ApproxNesting`] for a fitted offset or blend,
 /// [`OffsetError::ScrewWall`] for a screw's wall,
 /// [`OffsetError::SpindleSheet`] for a spindle sheet,
 /// [`OffsetError::Spheroid`] for a spheroid,
@@ -579,7 +586,7 @@ pub fn offset_distance<T: geom_core::Real>(
 /// Why an approximating surface has no offset here, by what it describes.
 pub fn no_offset_of<T: geom_core::Real>(a: &geom::ApproxSurface<T>) -> OffsetError<T> {
     match a.description().kind() {
-        geom::DescribedKind::Offset => OffsetError::ApproxNesting,
+        geom::DescribedKind::Offset | geom::DescribedKind::Blend => OffsetError::ApproxNesting,
         geom::DescribedKind::Screw => OffsetError::ScrewWall,
     }
 }

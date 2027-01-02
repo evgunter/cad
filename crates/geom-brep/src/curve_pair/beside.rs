@@ -28,7 +28,9 @@
 //!
 //! **An end the spans do not share is no corner's.** Each is read past the
 //! escalation first, or nothing is shown: a span that stops within the band
-//! of the other touches it there, however near a shared end that is.
+//! of the other touches it there, however near a shared end that is. An end
+//! joined to a vertex ([`Span::joined`]) may stand off its carrier's own, so
+//! the vertex is read as well ([`named_ends_clear`]); the control nets hold it.
 //!
 //! **What the spare costs.** A piece beside a cut has only the spare to be
 //! read clear in, and is as short as it; and a point's own clearance is a
@@ -65,7 +67,7 @@ use geom_core::k_stats::{Ended, read_in_turn};
 use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
 
 use super::apart::{NotApart, PAIR_VISITS, PartsUnread, least_way, parts};
-use super::span::{Span, SpanEnd, halves};
+use super::span::{OwnEnd, Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::shares::{Shares, param_at};
 
@@ -113,6 +115,14 @@ const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
 /// end along one tangent are not read there. Of two that share no end it is
 /// only a direction that the slabs between their pieces stand along, any of
 /// which is sound.
+///
+/// **The caller says of each shared end how near it stands to the point shared**, on the
+/// two spans: a vertex ([`Span::joined`]), or a cut of one curve
+/// ([`Span::ending_at_cut`]). Two carriers' own ends there overlap by no more than what is
+/// said of the two, and that is taken and not read, however wide the box. Of an end that
+/// stands farther off than is said, two that cross beside it can be shown apart. In debug
+/// builds, panics at a shared end of which nothing is said: over a box it would be read as
+/// far off as the box is wide, and nothing would be shown.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -120,17 +130,53 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
     plane: Option<Vec3<T>>,
     band: Band,
 ) -> bool {
+    debug_assert!(
+        ends.iter().all(|&(on_a, on_b)| {
+            a.own_within(on_a) != OwnEnd::AsRead && b.own_within(on_b) != OwnEnd::AsRead
+        }),
+        "a shared end that nobody has said is a vertex or a cut: {ends:?}"
+    );
+    match ends {
+        [] => stand_apart(a, b, plane, PAIR_VISITS, band),
+        ends if parted_by_lines((a, b), ends, plane, PAIR_VISITS, band) => true,
+        _ => {
+            let (on_a, on_b) = shared_ends(ends);
+            named_ends_clear(a, b, on_a, band)
+                && named_ends_clear(b, a, on_b, band)
+                && past_ends(a, b, on_a, plane, band)
+                && past_ends(b, a, on_b, plane, band)
+        }
+    }
+}
+
+/// Which of each span's ends, its start and its stop, `ends` names as shared.
+fn shared_ends(ends: &[(SpanEnd, SpanEnd)]) -> ([bool; 2], [bool; 2]) {
     let shared = |on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| {
         [SpanEnd::Start, SpanEnd::Stop].map(|which| ends.iter().any(|pair| on(pair) == which))
     };
-    match ends {
-        [] => stand_apart(a, b, plane, PAIR_VISITS, band),
-        ends if parted_by_lines((a, b), ends, plane, PAIR_VISITS, OwnEnds::Certified, band) => true,
-        _ => {
-            past_ends(a, b, shared(|pair| pair.0), plane, band)
-                && past_ends(b, a, shared(|pair| pair.1), plane, band)
-        }
-    }
+    (shared(|pair| pair.0), shared(|pair| pair.1))
+}
+
+/// **Whether each end of `a` that is not `shared` stands past the escalation
+/// from `b`, as `a` names it** ([`Span::joined`]): from every point of `b`'s
+/// carrier on its run, and from `b`'s ends as `b` names them.
+fn named_ends_clear<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    shared: [bool; 2],
+    band: Band,
+) -> bool {
+    let named = |span: &Span<'_, T>| -> [Point3<T>; 2] { span.end_points().into() };
+    let clear = |p: Point3<T>| {
+        named(b).into_iter().all(|q| {
+            let way = || (p - q).norm();
+            any_past(BesideRead::Clear, [(BesideRead::Balls, &way)], band)
+        }) && point_clear(b, p, T::zero(), band)
+    };
+    named(a)
+        .into_iter()
+        .zip(shared)
+        .all(|(p, shared)| shared || clear(p))
 }
 
 /// **[`apart_past_ends`] by a line at each shared end alone**, and by nets
@@ -157,16 +203,10 @@ pub(super) fn parted_past_ends<T: geom::StoresFoot>(
         };
         return !ends_near(a, b) && !ends_near(b, a) && stand_apart(a, b, plane, visits, band);
     }
-    let own_ends_clear =
-        |a: &Span<'_, T>, b: &Span<'_, T>, on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| {
-            [SpanEnd::Start, SpanEnd::Stop].into_iter().all(|which| {
-                ends.iter().any(|pair| on(pair) == which)
-                    || point_clear(b, a.end(which).1, T::zero(), band)
-            })
-        };
-    own_ends_clear(a, b, |pair| pair.0)
-        && own_ends_clear(b, a, |pair| pair.1)
-        && parted_by_lines((a, b), ends, plane, visits, OwnEnds::AsRead, band)
+    let (on_a, on_b) = shared_ends(ends);
+    named_ends_clear(a, b, on_a, band)
+        && named_ends_clear(b, a, on_b, band)
+        && parted_by_lines((a, b), ends, plane, visits, band)
 }
 
 /// **Whether `a` and `b` stand past the escalation all along**, no end of
@@ -192,22 +232,14 @@ fn stand_apart<T: geom::StoresFoot>(
             )
         }
         Err(NotApart::NotShown) => false,
-        // The points of `a` past the band of `b` leave none of `b`'s in it.
-        Err(NotApart::Unread) => past_ends(a, b, [false; 2], plane, band),
+        // The points of `a` past the band of `b` leave none of `b`'s in it,
+        // but for the ends that `b` names off its carrier.
+        Err(NotApart::Unread) => {
+            named_ends_clear(a, b, [false; 2], band)
+                && named_ends_clear(b, a, [false; 2], band)
+                && past_ends(a, b, [false; 2], plane, band)
+        }
     }
-}
-
-/// **What is known of how far a span's own end stands from the vertex it is at**, at every
-/// member of a box.
-#[derive(Clone, Copy)]
-enum OwnEnds {
-    /// Within the band's zero (C5's premise, [`Span::joined`]): an edge of a body, whose
-    /// endpoint certificate says so. Then neither of two stands past the other by more
-    /// than two of it, however wide the box.
-    Certified,
-    /// What the carriers say: a sketch's segment, which can be read before anything has
-    /// checked it (`plane.rs`). Over a box that is as wide as the box.
-    AsRead,
 }
 
 /// **Whether a line through each shared end parts the two spans beside
@@ -223,14 +255,13 @@ fn parted_by_lines<T: geom::StoresFoot>(
     ends: &[(SpanEnd, SpanEnd)],
     plane: Option<Vec3<T>>,
     visits: usize,
-    own_ends: OwnEnds,
     band: Band,
 ) -> bool {
     let half = T::from_f64(0.5);
     let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, plane, visits, band);
     match *ends {
         [(x, y)] => {
-            let (d, over) = way_apart((a, x), (b, y), own_ends, band);
+            let (d, over) = way_apart((a, x), (b, y), band);
             let Some((near_a, far_a)) = run_beside(a, x, (d, over), band) else {
                 return false;
             };
@@ -241,8 +272,8 @@ fn parted_by_lines<T: geom::StoresFoot>(
         }
         [(x, y), (z, w)] if x != z && y != w => {
             let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));
-            parted_by_lines((&at_x, &at_y), &[(x, y)], plane, visits, own_ends, band)
-                && parted_by_lines((&at_z, &at_w), &[(z, w)], plane, visits, own_ends, band)
+            parted_by_lines((&at_x, &at_y), &[(x, y)], plane, visits, band)
+                && parted_by_lines((&at_z, &at_w), &[(z, w)], plane, visits, band)
                 && apart(&at_x, &at_w)
                 && apart(&at_z, &at_y)
         }
@@ -250,12 +281,12 @@ fn parted_by_lines<T: geom::StoresFoot>(
         [(x, y), (z, w)] if x == z && y != w => {
             let read = |end| {
                 let [part, _] = parts_at(b, end, half);
-                parted_by_lines((a, &part), &[(x, end)], plane, visits, own_ends, band)
+                parted_by_lines((a, &part), &[(x, end)], plane, visits, band)
             };
             read(y) && read(w)
         }
         [(x, y), (z, w)] if x != z && y == w => {
-            parted_by_lines((b, a), &[(y, x), (w, z)], plane, visits, own_ends, band)
+            parted_by_lines((b, a), &[(y, x), (w, z)], plane, visits, band)
         }
         _ => false,
     }
@@ -285,12 +316,12 @@ fn parts_at<'a, T: geom::StoresFoot>(
 /// has run. So they stand within the band of each other only beside the end, each on
 /// its own side.
 ///
-/// **The two carriers' own ends there are not one point**, and `own_ends` says what is known
-/// of how far one stands past the other.
+/// **The two carriers' own ends there are not one point.** How far one stands past the
+/// other is what the numbers say, and no more than the two spans' holders know of it
+/// ([`Span::own_within`]), however wide the box.
 fn way_apart<T: geom::StoresFoot>(
     (a, on_a): (&Span<'_, T>, SpanEnd),
     (b, on_b): (&Span<'_, T>, SpanEnd),
-    own_ends: OwnEnds,
     band: Band,
 ) -> (Vec3<T>, T) {
     let out = |span: &Span<'_, T>, end: SpanEnd| {
@@ -301,14 +332,33 @@ fn way_apart<T: geom::StoresFoot>(
         }
         .normalize()
     };
-    let d = (out(a, on_a) - out(b, on_b)).normalize();
+    let d = held_still((out(a, on_a) - out(b, on_b)).normalize());
     let own = |span: &Span<'_, T>, end: SpanEnd| span.carrier().eval(span.end(end).0);
     let over = (own(a, on_a) - own(b, on_b)).dot(d);
-    let over = match own_ends {
-        OwnEnds::Certified => over.max(band.zero_width().at::<T>() * T::from_f64(-2.0)),
-        OwnEnds::AsRead => over,
+    // Within `m` zeros of one point and within `n` of it, neither is past the other by
+    // more than `m + n`.
+    let over = match (a.own_within(on_a), b.own_within(on_b)) {
+        (OwnEnd::Within(m), OwnEnd::Within(n)) => over
+            .max(T::zero() - band.zero_width().at::<T>() * T::integer(i64::from(m) + i64::from(n))),
+        _ => over,
     };
     (d, over)
+}
+
+/// **A unit near `d`, the same one at every member of a box**: `d` itself where it is a
+/// point. Which way the line stands is chosen and not measured, and any will do that the
+/// two spans are shown to run on from. One that moved with the box would be read wide of
+/// what it is, and take that into every run along it.
+fn held_still<T: geom::StoresFoot>(d: Vec3<T>) -> Vec3<T> {
+    if [d.x, d.y, d.z].iter().all(|x| x.point_value().is_some()) {
+        return d;
+    }
+    let [Some(x), Some(y), Some(z)] = [d.x, d.y, d.z].map(|x| x.middle()) else {
+        return d;
+    };
+    let long = libm::hypot(libm::hypot(x, y), z);
+    let at = |x: f64| T::from_place(x / long);
+    Vec3::new(at(x), at(y), at(z))
 }
 
 /// **The part of `span` beside `end` that [`runs_on`]**, and the rest of it, if any:
@@ -356,21 +406,47 @@ fn runs_on<T: geom::StoresFoot>(
     };
     let far = || run_along(span.carrier(), span.params(), along);
     any_past(BesideRead::RunsOn, [(BesideRead::Leaves, &far)], band) && {
-        let long = stretch(span, span.params()) * T::from_f64(2.0);
-        let near = far() * (band.escalate_width().at::<T>() / long);
-        shown(BesideRead::Joined, near + over)
+        // The escalation's worth of the span is that many metres at its greatest speed.
+        // Its least rate over that, and not its run over its length: over a box of
+        // lengths the two would not be known to be of one.
+        let (carrier, run) = (span.carrier(), span.params());
+        let slope = carrier.deriv(geom::mid_param(run.0, run.1)).dot(along);
+        let rate = least_rate(carrier, run, slope) / greatest_speed(span, run).get();
+        shown(
+            BesideRead::Joined,
+            rate * band.escalate_width().at::<T>() + over,
+        )
     }
 }
 
-/// The least metres the run `(l, r)` of `carrier` goes along the unit `d`,
-/// were each point of it to go on at the least rate any does: positive only
-/// where every one of them goes on. [`mod@super::apart`]'s parts read the same
-/// of a spline's control net; this is any carrier's, a spiric's too, and one
-/// margin at the scalar for the funnel to decide.
+/// [`least_run`] of the run `(l, r)` of `carrier` along the unit `d`, by its slope
+/// at the middle. [`mod@super::apart`]'s parts read the same of a spline's control
+/// net; this is any carrier's, a spiric's too, and one margin at the scalar for the
+/// funnel to decide.
 fn run_along<T: geom::StoresFoot>(carrier: &Curve3<T>, (l, r): (T, T), d: Vec3<T>) -> T {
-    let h = (r - l).abs();
-    let turn = geom::carrier_speed::accel_hi_over(carrier, (l, r)) * h * T::from_f64(0.5);
-    (carrier.deriv(geom::mid_param(l, r)).dot(d) - turn) * h
+    least_run(carrier, (l, r), carrier.deriv(geom::mid_param(l, r)).dot(d))
+}
+
+/// **The least metres that the run `(l, r)` of `carrier`, `l < r`, goes along a unit
+/// direction**, `slope` being its velocity along that, metres per parameter, at the
+/// run's middle or at either end of it.
+///
+/// With `h` the run's length in the parameter and `A` a bound on `|C″|` over it, it is
+/// `(slope − ½·A·h)·h`. Read at the middle, the slope stays above the bracket at every
+/// point of the run, so where that is positive every point goes on along the direction.
+/// Read at an end, the points `u` of the parameter from it have gone
+/// `u·slope − ½·A·u²` at least, which is concave in `u` and zero at that end: where it
+/// is positive for the whole run, no other point of the run is back at the end's height.
+/// `A` is infinite over a crease, where the velocity may jump, and nothing is shown there.
+pub fn least_run<T: geom_core::SpanLocate>(carrier: &Curve3<T>, (l, r): (T, T), slope: T) -> T {
+    least_rate(carrier, (l, r), slope) * (r - l).abs()
+}
+
+/// [`least_run`] a parameter of the run: where `slope` is the middle's, the least rate at
+/// which any point of it goes along the direction.
+fn least_rate<T: geom_core::SpanLocate>(carrier: &Curve3<T>, (l, r): (T, T), slope: T) -> T {
+    let gains = geom::carrier_speed::accel_hi_over(carrier, (l, r)) * (r - l).abs();
+    slope - gains * T::from_f64(0.5)
 }
 
 /// **The parts of `span` none of which meets itself**, in order, each the
@@ -610,13 +686,18 @@ fn in_reach<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, band: Band) -> b
         .is_some_and(|off| off.hi() <= band.escalate())
 }
 
-/// The most metres a point of the run `(l, r)` of `span` lies from its
-/// middle, at the greatest speed on the run where the speed varies: on a
-/// spline, whose nets bound the whole, the middle's and what `C″` can add
-/// to it on the run, where that is less.
-fn stretch<T: geom::StoresFoot>(span: &Span<'_, T>, (l, r): (T, T)) -> T {
+/// The most metres a point of the run of `span` lies from its middle, at
+/// [`greatest_speed`] on it.
+fn stretch<T: geom::StoresFoot>(span: &Span<'_, T>, run: (T, T)) -> T {
+    reach(greatest_speed(span, run), run)
+}
+
+/// The greatest speed on the run `(l, r)` of `span`: on a spline, whose nets
+/// bound the whole, the middle's and what `C″` can add to it on the run, where
+/// that is less.
+fn greatest_speed<T: geom::StoresFoot>(span: &Span<'_, T>, (l, r): (T, T)) -> SupSpeed<T> {
     let carrier = span.carrier();
-    let fastest = match carrier.kind() {
+    match carrier.kind() {
         CurveKind::Line | CurveKind::Circle => geom::carrier_speed::speed_sup(carrier),
         CurveKind::Ellipse | CurveKind::Spiric => {
             geom::carrier_speed::speed_sup_between(carrier, l, r)
@@ -631,8 +712,7 @@ fn stretch<T: geom::StoresFoot>(span: &Span<'_, T>, (l, r): (T, T)) -> T {
                 whole
             }
         }
-    };
-    reach(fastest, (l, r))
+    }
 }
 
 /// The run `(l, r)` cut at its middle.

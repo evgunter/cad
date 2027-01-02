@@ -32,7 +32,7 @@ The first build refused every lower-cell record between two of the tool's solids
 Pinned at rest and turned in `crates/topo/tests/a_vertex_through_a_declared_seat.rs`, `a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record`. The tool is the bolt on the plate, plus a block beside the plate's top edge (an edge–edge record and two vertex–edge records) or on its corner (a vertex–vertex record). Main was run on `6b2ffc3f4b`:
 - **Same body as main** wherever main built: the cut off the seat, the cut flush with the plate's side, the cut round the corner (the vertex record carried, as on main) and the cut under the plate.
 - **Builds where main did not**: a pin through the seat and a block over half the stack build the cut by each piece in turn. Main refused `ToolSeatCrossed`, or kept the seat's crack with its record (16 faces against the fold's 15).
-- **Same refusal as main**: a block over the shared edge refuses `LineWedges`, as on main and as the fold does.
+- **Same refusal as main**: a block over the shared edge refuses `CoincidentWedges`, as on main and as the fold does.
 
 **What remains is reachable.** A block resting on the side of a bolt that stands on the plate, the block's bottom edge lying along the plate's top edge. The census records the two seats and an edge–edge record between the block and the plate, so the fuse would join the three into one solid with that edge inside it. The cut refuses `ToolSeatUnread` naming the record (`a_lower_record_inside_what_the_fuse_joins_refuses`). A union that decides the edge itself builds one solid of 14 faces, and the block cut by it builds 8 faces, 0.072. So the refusal is a limit of the given-verdict fold, not of the geometry. Re-banded P3 → P2: a tool of three boxes reaches it.
 
