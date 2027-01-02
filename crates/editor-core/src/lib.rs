@@ -35,6 +35,7 @@ pub mod drive;
 pub mod edit;
 pub mod eval;
 pub mod expr;
+pub mod face_loop;
 mod finding;
 pub mod formula;
 pub mod ident;
@@ -212,15 +213,16 @@ pub use names::{
     EdgeTurn, EdgeTurnSet, EdgeTurnTo, EntityKind, EntityNamed, FaceName, GeomPred,
     InterrogateError, JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, LoftFacing,
     LoftRim, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
-    NamingError, NotAFaceName, OpGroup, PartEnd, PieceRole, PieceRun, PlacedPart, ProfileEdgeRef,
-    ProfileVertexRef, RegionRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape,
-    SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead,
-    Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, TurnUnread,
-    UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band,
-    band_rim, boundary_corners, carried, denotation, edge_carrier_kind, edge_facing, edge_frame,
-    entity_measure, entity_pose, entity_pose_beside, face_carrier_kind, face_frame,
-    faces_share_area, family_entity, leaf_role, member_entity, member_table, meridian_vertex,
-    one_body, role_leaf, select, select_member, select_where, select_where_member, vertex_position,
+    NamingError, NotAFaceName, OffsetIs, OffsetUnread, OpGroup, PartEnd, PieceRole, PieceRun,
+    PlacedPart, ProfileEdgeRef, ProfileVertexRef, RegionRef, RimShare, RimSupport, RolePath,
+    RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
+    SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, SplitHalf, StableName,
+    SurfaceKindSet, TagPat, TurnUnread, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
+    all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
+    edge_carrier_kind, edge_facing, edge_frame, entity_measure, entity_pose, entity_pose_beside,
+    face_carrier_kind, face_frame, faces_share_area, family_entity, leaf_role, member_entity,
+    member_table, meridian_vertex, one_body, role_leaf, select, select_member, select_where,
+    select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
@@ -249,11 +251,11 @@ pub use product::{
     product, product_named, product_recorded, product_underway,
 };
 pub use program::{
-    DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal, ProgramResolveFault,
-    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
-    StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage, TraceSense, WrittenAt,
-    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
+    DrawnOn, FaceLoop, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal,
+    ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError,
+    ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage,
+    TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,
@@ -273,6 +275,7 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
+pub use face_loop::{FaceLoopFault, FaceLoopKind, FaceLoopRefusal};
 pub use opening::ShellOpen;
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,
