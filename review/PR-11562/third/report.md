@@ -26,9 +26,9 @@ wrong body in: each only chooses between refusing and asking another ball.
 ## NOTE
 
 **2. Main has lost a body since the second look, and this head with it.**
-`bored-ball-main-refuses-at-1e-6.step` (beside this, 20 kB, full print): a ball
-with a bore, refused from 1e-7 to 2e-6 with "a solid's volume could not be computed
-... a face's contribution is undecided". At 1e-9 it reads. Main read it at 1e-7 and
+`bored-ball/full.step` (20 kB, full print): a thin rod cut to length by a ball,
+which I first called a bored ball. Refused from 1e-7 to 2e-6 with "a solid's volume
+could not be computed ... a face's contribution is undecided". At 1e-9 it reads. Main read it at 1e-7 and
 1e-6 at `c6438114eef`, and refuses it at `a3dc59d7885`. Not this PR's, and not
 bisected: 533 merges lie between.
 
