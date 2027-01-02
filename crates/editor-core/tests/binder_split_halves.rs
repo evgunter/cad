@@ -134,7 +134,7 @@ fn world_product(
     let (doc, placed) = fixture::in_world(
         doc,
         the_box,
-        &editor_core::Frame::translation([0.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.0]),
     );
     let (doc, k, row) = fixture::row(doc, placed, ("k", 3), axis, 2.0);
     let tool = fixture::plane_on(&doc, placed, [0.0, 0.0, 0.25], [0.0, 0.0, 1.0]);
@@ -566,7 +566,12 @@ fn an_instance_mated_to_two_members_of_one_family_of_splits_evaluates() {
     let instance_wall = first(
         of_kind(instance_table, EntityKind::Face)
             .into_iter()
-            .filter(|name| matches!(name.path.last(), Some(RoleSeg::Lateral(_))))
+            .filter(|name| {
+                matches!(
+                    crate::fixture::unmarked(name).path.last(),
+                    Some(RoleSeg::Lateral(_))
+                )
+            })
             .collect(),
         "a wall of the cube",
     );

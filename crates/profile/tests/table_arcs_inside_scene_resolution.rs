@@ -1,11 +1,10 @@
 //! **A consistent table arc is never refused as inconsistent.** A table
 //! whose arc is the bulge lowering's f64 output is off its vertices by
-//! that lowering's rounding alone. Where the scene can read a
-//! difference that small (`profile::Gate::ArcCarrierResolution`, at each check's
-//! stated rounding bound) the difference is inside the band; where it
-//! cannot, the refusal is `ArcBelowSceneResolution`. `InconsistentArc`
+//! that lowering's rounding alone. Inside the run's rounding reach
+//! (`profile::Gate::ArcCarrierResolution`) the difference is inside the band;
+//! past it, the refusal is `ArcBelowSceneResolution`. `InconsistentArc`
 //! is for neither.
-#![allow(clippy::expect_used, clippy::panic)]
+#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 test_utils::gated_to![
     "crates/profile/src/seg.rs",
@@ -14,9 +13,9 @@ test_utils::gated_to![
 ];
 
 use crate::common::{profile, tol};
-use geom_core::Point2;
-use profile::ProfileError;
+use geom_core::{Arc2, Point2};
 use profile::test_support::bulge_loop;
+use profile::{ArcCheck, ProfileError, ProfileLoop, RawLoop, Segment};
 
 /// Validates the arc `p0 → p1` of bulge `b`, closed by its chord, as a
 /// table.
@@ -26,10 +25,10 @@ fn validate(p0: Point2<f64>, p1: Point2<f64>, b: f64) -> Result<(), ProfileError
         .map(|_| ())
 }
 
-/// Lowered D-shapes at vertex magnitudes from a fiftieth of the
-/// one-ulp resolution scale K·ε/2⁻⁵² to four times it — across both
-/// checks' gates, which sit at an eighth and a sixteenth of it — with
-/// chords up to half the magnitude and bulges of either sign.
+/// Lowered D-shapes at vertex magnitudes from a fiftieth to four times
+/// K·ε/2⁻⁵², where one ulp is as wide as the band, which is across the
+/// rounding reach, with chords up to half the magnitude and bulges of
+/// either sign.
 #[test]
 fn a_lowered_table_arc_near_the_resolution_scale_is_never_inconsistent() {
     let band = geom_core::Band::linear(tol()).expect("the suite's band");
@@ -68,5 +67,54 @@ fn the_lowered_arc_forty_kilometres_out_is_not_inconsistent() {
     assert!(
         !matches!(got, Err(ProfileError::InconsistentArc { .. })),
         "refused as inconsistent: {got:?}"
+    );
+}
+
+/// **The stored centre counts in what the scene can read, and not the
+/// vertices alone**: an arc 200ε off its own circle, its ends inside the
+/// rounding reach and its centre a fifth past it, is refused as below the
+/// scene's resolution. The same arc about the origin is inconsistent.
+///
+/// Red with the carrier's magnitude left out of `check_carrier`'s scale.
+#[test]
+fn an_arc_with_its_centre_past_the_reach_is_not_inconsistent() {
+    let band = geom_core::Band::linear(tol()).expect("the suite's band");
+    let reach = band.rounding_reach().get();
+    let r = 0.28 * reach;
+    let read = |x: f64| {
+        let centre = Point2::new(x, 0.0);
+        let at = |t: f64| Point2::new(x - r * t.cos(), -r * t.sin());
+        let arc = Arc2 {
+            centre,
+            radius: r + 200.0 * tol().eps(),
+            sweep: 0.1,
+        };
+        let lp = <ProfileLoop<f64> as RawLoop<f64>>::new([
+            (at(0.0), Segment::Arc(arc)),
+            (at(0.1), Segment::Line),
+        ]);
+        profile(vec![lp]).validate(tol()).map(|_| ()).unwrap_err()
+    };
+    let far = read(1.2 * reach);
+    assert!(
+        matches!(
+            far,
+            ProfileError::ArcBelowSceneResolution {
+                check: ArcCheck::OnCarrier,
+                ..
+            }
+        ),
+        "{far:?}"
+    );
+    let near = read(0.0);
+    assert!(
+        matches!(
+            near,
+            ProfileError::InconsistentArc {
+                check: ArcCheck::OnCarrier,
+                ..
+            }
+        ),
+        "{near:?}"
     );
 }

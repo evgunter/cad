@@ -475,6 +475,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::SetBoundShape { .. }
         | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
+        | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
@@ -829,7 +830,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         SessionOp::AddShell {
             target: block,
             thickness: len(0.001),
-            open: Vec::new(),
+            open: None,
         },
         "hollowed",
     );

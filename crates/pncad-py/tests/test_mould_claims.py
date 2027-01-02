@@ -158,12 +158,14 @@ class TestLeastDraft(unittest.TestCase):
         self.assertIn("not decided", v.reason)
 
     def test_a_claim_of_nothing_is_no_verdict(self):
-        for faces, angle, inner in (([], 1 * deg, "no_faces"), (None, 90 * deg, "angle")):
-            claim = self.claim(self.block, faces, angle)
-            with self.assertRaises(EvaluationError) as caught:
-                evaluate(self.doc).value(claim)
-            self.assertEqual(caught.exception.kind, "least_draft")
-            self.assertEqual(caught.exception.inner_kind, inner)
+        with self.assertRaises(EditError) as caught:
+            self.claim(self.block, [], 1 * deg)
+        self.assertEqual(caught.exception.variant, "selection_shape")
+        claim = self.claim(self.block, None, 90 * deg)
+        with self.assertRaises(EvaluationError) as caught:
+            evaluate(self.doc).value(claim)
+        self.assertEqual(caught.exception.kind, "least_draft")
+        self.assertEqual(caught.exception.inner_kind, "angle")
 
     def test_a_claim_loads_as_it_was_saved(self):
         claim = self.claim(self.drafted(2 * deg), self.walls, 3 * deg)

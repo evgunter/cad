@@ -47,6 +47,13 @@ pub enum ReleaseVerdict {
         /// Why the faces that lean with it did not.
         with: ReleaseUnproven,
     },
+    /// It was not asked: this build's scalar cannot certify, and the
+    /// question is a certified one. The claim is answered where the
+    /// document is evaluated at one that can.
+    NeedsCertifyingLane {
+        /// The scalar this build ran at ([`geom_core::Real::NAME`]).
+        scalar: &'static str,
+    },
 }
 
 /// **A line along the pull that leaves a body and enters it again**
@@ -114,7 +121,10 @@ pub struct DraftShort {
 /// **A least draft that asks nothing**, which fails its node.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LeastDraftRefusal {
-    /// It is claimed of no face, of which any draft would hold.
+    /// It is claimed of no face, of which any draft would hold. The edit
+    /// and load doors refuse such a selection
+    /// ([`crate::SelectionFault::Count`]), and this holds the evaluation to
+    /// the same.
     NoFaces,
     /// It asks an angle that no least draft is asked at.
     Angle(topo::AskedDraft<f64>),
@@ -259,7 +269,7 @@ impl ReleaseVerdict {
         match self {
             Self::Releases => Some(true),
             Self::Undercut(_) => Some(false),
-            Self::NotDecided { .. } => None,
+            Self::NotDecided { .. } | Self::NeedsCertifyingLane { .. } => None,
         }
     }
 
@@ -349,6 +359,12 @@ impl Say for ReleaseVerdict {
                 fmt::Write::write_str(f, ". Of those that lean with it, ")?;
                 with.say(f, by)
             }
+            Self::NeedsCertifyingLane { scalar } => write!(
+                f,
+                "whether the body releases is not decided: the {scalar} scalar cannot certify \
+                 it. {}",
+                Recourse("read the claim where the document is evaluated at f64")
+            ),
         }
     }
 }

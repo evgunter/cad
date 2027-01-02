@@ -10,9 +10,7 @@
 #![allow(clippy::expect_used)]
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
-use pncad::document::{
-    Doc, Formula, Frame, LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId,
-};
+use pncad::document::{Doc, Formula, LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use viewer::combine::{AssertionEvent, AssertionMeasure};
@@ -150,7 +148,8 @@ fn a_claim_about_a_mould_reads_as_its_verdict() {
         angle(0.02),
     ));
     let open = claim(Node::least_draft(body(), None, up.clone(), angle(hair)));
-    let empty = claim(Node::least_draft(body(), Some(Vec::new()), up, angle(0.02)));
+    let square = core::f64::consts::FRAC_PI_2;
+    let empty = claim(Node::least_draft(body(), None, up, angle(square)));
 
     let claimed = Claimed::new(doc, tol);
     assert_eq!(claimed.judged(out), Judged::Holds);
@@ -186,7 +185,7 @@ fn a_claim_about_a_mould_reads_as_its_verdict() {
     assert_eq!(marked(stuck), 2);
     assert!(marked(short) >= 1);
 
-    // A claim of no faces has no answer: its node failed.
+    // A claim at a right angle has no answer: its node failed.
     let failed = (claimed.rows.iter()).find(|(id, _)| *id == empty);
     assert!(
         failed.is_none_or(|(_, row)| row.requirement().is_none()),
@@ -465,7 +464,7 @@ fn is_drawn_where_the_body_is(measure: AssertionMeasure, lit: usize, ends: usize
     let (faces, own) = drawn(&asking.session, claim, tol);
     assert_eq!((faces, own.len()), (lit, ends), "on the body");
 
-    let away = Frame::translation([0.2, 0.0, 0.0]);
+    let away = crate::common::drawn::translated([0.2, 0.0, 0.0]);
     let (session, _) = crate::common::drawn::moved_copy(&asking.session, wall.node, &away, tol);
     let (faces, moved) = drawn(&session, claim, tol);
     assert_eq!((faces, moved.len()), (lit, ends), "on the copy");

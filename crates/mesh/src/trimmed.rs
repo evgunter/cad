@@ -123,7 +123,8 @@
 //!
 //! A cone face's CDT runs in the cone's development
 //! ([`crate::chart_table::AnalyticRow::development`]): the chart point
-//! `(u, v)` at radius `σ·v` (the slant length) and angle `σ·sin α·u`,
+//! `(u, v)` at radius `σ·w`, `w` its slant from the apex
+//! ([`crate::chart_table::Apex`]), and angle `σ·sin α·u`,
 //! `σ = ±1` the face's nappe ([`developed`]). It is an isometry of the
 //! nappe onto a plane sector, so the CDT is the surface's own Delaunay
 //! triangulation, and it keeps the chart's orientation on either nappe.
@@ -457,7 +458,7 @@ struct Rounds {
 pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 
 /// **Whether the walk takes a face** (`crate::ruled_walk`): a cylinder
-/// or cone face with no ring whose lift is two rows, its rims, or a rim
+/// (of either kind) or cone face with no ring whose lift is two rows, its rims, or a rim
 /// and the apex. The shape is read from the outer lift's image forms
 /// ([`straight_row`]): an image that holds the chart's `u` is a straight
 /// side and one that holds `v` is a rim, and the loop is one of the
@@ -470,8 +471,10 @@ pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 /// finish refuses a chart singularity in a face's closure that is not a
 /// vertex (`topo::ValidationError::ChartSingularityNotAVertex`).
 fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: impl FnOnce() -> bool) -> bool {
-    if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
-        || !lift.rings().is_empty()
+    if !matches!(
+        surface,
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_)
+    ) || !lift.rings().is_empty()
     {
         return false;
     }
@@ -736,9 +739,13 @@ pub(crate) fn tessellate_trimmed(
             let rows =
                 a.lattice_rows((v0, v1), (width, hv), on_one_meridian(&polygon, (u0, u1)))?;
             let rows = match a.development() {
-                Some(sin_alpha) => {
-                    reach_graded((v0, v1), &rows, sin_alpha, u1 - u0, !singular.is_empty())?
-                }
+                Some((sin_alpha, apex)) => reach_graded(
+                    (v0, v1),
+                    &rows,
+                    (sin_alpha, apex),
+                    u1 - u0,
+                    !singular.is_empty(),
+                )?,
                 None => rows,
             };
             (
@@ -2401,8 +2408,8 @@ enum CdtPlane {
     Lattice { metric: f64 },
     /// The cone's development (module docs, "The development"):
     /// `sin α`, the face's nappe `σ = ±1` ([`nappe`]), and the `v` of the
-    /// apex, from which the slant length is measured: zero on a cone, the
-    /// collapsed row's on a spline chart, whose `sin α` is a chosen
+    /// apex, from which the slant length is measured
+    /// ([`crate::chart_table::Apex`]): the collapsed row's on a spline chart, whose `sin α` is a chosen
     /// opening ([`ChartRow::spline_apex`]).
     Development {
         sin_alpha: f64,
@@ -2417,10 +2424,10 @@ impl CdtPlane {
     fn of(row: &ChartRow<'_>, metric: f64, polygon: &TrimPolygon, singular: &HashSet<u32>) -> Self {
         match row {
             ChartRow::Analytic(a) => match a.development() {
-                Some(sin_alpha) => Self::Development {
+                Some((sin_alpha, apex)) => Self::Development {
                     sin_alpha,
-                    nappe: nappe(&polygon.points, singular, 0.0),
-                    apex: 0.0,
+                    nappe: nappe(&polygon.points, singular, apex.v),
+                    apex: apex.v,
                 },
                 None => Self::Lattice { metric },
             },
@@ -2686,7 +2693,7 @@ fn gap_bound(sin_alpha: f64) -> f64 {
 fn reach_graded(
     (v0, v1): (f64, f64),
     rows: &[f64],
-    sin_alpha: f64,
+    (sin_alpha, apex): (f64, crate::chart_table::Apex),
     span: f64,
     at_apex: bool,
 ) -> Result<Vec<f64>, TessellateError> {
@@ -2694,9 +2701,10 @@ fn reach_graded(
         return Ok(rows.to_vec());
     }
     let bound = gap_bound(sin_alpha);
+    let (v0, v1) = (apex.slant(v0), apex.slant(v1));
     let sign = if v1 <= 0.0 { -1.0 } else { 1.0 };
     let (near, far) = (v0.abs().min(v1.abs()), v0.abs().max(v1.abs()));
-    let mut stops: Vec<f64> = rows.iter().map(|v| v.abs()).collect();
+    let mut stops: Vec<f64> = rows.iter().map(|&v| apex.slant(v).abs()).collect();
     stops.sort_by(f64::total_cmp);
     let mut out = Vec::with_capacity(stops.len());
     let mut below = if at_apex { 0.0 } else { near };
@@ -2719,7 +2727,7 @@ fn reach_graded(
     let mut out: Vec<f64> = out
         .into_iter()
         .filter(|&a| a > near && a < far)
-        .map(|a| sign * a)
+        .map(|a| apex.at_slant(sign * a))
         .collect();
     out.sort_by(f64::total_cmp);
     Ok(out)
@@ -4430,7 +4438,7 @@ pub(super) mod tests {
         ));
         let carrier = geom::Curve3::line(
             Point3::new(0.1, 0.1, 0.0),
-            geom_core::UnitVec3::checked(geom_core::Vec3::new(
+            geom_core::UnitVec3::along(geom_core::Vec3::new(
                 core::f64::consts::FRAC_1_SQRT_2,
                 core::f64::consts::FRAC_1_SQRT_2,
                 0.0,
@@ -4535,6 +4543,74 @@ pub(super) mod tests {
             const { std::cell::Cell::new(None) };
     }
 
+    /// **A cone's development and its graded gaps are measured from its
+    /// apex, wherever the cone is held**: from its apex and from a circle
+    /// of its wall, one plane holds the wall's points at one place, and one
+    /// window takes the same rows.
+    #[test]
+    fn a_cone_is_developed_about_its_apex_wherever_it_is_held() {
+        use geom_core::{Point3, Tol, Vec3};
+        let frame = |h: f64| {
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, h),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        // The unit circle at the origin, and the apex `4` under it.
+        let slope = geom::ConeSlope::fixture(0.25);
+        let radius = geom::Radius::fixture(1.0, Tol::witness());
+        let shift = geom::Surface::Cone(geom::Cone::at_circle(frame(0.0), radius, slope));
+        let apex = geom::Surface::Cone(geom::Cone::at_apex(frame(-4.0), slope));
+        let up = 1.0 / slope.sin();
+        let read = |surface: &geom::Surface<f64>, rim: f64, mirror: f64| {
+            let row = super::ChartRow::Analytic(
+                crate::chart_table::AnalyticRow::new(surface, 1.0).unwrap(),
+            );
+            let at = |s: f64| rim + if mirror < 0.0 { -2.0 * up - s } else { s };
+            let points = [(0.2, at(-4.1), 1), (0.9, at(-4.1), 2), (0.9, at(0.0), 3)];
+            let polygon = super::TrimPolygon::of_loops(&points, &[]);
+            let plane = super::CdtPlane::of(&row, 1.0, &polygon, &HashSet::new());
+            let placed = points.map(|(u, v, _)| super::cdt_point(plane, u, v, false));
+            let super::CdtPlane::Development {
+                sin_alpha, nappe, ..
+            } = plane
+            else {
+                panic!("a cone develops: {plane:?}")
+            };
+            assert_eq!(nappe, mirror);
+            let (a, b) = (at(-4.1), at(0.0));
+            let super::ChartRow::Analytic(row) = &row else {
+                unreachable!("the row is the cone's")
+            };
+            let graded = super::reach_graded(
+                (a.min(b), a.max(b)),
+                &[at(-1.0)],
+                (sin_alpha, row.development().unwrap().1),
+                core::f64::consts::TAU,
+                false,
+            )
+            .unwrap();
+            let rows: Vec<f64> = graded.into_iter().map(|v| v - rim).collect();
+            (placed, rows)
+        };
+        for mirror in [1.0, -1.0] {
+            let (from_circle, circle_rows) = read(&shift, 0.0, mirror);
+            let (from_apex, apex_rows) = read(&apex, up, mirror);
+            for (p, q) in from_circle.iter().zip(&from_apex) {
+                assert!(
+                    (p.x - q.x).hypot(p.y - q.y) <= 1e-7,
+                    "nappe {mirror}: {p:?} and {q:?}"
+                );
+            }
+            assert!(circle_rows.len() >= 2, "{circle_rows:?}");
+            assert_eq!(circle_rows.len(), apex_rows.len());
+            for (p, q) in circle_rows.iter().zip(&apex_rows) {
+                assert!((p - q).abs() <= 1e-12, "nappe {mirror}: {p} and {q}");
+            }
+        }
+    }
+
     /// **A cone face's gaps are graded where its span lets a triangle
     /// reach far round, and only there** (`super::reach_graded`). On cones
     /// from a needle to near flat, over a window from `10⁻³` to `1` and its
@@ -4552,6 +4628,7 @@ pub(super) mod tests {
         let given = [0.0125, 0.05, 0.2, 0.6];
         let (near, far) = (1e-3, 1.0);
         let mut split = 0usize;
+        let apex = crate::chart_table::Apex { v: 0.0 };
         for sin_alpha in [0.002, 0.02, 0.4, 0.99] {
             let bound = super::gap_bound(sin_alpha);
             for span in [1.0, FRAC_PI_2, PI, 1.5 * PI, TAU] {
@@ -4571,7 +4648,8 @@ pub(super) mod tests {
                             "sin α {sin_alpha}, span {span}, nappe {nappe}, at the apex {at_apex}"
                         );
                         let got =
-                            super::reach_graded(window, &rows, sin_alpha, span, at_apex).unwrap();
+                            super::reach_graded(window, &rows, (sin_alpha, apex), span, at_apex)
+                                .unwrap();
                         if span <= FRAC_PI_2 {
                             assert_eq!(got, rows, "{what}: a quarter turn keeps its rows");
                             continue;
@@ -5361,7 +5439,9 @@ pub(super) mod tests {
     /// looseness of the stored image's box. On the narrowing frustum's
     /// upper halves the section ellipse is wider than the top rim, so the
     /// window is the non-circle arm's, and an arm that skipped it would
-    /// read the rim's narrower radius and red here.
+    /// read the rim's narrower radius and red here. The same images read on
+    /// the cone a unit radius wider at its held circle give the window of the radii
+    /// they have there.
     #[test]
     fn a_cone_faces_window_reads_its_widest_edge() {
         let mut ellipse_widest = 0;
@@ -5369,15 +5449,16 @@ pub(super) mod tests {
             let routes = crate::tessellate::Routes::witness(&body);
             for (fk, face) in body.faces() {
                 let surface = body.face_surface(fk).unwrap();
-                let geom::Surface::Cone { frame, slope, .. } = *surface else {
+                let geom::Surface::Cone(cone) = *surface else {
                     continue;
                 };
-                let (apex, axis) = (frame.origin(), frame.axis());
+                let (apex, axis) = (cone.apex(), cone.axis());
                 if routes.lane(fk).unwrap().is_none() {
                     continue;
                 }
-                let window = crate::sizing::cone_face_rho_max(&body, fk, slope).unwrap();
+                let window = crate::sizing::cone_face_rho_max(&body, fk, &cone).unwrap();
                 let (mut widest, mut rim) = (0.0f64, 0.0f64);
+                let mut unit_wider = 0.0f64;
                 for (_, ek, _) in crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap() {
                     let curve = body
                         .get_curve_geom(body.get_edge(ek).unwrap().curve)
@@ -5389,8 +5470,16 @@ pub(super) mod tests {
                         let w = curve.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 256.0) - apex;
                         let rho = (w - axis * w.dot(axis)).norm();
                         widest = widest.max(rho);
-                        if matches!(curve.carrier(), geom::Curve3::Circle(..)) {
-                            rim = rim.max(rho);
+                        match curve.carrier() {
+                            geom::Curve3::Circle(..) => {
+                                rim = rim.max(rho);
+                                unit_wider = unit_wider.max(rho);
+                            }
+                            geom::Curve3::Line(_) => {}
+                            _ => {
+                                let signed = rho.copysign(w.dot(axis));
+                                unit_wider = unit_wider.max((1.0 + signed).abs());
+                            }
                         }
                     }
                 }
@@ -5399,7 +5488,19 @@ pub(super) mod tests {
                     "{name}, face {fk:?}: the window {window} holds the widest sampled \
                      radius {widest}, within a fifth"
                 );
-                ellipse_widest += usize::from(widest > rim * (1.0 + 1e-9));
+                let by_section = widest > rim * (1.0 + 1e-9);
+                ellipse_widest += usize::from(by_section);
+                if by_section {
+                    let tol = geom_core::Tol::witness();
+                    let one_more = geom::Radius::fixture(cone.radius() + 1.0, tol);
+                    let wider = geom::Cone::at_circle(cone.held_frame(), one_more, cone.slope());
+                    let read = crate::sizing::cone_face_rho_max(&body, fk, &wider).unwrap();
+                    assert!(
+                        unit_wider * (1.0 - 1e-12) <= read && read <= unit_wider + 0.2 * widest,
+                        "{name}, face {fk:?}: a unit wider, the window {read} holds the widest \
+                         sampled radius {unit_wider}"
+                    );
+                }
             }
         }
         assert!(
@@ -5446,7 +5547,7 @@ pub(super) mod tests {
                     let surface = body.face_surface(fk).unwrap();
                     if !matches!(
                         surface,
-                        geom::Surface::Cone { .. } | geom::Surface::Torus { .. }
+                        geom::Surface::Cone(_) | geom::Surface::Torus { .. }
                     ) {
                         continue;
                     }
@@ -5942,15 +6043,16 @@ pub(super) mod tests {
         let u_ref = Vec3::new(2.0, -1.0, 0.0).normalize();
         let off = Vec3::new(0.0, 3.0, -2.0).normalize();
         let mut seen = 0;
+        let cone = geom::Cone::at_apex(
+            geom::Frame::new(far, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        );
         for scale in [1e-2, 1.0, 1e3] {
             let surfaces = [
                 (
-                    Surface::Cone {
-                        frame: geom::Frame::new(far, axis, u_ref),
-                        slope: geom::ConeSlope::fixture_half_angle(0.5),
-                    },
+                    Surface::Cone(cone),
                     Analytic::Cone {
-                        slope: geom::ConeSlope::fixture_half_angle(0.5),
+                        cone,
                         rho_max: scale,
                     },
                 ),
@@ -7829,14 +7931,14 @@ pub(super) mod tests {
         use crate::types::{SphereTrimCause, TessellateError};
 
         fn cone(half_angle: f64) -> Surface<f64> {
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            }
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            ))
         }
 
         /// **Which points are one CDT vertex in the development**
@@ -8351,7 +8453,7 @@ pub(super) mod tests {
                 let (fk, surface) = body
                     .faces()
                     .map(|(fk, _)| (fk, body.face_surface(fk).unwrap()))
-                    .find(|(_, surface)| matches!(surface, Surface::Cone { .. }))
+                    .find(|(_, surface)| matches!(surface, Surface::Cone(_)))
                     .expect("the cone face");
                 let row = ChartRow::of(&body, fk, surface, &bounds).unwrap();
                 let ChartRow::Analytic(ref analytic) = row else {

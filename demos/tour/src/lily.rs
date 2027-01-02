@@ -30,7 +30,8 @@
 //!   band. The neck cone is cut at the arch's radius, at the station
 //!   whose tangent the flower's axis is, so the flower and the stem
 //!   meet along one shared circle ([`weld_circle`]).
-//! - the **bud**: one pre-tepal, a PARTIAL revolve of the same meridian
+//! - the **bud**: one pre-tepal, a PARTIAL revolve of the same
+//!   meridian, its belly stretched along the axis into an ovoid,
 //!   through 156 degrees about an axis leaned off the bud's own, and
 //!   its copies a third and two thirds of a turn round. They nest like
 //!   a pinwheel and share the attachment point, so the tips splay the
@@ -92,13 +93,13 @@ use core::f64::consts::PI;
 use pncad::sweep::ExtrudeSide;
 use pncad::topo::LeafBody as _;
 
-use pncad::geom_core::{Affine3, Mat3, Point3, RigidMotion, RigidMotionError, UnitVec3, Vec3};
+use pncad::geom_core::{Affine3, Mat3, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Start, SurfaceKind, SurfaceKindSet, query, start};
-use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Via};
+use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Stretched, Via};
 use pncad::sweep::blend::fillet_edges;
 use pncad::sweep::{
-    ExtrudeError, Extrusion, PathLeg, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude,
-    loft_body, path_sweep, revolve, revolved_caps, tube_along_arc,
+    Extrusion, PathLeg, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude, loft_body,
+    path_sweep, revolve, revolved_caps, tube_along_arc,
 };
 use pncad::topo::{
     AtRestBody, Body, BooleanBody, BooleanError, ContactRecords, EdgeKey, Isometry, SectionUnbuilt,
@@ -319,6 +320,10 @@ pub fn neck_drop<S: Scalar>(globe: S, top: S, neck_r: S, half_angle: S) -> S {
 /// `t`. Shared by [`lantern`] (revolved FULL) and [`bud`] (revolved
 /// PARTIAL).
 ///
+/// `stretch` — the belly is the globe of radius `globe` stretched by it
+/// along the axis: 1 is the flower's ball, and more a bud's ovoid. `top`
+/// and `mouth` are heights on the ball, before the stretch.
+///
 /// `neck` — the throat radius and the neck cone's half-angle — is
 /// what a flower welded to a TUBE needs and a bud on a tripod cannot
 /// use. With it the profile opens at a throat disk of that radius and
@@ -330,8 +335,10 @@ pub fn neck_drop<S: Scalar>(globe: S, top: S, neck_r: S, half_angle: S) -> S {
 /// opens flat at `r_top`: the attachment disk a bud's tepal is
 /// truncated by, whose three tilted axes have no such station to
 /// share.
+#[allow(clippy::too_many_arguments)] // the last is the run-tolerance witness
 fn meridian<S: Scalar>(
     globe: f64,
+    stretch: f64,
     top: f64,
     mouth: f64,
     lip_r: f64,
@@ -342,7 +349,8 @@ fn meridian<S: Scalar>(
     let r_top = (globe.powi(2) - top.powi(2)).sqrt();
     let r_mouth = (globe.powi(2) - mouth.powi(2)).sqrt();
     let shoulder = neck.map_or(0.0, |(nr, a)| neck_drop(globe, top, nr, a));
-    let t_mouth = shoulder + top + mouth;
+    let centre = shoulder + stretch * top;
+    let t_mouth = centre + stretch * mouth;
     let t_end = t_mouth + lip_drop;
     let opening = match neck {
         Some((nr, _)) => start(p2(0.0, 0.0))
@@ -355,11 +363,14 @@ fn meridian<S: Scalar>(
             .expect("lantern attachment disk"),
     };
     opening
-        // The belly: the sphere's own arc about the globe centre,
-        // swept the long way round the equator (Ccw in sketch (s, t)).
-        .arc_to(
-            Center {
-                c: p2(0.0, shoulder + top),
+        // The belly: the globe's arc about its centre, stretched along
+        // the axis and swept the long way round the equator (Ccw in
+        // sketch (s, t)).
+        .ellipse_to(
+            Stretched {
+                c: p2(0.0, centre),
+                along: v2(0.0, 1.0),
+                factor: real(stretch),
                 winding: ArcSweep::Ccw,
                 p: p2(r_mouth, t_mouth),
             },
@@ -409,6 +420,7 @@ fn lantern<S: Scalar>(
             plane,
             vec![meridian(
                 globe,
+                1.0,
                 top,
                 mouth,
                 lip_r,
@@ -633,7 +645,8 @@ fn rootstock<S: Scalar>(tol: Tol) -> BooleanBody<S> {
 /// version of the open flower, but three tepals not yet fused, each
 /// wrapping past its neighbour.
 ///
-/// The three knobs and what they do:
+/// Each belly is an ovoid, `globe` across and `stretch` times that along
+/// its own axis. The three knobs that place it, and what they do:
 ///
 /// - `tilt` — how far a segment's axis leans off the bud's own. The
 ///   tripod is pivoted at the **attachment**, the point the pedicel
@@ -657,6 +670,7 @@ fn bud<S: Scalar>(
     attach: Point3<S>,
     dir: Vec3<S>,
     globe: f64,
+    stretch: f64,
     top: f64,
     mouth: f64,
     lip_r: f64,
@@ -705,7 +719,9 @@ fn bud<S: Scalar>(
             // No neck: the segment's axis LEANS off the pedicel's
             // tangent, so there is no station whose meridian circle a
             // neck could be cut to.
-            vec![meridian(globe, top, mouth, lip_r, lip_drop, None, tol)],
+            vec![meridian(
+                globe, stretch, top, mouth, lip_r, lip_drop, None, tol,
+            )],
             tol,
         )
         .expect("bud profile validates"),
@@ -1237,7 +1253,7 @@ type BladeFrame<S> = (Vec3<S>, Vec3<S>, Vec3<S>);
 /// [`axis_frame`] keeps the tangent and yields `up` to it.
 fn blade_frame<S: Scalar>(dir: Vec3<S>, up: Vec3<S>, tol: Tol) -> BladeFrame<S> {
     let f = axis_frame(Point3::origin(), dir, up, tol);
-    let (d, v) = (f.w().get(), f.u().get());
+    let (d, v) = (f.linear().c2, f.linear().c0);
     (d, v, v.cross(d))
 }
 
@@ -1299,11 +1315,15 @@ impl<S: Scalar> Piece<S> {
     }
 }
 
-/// The BUD's globe radius and truncation height — much smaller than
-/// the open flower's, because a bud is mostly taper.
+/// The BUD's globe radius, and the height above its centre at which the
+/// globe is truncated, before [`BUD_STRETCH`] — much smaller than the
+/// open flower's, because a bud is mostly taper.
 const BUD_GLOBE: f64 = 0.125;
 /// See [`BUD_GLOBE`].
 pub const BUD_TOP: f64 = 0.113;
+/// How far the bud's globe is stretched along each segment's axis: an
+/// unopened bud is an ovoid, half as long again as it is wide.
+pub const BUD_STRETCH: f64 = 1.5;
 
 /// The main lantern's globe radius and the height above the globe
 /// centre at which its neck truncates it. Named because
@@ -1431,6 +1451,7 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
         at_bud.p - at_bud.t * real(0.06),
         at_bud.t,
         BUD_GLOBE,
+        BUD_STRETCH,
         BUD_TOP,
         0.095,
         0.014,
@@ -1529,8 +1550,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
          The lantern is a sphere zone with a conical mouth and a NECK cone \
          cut at the arch tube's own radius — its rim IS that tube's \
          terminal meridian circle, so flower and stem meet on one shared \
-         circle. The bud is a PARTIAL revolve of that same meridian and two \
-         copies turned round the bud's axis. The two short leaves are one \
+         circle. The bud is a PARTIAL revolve of that same meridian, its \
+         belly stretched into an ovoid, and two copies turned round the \
+         bud's axis. The two short leaves are one \
          lanceolate section — two arcs meeting at the margins — SWEPT along \
          a circular arc, and its mirror image. The long leaf and the three \
          sepals are LOFTED on the same section, because they taper AND \
@@ -1540,8 +1562,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
          sepals stand TANGENT to the globe: the stand-off is the section's \
          own keel, and no point of any sepal's section rims is inside the \
          sphere. The lofted blades are fitted skins; everything else is \
-         torus, sphere, cylinder, cone and plane exactly, parameters \
-         included.",
+         torus, sphere, spheroid, cylinder, cone and plane exactly, \
+         parameters included.",
         pieces.len()
     );
     vec![TourStop {
@@ -1551,9 +1573,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         story: "a nodding yellow fairy lantern — a brown rootstock (the \
                 corm unioned with the stem's foot through its socket), \
                 arching stem, a closed globular lantern with three spreading sepals tangent to the \
-                globe, a bud of three nested pre-tepals on a tripod of axes, \
+                globe, an ovoid bud of three nested pre-tepals on a tripod of axes, \
                 one long tapering twisted basal leaf and two shorter \
-                untapered ones, a pair mirrored across the stem; torus/sphere/cylinder/cone/plane exact to the stored \
+                untapered ones, a pair mirrored across the stem; torus/sphere/spheroid/cylinder/cone/plane exact to the stored \
                 parameter, the tapering blades skinned",
         ops: "revolve(Full) bored corm + extrude three-arc foot -> union (the \
               rootstock); Turtle-walked G1 arc chain -> tube_along_arc(world centre/axis/ \
@@ -1613,19 +1635,14 @@ fn cone_station_circles<S: Scalar>(
 ) -> Vec<(pncad::topo::FaceKey, Circle)> {
     let mut out = Vec::new();
     for (k, _) in body.faces() {
-        let Ok(&pncad::geom::Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        }) = body.face_surface(k)
-        else {
+        let Ok(&pncad::geom::Surface::Cone(cone)) = body.face_surface(k) else {
             continue;
         };
-        let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+        let (apex, axis) = (cone.apex(), cone.axis());
         // Read back at `f64` once, where the narration starts.
         let a = apex.map(S::f);
         let d = axis.map(S::f);
-        let off = rho / slope.get().f();
+        let off = rho / cone.slope().get().f();
         for s in [1.0, -1.0] {
             out.push((
                 k,
@@ -1912,27 +1929,21 @@ fn wall8_measures(what: &str, tol: Tol) {
         finished(name, body, tol)
     };
     let (stem, leaf) = (operand("lily_stem"), operand("lily_leaf_a"));
-    let rederive = || {
-        format!(
-            "re-derive this probe, and give it an entry in walls::CURVED_JOIN_STOPS and a \
-             row in {}'s table",
-            crate::walls::UMBRELLA
-        )
-    };
+    let rederive = "re-derive this probe, and file its new stop with SPLICE";
     let joined = match try_union(&stem, &leaf, tol) {
         Ok(pncad::topo::BooleanResult::Body(b)) => b.body,
         Ok(pncad::topo::BooleanResult::Empty) => {
             panic!(
                 "wall 8 ({what}) came back EMPTY at ε {:e} — {}",
                 tol.eps(),
-                rederive()
+                rederive
             )
         }
         Err(e) => panic!(
             "wall 8 ({what}) built at ε {:e} when last measured, and refuses again \
              ({e:?}) — {}",
             tol.eps(),
-            rederive()
+            rederive
         ),
     };
     let mesh = pncad::mesh::tessellate(&joined, DELTA, tol).unwrap_or_else(|e| {
@@ -2027,10 +2038,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     );
     println!("   wall 2 — RETIRED: the lantern welds onto the stem");
 
-    // 3. The cheap way to ask for a leaf out of its own plane: an
-    //    EXTRUSION that leans off the sketch normal takes a profile of
-    //    lines alone, and a leaf is two arcs, whose leaning walls are
-    //    elliptic cylinders.
+    // Wall 3 — RETIRED, kept live. The lily's leaves leave their own
+    //    plane by a sweep along an arching spine; the cheap way to ask is
+    //    an extrusion that leans off the sketch normal, and it builds. A
+    //    leaf is two arcs, whose leaning walls are elliptic cylinders, and
+    //    its volume is its face by the distance between its end planes. The
+    //    scene still ships the swept blade, which arches.
     let leafp = {
         let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, 0.0)));
         let lp = start(p2(0.0, 0.0))
@@ -2053,33 +2066,23 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
             .into();
         validated(plane, vec![lp], tol).expect("lily profile validates")
     };
-    wall(
-        3,
-        "tilt a leaf out of its own plane the cheap way (oblique extrusion)",
-        extrude(&leafp, Extrusion::Vector(v3::<S>(0.0, 0.3, 0.04)), tol),
-        |e| matches!(e, ExtrudeError::ObliqueExtrusion),
-        "let a sketch profile lean out of its plane in one step",
+    let tilted = extrude(&leafp, Extrusion::Vector(v3::<S>(0.0, 0.3, 0.04)), tol)
+        .expect("a leaf tilts out of its own plane in one step");
+    let tilted = finished("lily_tilted_leaf", tilted.body.into_body(), tol);
+    let props = pncad::topo::mass_properties(&tilted, tol, crate::printed())
+        .expect("the tilted leaf's props");
+    // Each arc's cap over the unit chord, from its rise `h`: the leaf is
+    // the outer one less the inner.
+    let cap = |h: f64| {
+        let (radius, half) = ((0.25 + h * h) / (2.0 * h), 2.0 * (2.0 * h).atan());
+        radius * radius * (half - half.sin() * half.cos())
+    };
+    let (volume, want) = (props.enclosure.volume.f(), 0.04 * (cap(0.12) - cap(0.02)));
+    assert!(
+        (volume - want).abs() <= 1e-12 + props.enclosure.volume_pad,
+        "the tilted leaf holds its face by its height: {volume} against {want}"
     );
-
-    // 4. A bud is an OVOID, not a ball: a sphere scaled along its own
-    //    axis. No feature makes a spheroid, and there is no non-uniform map —
-    //    a body moves only by a `RigidMotion`, and a matrix becomes one
-    //    only through the door that decides its rigidity.
-    let stretch = Affine3::from_parts(
-        Mat3::from_cols(v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.6)),
-        v3(0.0, 0.0, 0.0),
-    );
-    wall(
-        4,
-        "stretch a lantern into an ovoid bud (non-uniform scale)",
-        // The door is `f64`'s: a matrix becomes a motion there or nowhere,
-        // so a stretch refused there reaches no lane's body door.
-        RigidMotion::check_rigid(&stretch).map(|_| lant),
-        // The NAMED predicate matters: a unit-norm failure on the
-        // scaled column, not a determinant or orthogonality failure.
-        |e| matches!(e, RigidMotionError::NotRigid { check } if *check == pncad::geom_core::RigidCheck::Col2Unit),
-        "model buds as spheroids",
-    );
+    println!("   wall 3 — RETIRED: a leaf tilts out of its own plane, volume {volume:.7} m³");
 
     // Wall 5 — RETIRED, kept live. A leaf mirrored across the plant's
     //    plane is a body at rest. The scene mirrors its short swept leaf

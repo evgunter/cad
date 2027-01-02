@@ -49,9 +49,9 @@ use super::doc::NodeId;
 
 /// **Which measurement a measure computes**, and of which references.
 ///
-/// Four verbs. `distance` and `angle` are the two geometric
-/// readings, `gap` is C5's SIGNED mating gap, and `solids` counts a
-/// body's solids.
+/// Five verbs. `distance` and `angle` are the two geometric readings,
+/// `gap` is C5's SIGNED mating gap, `diameter` is how wide one round face
+/// or edge is, and `solids` counts a body's solids.
 ///
 /// The shape is `StationMove`'s: a frozen value class of static
 /// constructors, one per kernel arm, spelled in snake case. Each reference is a `(node, name)` pair: the entity's stable
@@ -66,12 +66,13 @@ pub(crate) struct MeasurePrimitive {
     refs: Refs,
 }
 
-/// A primitive's references as they were passed: two cells or poses, or
-/// the one body a count reads.
+/// A primitive's references as they were passed: two cells or poses, the
+/// one body a count reads, or the one cell a diameter does.
 #[derive(Clone)]
 enum Refs {
     Two([MeasureRef; 2]),
     Body(super::doc::SelectAt),
+    Cell(MeasureRef),
 }
 
 /// **Where a cell is read**: a node, or one member of a family read by
@@ -216,8 +217,21 @@ impl MeasurePrimitive {
         }
     }
 
+    /// **The diameter of what is round** — a `Length`: twice the radius
+    /// of a cylinder's or a sphere's face, or of a circular edge, whole
+    /// or a part of its turn, as a pair `(node, name)`. A face or an edge
+    /// that is not round refuses at `evaluate` (`measure_unsupported`),
+    /// naming what it is.
+    #[staticmethod]
+    fn diameter(of: MeasureRef) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::MeasurePrimitive::Diameter { of: of.operand()? },
+            refs: Refs::Cell(of),
+        })
+    }
+
     /// The verb, as the one stable word: `"distance"`, `"angle"`,
-    /// `"gap"` or `"solids"` — the kernel's own `verb()`, which
+    /// `"gap"`, `"solids"` or `"diameter"` — the kernel's own `verb()`, which
     /// is also what its refusals name themselves with.
     #[getter]
     fn verb(&self) -> &'static str {
@@ -234,8 +248,8 @@ impl MeasurePrimitive {
 
     /// The references, in ARGUMENT order, as they were passed (a
     /// `(node, name)` pair, a `PoseDef` or a `Var`): a `gap`'s pair
-    /// reads `(outer, inner)` and not a re-sorted one, and a `solids`
-    /// reads its one body.
+    /// reads `(outer, inner)` and not a re-sorted one, a `solids` reads
+    /// its one body, and a `diameter` its one cell.
     #[getter]
     fn refs<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         let objects = match &self.refs {
@@ -244,6 +258,7 @@ impl MeasurePrimitive {
                 .map(|r| r.object(py))
                 .collect::<PyResult<Vec<_>>>()?,
             Refs::Body(of) => vec![body_object(py, of)?],
+            Refs::Cell(of) => vec![of.object(py)?],
         };
         pyo3::types::PyTuple::new(py, objects)
     }

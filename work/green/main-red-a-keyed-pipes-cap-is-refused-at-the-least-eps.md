@@ -2,7 +2,9 @@
 id: main-red-a-keyed-pipes-cap-is-refused-at-the-least-eps
 kind: issue
 title: Main red: a_keyed_pipes_cap_walks_alike_at_every_scalar fails at the least eps, 1.37e-12
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11707
 opened: 2026-12-26
 priority: P2
 cost: E
@@ -30,3 +32,13 @@ variable moved.
 
 **Done when** the refusal is named, and either the keyed pipe builds at the
 least ε or the row says why that ε is out of its reach.
+
+## Closed (GREEN, lane C, PR 11707)
+
+**The refusal**: in the box lane (`over_the_box`, `Sym<Interval>`), node 48, the keyway's cut, refuses
+"the Boolean op refused: how the sections' ends pair up where the two solids meet is undecided".
+The `topo::GermJoinRead::Nearest` reading encloses ±5.2e-10 against a band of (1.37e-12, 1.37e-11).
+**The row has been red at the least ε since FACELOOP PR 11395 added it** (merge `cb9c039cbb9`, run
+there locally), so no merge turned it. Pinned red at the least ε on that refusal, held by
+`faceloop/a-keyed-pipes-cap-is-refused-over-the-box-at-the-least-eps` (P2). The test's `body` helper
+now panics with the node's refusal, as `table` does.

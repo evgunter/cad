@@ -286,6 +286,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         | EditError::LoftSectionsSpelled { node }
         | EditError::SetProgramOnNonProfile { node }
         | EditError::SetDrawnOnNonProfile { node }
+        | EditError::SetShellOpenOnNonShell { node }
         | EditError::WitnessOnNonSketch { node }
         | EditError::DuplicateWitnessEntry { node }
         | EditError::TakeOverRepeatsCopy { node }
@@ -410,7 +411,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             expected_kind: Some(*expected),
             ..none
         },
-        EditError::AxisLine { node, fault: _ } => EditPayload {
+        EditError::AxisLine { node, .. } => EditPayload {
             node: Some(node.id()),
             slot: Some("axis_line"),
             ..none

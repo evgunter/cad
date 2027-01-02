@@ -261,10 +261,10 @@ fn a_copys_undercut_stands_where_the_copy_does() {
     let (doc, part) = notched();
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(part, 0)));
     // `y` of the part runs along `z` of its space, and its `z` along `−y`.
-    let at = editor_core::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [70.0, -20.0, 50.0],
-    };
+    let at = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [70.0, -20.0, 50.0],
+    );
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     let source = {
         let (doc, claim) = claims_release(doc.clone(), part, ACROSS);
@@ -336,11 +336,29 @@ fn a_member_is_claimed_as_itself() {
 #[test]
 fn a_claim_that_asks_nothing_is_no_verdict() {
     let (doc, block) = block();
-    let (none, claim) = claims_draft(doc.clone(), block, Some(Vec::new()), ang(DEG));
-    let NodeErrorKind::LeastDraft { error } = refused(&none, claim) else {
-        panic!("the claim's own refusal")
+    // Of no faces: no document holds the claim.
+    let of_none = |refusal: EditError| {
+        matches!(
+            refusal,
+            EditError::SelectionShape {
+                fault: editor_core::SelectionFault::Count { count: 0, .. },
+                ..
+            }
+        )
     };
-    assert_eq!(*error, LeastDraftRefusal::NoFaces);
+    let nothing = || Operand::select(Operand::output(block, 0), Vec::new());
+    let node = Node::least_draft(
+        Operand::output(block, 0),
+        Some(Vec::new()),
+        pull(&doc, block, UP),
+        ang(DEG),
+    );
+    let insert = DocEdit::InsertNode {
+        node: Box::new(node),
+        fresh: Vec::new(),
+    };
+    let refusal = doc.apply(&insert, Tol::witness());
+    assert!(of_none(refusal.expect_err("a claim of nothing")));
     for angle in [-1.0, 90.0, 120.0] {
         let (doc, claim) = claims_draft(doc.clone(), block, None, ang(angle * DEG));
         let NodeErrorKind::LeastDraft { error } = refused(&doc, claim) else {
@@ -351,16 +369,14 @@ fn a_claim_that_asks_nothing_is_no_verdict() {
     // An edit that empties the selection is the same.
     let (held, claim) = claims_draft(doc.clone(), block, Some(sides(&doc, block)), ang(0.0));
     assert_eq!(least(&held, claim), DraftVerdict::Drafted);
-    let emptied = set(
-        &held,
-        claim,
-        SlotId::Operand(OperandSlot::Leaning),
-        Operand::select(Operand::output(block, 0), Vec::new()),
-    );
-    assert!(matches!(
-        refused(&emptied, claim),
-        NodeErrorKind::LeastDraft { .. }
-    ));
+    let emptied = DocEdit::SetParam {
+        node: claim,
+        slot: SlotId::Operand(OperandSlot::Leaning),
+        value: nothing().into(),
+        fresh: Vec::new(),
+    };
+    let refusal = held.apply(&emptied, Tol::witness());
+    assert!(of_none(refusal.expect_err("an emptied claim")));
     // A face the body no longer has.
     let cap = fname(block, RoleSeg::Cap(CapEnd::End));
     let stale = StableName {
@@ -470,6 +486,28 @@ fn a_release_that_is_not_decided_is_no_pass() {
         let face = editor_core::spoken::spoken_by(&why.faces[0], &doc).to_string();
         assert!(said.contains(&face), "{said} names {face}");
     }
+}
+
+/// **A scalar that cannot certify answers no release**: the claim is not
+/// decided there, and says which scalar it was read at. The block releases
+/// at `f64`.
+#[test]
+fn a_release_read_at_a_dual_is_not_decided() {
+    let (doc, block) = block();
+    let (doc, claim) = claims_release(doc, block, UP);
+    assert_eq!(release(&doc, claim), ReleaseVerdict::Releases);
+    let ev = eval::<geom_core::Dual64>(&doc);
+    let Some(ValuePayload::Assertion(verdict)) = ev.value(claim).map(|v| &v.payload) else {
+        panic!("a verdict, got {:?}", ev.node_error(claim))
+    };
+    assert_eq!((verdict.holds(), verdict.label()), (None, "NotDecided"));
+    let AssertionVerdict::Releases(verdict) = verdict else {
+        panic!("a release's verdict, got {verdict:?}")
+    };
+    assert_eq!(
+        **verdict,
+        ReleaseVerdict::NeedsCertifyingLane { scalar: "dual" }
+    );
 }
 
 /// A sample's verdict that is decided is counted as what it is.

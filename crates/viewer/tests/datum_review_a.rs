@@ -63,7 +63,8 @@ fn at(session: &DocSession, node: RecipeNodeId) -> [f64; 3] {
     pncad::document::SolvedPoses::of(doc, ev)
         .relative(node)
         .expect("a pose")
-        .translation
+        .origin()
+        .to_array()
 }
 
 fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]) {
@@ -76,7 +77,7 @@ fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]
     };
     let frame = held.frame();
     let o = frame.origin();
-    let z = frame.w().get();
+    let z = frame.linear().c2;
     ([o.x, o.y, o.z], [z.x, z.y, z.z])
 }
 
@@ -263,7 +264,13 @@ fn a_direction_row_on_a_datum_is_refused_typed() {
     let (doc, ev) = session.landed_pair().expect("landed");
     let e = tool.proposal(doc, ev, tol).err();
     assert!(
-        matches!(e, Some(PlacementError::DatumKind { row: 0, .. })),
+        matches!(
+            e,
+            Some(PlacementError::DatumKind {
+                row: viewer::placement::RowAt { row: 0, .. },
+                ..
+            })
+        ),
         "typed: {e:?}"
     );
 }

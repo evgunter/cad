@@ -48,3 +48,21 @@ Nothing is answered wrongly. Every refusal is typed, and each body that
 builds is EMPTY on the far side of the touch. The time is
 `a-sliver-of-a-lofts-belly-takes-half-a-minute-to-refuse`: up to 114 s here
 at ε 1e-9, and 162 s at 1.37e-12.
+
+## At a corner edge (2026-12-29)
+
+The loft of half diagonals 1, 1.4, 1 set corner-on, and a brick whose near face
+is `d` ε inside its corner edge, x = 1.4 − d (the poses of
+`crates/sweep/tests/a_corner_edge_touching_a_plane.rs`). All three operations,
+both orders:
+
+| `d` | 1e-6 | 1e-9 | 1.37e-12 |
+|---|---|---|---|
+| 0.3 | the touch, built | the touch, built | the touch, built |
+| 3 | `Escalated`, in the band | the same | the same |
+| 30 | build, but the common part: `ResultInvalid`, `VolumeSignUnresolved` | `Join(BooleanJoin(Escalated))` | the same |
+| 300 | build | `EdgeInFace { gap: SplineFace }` | the same |
+| 1e4 | build | build | `EdgeInFace { gap: SplineFace }` |
+| 1e6 | no pose | build | build |
+
+`d` ε clear of the edge, every one of them from 30 on builds two bodies apart.

@@ -38,7 +38,7 @@ use crate::fixture;
 
 use corpus::{body_of, eval, failures};
 use editor_core::{
-    Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar, LoopEntry,
+    Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, FreeVar, LoopEntry,
     LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
     RecipeNodeId, SlotId, StepArg, VarName, persist,
 };
@@ -104,8 +104,9 @@ fn cylinder(doc: ProfileDoc, radius: Formula) -> (ProfileDoc, RecipeNodeId) {
 }
 
 /// A rotation about `axis` through the origin by `angle`.
-fn turn(axis: [f64; 3], angle: f64) -> Frame {
-    Frame::rotate_then_translate(axis, angle, [0.0; 3], fixture::band()).expect("a literal axis")
+fn turn(axis: [f64; 3], angle: f64) -> geom_core::RigidMotion<f64> {
+    editor_core::rotate_then_translate(axis, angle, [0.0; 3], fixture::band())
+        .expect("a literal axis")
 }
 
 // ------------------------------------------------------------------
@@ -250,8 +251,10 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         // way round, its ends' bits unchanged).
         ("cut_cylinder", 0xfc48_5fec_e19b_6611),
         ("boss_union", 0x126a_c1bf_f1c5_50b5),
-        // Re-cut at PR 10682, as cut_cylinder above.
-        ("kitchen_sink", 0x5e9b_4e1d_7518_8b98),
+        // Re-cut at PR 10682, as cut_cylinder above, and at PR 10868: the
+        // revolve's four lines between a cap and a round wall state the row
+        // that the two share, where they stored a witness.
+        ("kitchen_sink", 0xcdb0_2ba7_e0eb_7b7d),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {
@@ -867,15 +870,22 @@ fn one_declared_radius_decides_equal_radii_at_the_germ_as_its_kernel_twin_does()
     // Each copy placed in A's coordinates, centred on the origin: B's
     // axis becomes +y; then each is spun about its own axis to take the
     // seams off the nodes.
-    let down = Frame::translation([0.0, 0.0, -H]);
-    let (doc, a_copy) = fixture::against(doc, a, a, &turn([0.0, 0.0, 1.0], PHI).compose(&down));
+    let down = editor_core::test_support::shift([0.0, 0.0, -H]);
+    let (doc, a_copy) = fixture::against(
+        doc,
+        a,
+        a,
+        &turn([0.0, 0.0, 1.0], PHI).compose(down).unwrap(),
+    );
     let (doc, b) = fixture::against(
         doc,
         a,
         b,
         &turn([0.0, 1.0, 0.0], PHI)
-            .compose(&turn([1.0, 0.0, 0.0], PI / 2.0))
-            .compose(&down),
+            .compose(turn([1.0, 0.0, 0.0], PI / 2.0))
+            .unwrap()
+            .compose(down)
+            .unwrap(),
     );
     let a = a_copy;
     let (doc, union) = insert(
