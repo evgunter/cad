@@ -7032,7 +7032,9 @@ mod properties_pane_tests {
         use crate::tools::ToolKind;
         Host::Section(match kind {
             ToolKind::Loft | ToolKind::Sweep | ToolKind::ProfileOnFace => ADD_FEATURE,
-            ToolKind::RevolveAxis => return Host::OnAProfile(ADD_FEATURE),
+            ToolKind::RevolveAxis | ToolKind::ScrewAxis => {
+                return Host::OnAProfile(ADD_FEATURE);
+            }
             ToolKind::Place => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
@@ -34508,6 +34510,7 @@ mod properties_pane_tests {
                     ToolKind::Place
                     | ToolKind::Repick
                     | ToolKind::RevolveAxis
+                    | ToolKind::ScrewAxis
                     | ToolKind::ProfileOnFace => continue,
                 };
                 let mut driven = Driven::with(Vec::new());

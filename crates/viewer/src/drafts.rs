@@ -16,8 +16,8 @@ use std::sync::{Arc, Weak};
 
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopEntry, Node,
-    ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
-    SweepMotion, VarId, VarName, slot_admits,
+    ProfileProgram, RecipeNodeId, RecordedProgramError, ScrewExtent, ScrewStance, Sentence, SlotId,
+    Speaker, StepArg, StepId, SweepMotion, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::profile::{Step, Target, Verb};
@@ -1569,6 +1569,17 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         Node::Draft { .. } => Some(SlotId::DraftAngle),
         Node::Sweep { motion, .. } => Some(match motion {
             SweepMotion::Path { .. } => SlotId::Heading,
+            // An outline says its climb, and another would open it.
+            SweepMotion::Screw {
+                stance: ScrewStance::Around { .. },
+                extent: ScrewExtent::Length(_),
+                ..
+            } => SlotId::ScrewLength,
+            SweepMotion::Screw {
+                stance: ScrewStance::Around { .. },
+                extent: ScrewExtent::Turns(_),
+                ..
+            } => SlotId::Turns,
             SweepMotion::Screw { .. } => SlotId::Climb,
         }),
         // The second section's height, the first of the loft's rows; the
@@ -2365,9 +2376,10 @@ impl Drafts {
             ToolKind::Sweep => "Sweep",
             ToolKind::Shell => "Shell",
             ToolKind::Draft => "Draft",
-            // A re-pointed axis creates no node; a new revolve is named
+            // A re-pointed axis creates no node; a new revolve or screw is named
             // where its click commits.
             ToolKind::RevolveAxis => "Revolve",
+            ToolKind::ScrewAxis => "Screw",
             ToolKind::ProfileOnFace => PROFILE_NOUN,
         })
     }

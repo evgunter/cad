@@ -63,7 +63,7 @@ use pncad::document::{
     DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, Halted,
     HeldNodes, HeldVersion, KeptResults, Label, LoopEntry, LoopProgram, Maintenance, Node, Operand,
     OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    RunOf, SlotId, StepId, SweepMotion, VarId, VarName, apply, parse_formula,
+    RunOf, ScrewStance, SlotId, StepId, SweepMotion, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -113,7 +113,7 @@ pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
     GestureName, Kept, MouldClaim, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame,
-    PullSense, Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed,
+    PullSense, Repicked, SaveAct, Saved, ScrewAbout, SessionOp, TakenPlane, ToolPlane, Unnamed,
     ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
@@ -3024,6 +3024,21 @@ impl DocSession {
         }
     }
 
+    /// **The lines of `tool`'s profile that it can turn or climb about, and
+    /// what is wrong with the others** ([`Self::axis_lines`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::axis_lines`]'s.
+    pub fn axis_lines_of(&self, tool: &crate::axispick::AxisTool) -> Result<AxisLines, NoLines> {
+        match tool.by() {
+            crate::axispick::By::Revolve => self.axis_lines(tool.profile(), tool.turned()),
+            crate::axispick::By::Screw => {
+                self.lines_by(tool.profile(), crate::axispick::Turn::Climbs)
+            }
+        }
+    }
+
     /// **The lines of `profile` a revolve can turn about, and what is
     /// wrong with the others** ([`crate::axispick::candidates`]): for a
     /// new revolve's whole turn, or for `revolve`'s own angle where one is
@@ -3044,6 +3059,15 @@ impl DocSession {
             Some(it) => crate::sketch::revolve_angle(self.committed_doc(), it)
                 .map_or(Turn::Unvalued, Turn::By),
         };
+        self.lines_by(profile, turn)
+    }
+
+    /// The lines of `profile`, asked about `turn`.
+    fn lines_by(
+        &self,
+        profile: RecipeNodeId,
+        turn: crate::axispick::Turn,
+    ) -> Result<AxisLines, NoLines> {
         let value = self.profile_as_it_stands(profile)?;
         self.axis_lines
             .get_or((profile, value.content_key, turn), || {
@@ -4680,6 +4704,7 @@ impl DocSession {
             | SessionOp::AddHollowTube { .. }
             | SessionOp::AddLoft { .. }
             | SessionOp::AddSweep { .. }
+            | SessionOp::AddScrew { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -4809,6 +4834,12 @@ impl DocSession {
                 path,
                 heading,
             } => self.add_sweep(profile, path, heading),
+            SessionOp::AddScrew {
+                section,
+                about,
+                climb,
+                extent,
+            } => self.add_screw(section, about, climb, extent),
             SessionOp::AddBoolean { spec, relates } => self.add_boolean(spec, &relates),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
@@ -6634,6 +6665,35 @@ impl DocSession {
             motion: SweepMotion::Path {
                 path: path.into(),
                 heading,
+            },
+        };
+        Ok(creating(move |run| run.insert(node)))
+    }
+
+    /// Insert one sweep of an existing section along a screw
+    /// ([`SessionOp::AddScrew`]).
+    fn add_screw(
+        &self,
+        section: RecipeNodeId,
+        about: ScrewAbout,
+        climb: Formula,
+        extent: pncad::document::ScrewExtent<Formula>,
+    ) -> Result<Creating, Refusal> {
+        let outline = matches!(self.committed_doc().node(section), Some(Node::Path(_)));
+        let stance = match about {
+            ScrewAbout::Line(axis) if outline => ScrewStance::Around { axis: axis.into() },
+            ScrewAbout::Line(axis) => ScrewStance::Beside { axis: axis.into() },
+            ScrewAbout::Across(at) => ScrewStance::Across { at },
+        };
+        if !matches!(stance, ScrewStance::Around { .. }) {
+            self.require_kind(section, NodeKindWanted::Profile)?;
+        }
+        let node = Node::Sweep {
+            section: section.into(),
+            motion: SweepMotion::Screw {
+                stance,
+                climb,
+                extent,
             },
         };
         Ok(creating(move |run| run.insert(node)))

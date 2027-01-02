@@ -80,6 +80,7 @@ fn shown_at() -> pncad::geom_brep::recourse::ReadAt {
 pub mod axispick;
 pub mod blend;
 pub mod camera;
+pub mod climb;
 pub mod combine;
 pub mod display;
 pub mod docio;

@@ -1009,16 +1009,7 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
     let Some(lane) = T::screw_lane() else {
         return Err(ScrewSweepError::NotCertifying);
     };
-    let right_handed = match ask(ScrewRead::Climb, Margin::of(climb), band)? {
-        Sign::Positive => true,
-        Sign::Negative => false,
-        Sign::Zero => return Err(ScrewSweepError::NoClimb),
-    };
-    let pitch = if right_handed {
-        climb
-    } else {
-        T::zero() - climb
-    };
+    let (pitch, right_handed) = pitch_and_hand(climb, band)?;
     // A length written is the body's own, and is not read through the turns.
     let (rise, none) = match extent {
         ScrewExtent::Turns(turns) => (pitch * turns, ScrewSweepError::NoRise),
@@ -1096,6 +1087,61 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
         })
         .collect::<Result<Vec<_>, ScrewSweepError>>()?;
     assemble(&screw, rise, &loops, walls, tol)
+}
+
+/// **Whether `section` stands to its axis as a screw of `climb` asks**,
+/// with nothing built: the questions that [`screw_sweep`] asks of the two
+/// before it fits a wall. For a door that offers axes, as
+/// [`crate::revolve_admits`] is for a revolve.
+///
+/// A section admitted here may still be too tall for the climb, so that
+/// its turns meet: that is asked of the walls.
+///
+/// ```
+/// use geom_core::{Point2, Tol, Vec2};
+/// use profile::{ConstructedProfile, SketchPlane};
+/// use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, screw_admits};
+///
+/// let tol = Tol::witness();
+/// let wire = profile::circle(Point2::new(5.0, 0.0), 0.5, tol).expect("a positive radius");
+/// let wire = ConstructedProfile::new(SketchPlane::xy(), vec![wire.into()])
+///     .validate(tol)
+///     .expect("the circle validates");
+/// let beside = |dir| ScrewSection::Beside {
+///     profile: &wire,
+///     axis: RevolveAxis { origin: Point2::new(0.0, 0.0), dir },
+/// };
+/// // Clear of the wire, and along its diameter.
+/// assert!(screw_admits(&beside(Vec2::new(0.0, 1.0)), 2.0, tol).is_ok());
+/// assert!(matches!(
+///     screw_admits(&beside(Vec2::new(1.0, 0.0)), 2.0, tol),
+///     Err(ScrewSweepError::MeetsAxis)
+/// ));
+/// ```
+///
+/// # Errors
+///
+/// [`ScrewSweepError`]: no climb, an axis with no direction, a profile of
+/// no region or of several, a segment whose wall is not built, a section
+/// that touches the axis it is drawn beside, or an outline that does not
+/// end one climb from its start.
+pub fn screw_admits<T: geom::StoresFoot>(
+    section: &ScrewSection<'_, T>,
+    climb: T,
+    tol: Tol,
+) -> Result<(), ScrewSweepError> {
+    let band = Band::linear(tol).map_err(ScrewSweepError::Band)?;
+    let (pitch, right_handed) = pitch_and_hand(climb, band)?;
+    stand(section, pitch, right_handed, band).map(|_| ())
+}
+
+/// The climb's size, and whether the screw is right-handed: its sign.
+fn pitch_and_hand<T: Decide>(climb: T, band: Band) -> Result<(T, bool), ScrewSweepError> {
+    match ask(ScrewRead::Climb, Margin::of(climb), band)? {
+        Sign::Positive => Ok((climb, true)),
+        Sign::Negative => Ok((T::zero() - climb, false)),
+        Sign::Zero => Err(ScrewSweepError::NoClimb),
+    }
 }
 
 /// Refuses a profile that does not bound one region

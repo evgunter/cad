@@ -799,40 +799,47 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The axis a node turns about, as a row above its values**: the
-    /// line in words ([`crate::axispick::axis_said`]), and, for a revolve,
-    /// the door that picks another in the picture, and **Flip**, which
-    /// turns it the other way by negating its angle. A screw's row says its
-    /// axis alone: the axis tool re-points a revolve
-    /// ([`crate::axispick::AxisTool::of`]), and a screw's hand is its
-    /// climb's sign. Nothing for a node with no such line. The
+    /// line in words ([`crate::axispick::axis_said`]), the door that picks
+    /// another in the picture, where it is a line of the section's plane
+    /// ([`crate::axispick::AxisTool::of`]), and **Flip**, which turns it the
+    /// other way by negating a revolve's angle, or a screw's climb, whose
+    /// sign is its hand. Nothing for a node with no such line. The
     /// numbers a moved axis has are rows of their own under it. Answers a
-    /// press of Flip, for the caller to push once the angle's own field is
+    /// press of Flip, for the caller to push once the number's own field is
     /// drawn.
     #[must_use = "a press of Flip does nothing until its op is pushed"]
     fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
         let doc = self.session.committed_doc();
         let said = crate::axispick::axis_said(doc, node)?;
+        let (by, _) = doc.node(node).and_then(crate::axispick::turned_by)?;
         let tool = crate::axispick::AxisTool::of(doc, node);
+        let (pick_hover, flip_hover, slot) = match by {
+            crate::axispick::By::Revolve => (
+                "click the line it turns about in the picture",
+                "turn the other way about the same line: the angle is negated",
+                SlotId::RevolveAngle,
+            ),
+            crate::axispick::By::Screw => (
+                "click the line it climbs about in the picture",
+                "make it of the other hand: the climb is negated, and a climb above zero is a \
+                 right-handed screw",
+                SlotId::Climb,
+            ),
+        };
         let (mut pick, mut flip) = (false, false);
         crate::widgets::row(ui, |ui| {
             ui.label(format!("{AXIS_ROW}: {said}"));
-            if tool.is_none() {
-                return;
+            if tool.is_some() {
+                pick = (ui.small_button(PICK_AXIS))
+                    .on_hover_text(pick_hover)
+                    .clicked();
             }
-            pick = (ui.small_button(PICK_AXIS))
-                .on_hover_text("click the line it turns about in the picture")
-                .clicked();
-            flip = (ui.small_button(FLIP))
-                .on_hover_text("turn the other way about the same line: the angle is negated")
-                .clicked();
+            flip = (ui.small_button(FLIP)).on_hover_text(flip_hover).clicked();
         });
         if pick && let Some(tool) = tool {
             self.tools.open_axis(tool);
         }
-        flip.then_some(SessionOp::NegateSlot {
-            node,
-            slot: SlotId::RevolveAngle,
-        })
+        flip.then_some(SessionOp::NegateSlot { node, slot })
     }
 
     /// **A draft's lean, as a row above its angle**: **Flip** leans the

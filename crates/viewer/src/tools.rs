@@ -104,6 +104,9 @@ vocabulary! {
         /// one there is, turns about ([`AxisTool`]). It is opened on the
         /// profile or the revolve ([`Tools::open_axis`]), never by kind.
         RevolveAxis,
+        /// The same tool, for the line that a screw climbs about: a new
+        /// one of a profile or an open outline, or one there is.
+        ScrewAxis,
         /// The profile-on-a-face tool: what a new profile is drawn on, a
         /// face or a datum, and optionally a face it traces.
         ProfileOnFace,
@@ -143,6 +146,7 @@ impl ToolKind {
             Self::Draft => "draft",
             Self::Repick => "re-pick",
             Self::RevolveAxis => "revolve",
+            Self::ScrewAxis => "screw",
             Self::ProfileOnFace => "profile on a face",
         }
     }
@@ -171,14 +175,14 @@ impl ToolKind {
     }
 
     /// **The tool's spoken name**, the one its button and its sentences
-    /// say: its noun as a tool, but the Place and the Revolve tool's are
-    /// the verb alone,
+    /// say: its noun as a tool, but the Place, the Revolve and the Screw
+    /// tool's are the word alone,
     /// capitalised as on its button ("Place"), named for the gesture as
     /// the `edit placement` link is, and the profile-on-a-face tool's is
     /// what it makes.
     pub fn name(self) -> String {
         match self {
-            Self::Place | Self::RevolveAxis => capitalised(self.label()),
+            Self::Place | Self::RevolveAxis | Self::ScrewAxis => capitalised(self.label()),
             Self::ProfileOnFace => self.label().to_owned(),
             _ => format!("{} tool", self.label()),
         }
@@ -268,7 +272,7 @@ impl ToolKind {
             Self::Repick => PickKinds::Any,
             // Its lines are its own to measure (`crate::axispick::under`);
             // nothing the index holds is one.
-            Self::RevolveAxis => PickKinds::Any,
+            Self::RevolveAxis | Self::ScrewAxis => PickKinds::Any,
             // Their seats read bodies, picked through a face or an
             // edge; none reads a profile, so none is offered one.
             Self::Boolean | Self::Pattern | Self::Part => PickKinds::FacesAndEdges,
@@ -291,6 +295,7 @@ impl ToolKind {
             | Self::Draft
             | Self::Repick
             | Self::RevolveAxis
+            | Self::ScrewAxis
             | Self::ProfileOnFace => false,
             Self::Place
             | Self::Boolean
@@ -324,8 +329,21 @@ impl ToolKind {
             | Self::Repick
             | Self::RevolveAxis
             | Self::ProfileOnFace => committed_by(op) == Some(self),
+            // An axis is re-pointed by one op, whatever turns about it.
+            Self::ScrewAxis => committed_by(op) == Some(self) || repoints_an_axis(op),
         }
     }
+}
+
+/// Whether `op` re-points the line that a node turns about.
+fn repoints_an_axis(op: &SessionOp) -> bool {
+    matches!(
+        op,
+        SessionOp::Repick {
+            slot: pncad::document::OperandSlot::AxisLine,
+            ..
+        }
+    )
 }
 
 /// **Which tool an operation is the committed edit of**, or `None` for
@@ -359,11 +377,9 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddPart { .. } => Some(ToolKind::Part),
         // A revolve's axis is a line of its profile, picked by the tool
         // that picks it for a new one.
-        SessionOp::AddRevolve { .. }
-        | SessionOp::Repick {
-            slot: pncad::document::OperandSlot::AxisLine,
-            ..
-        } => Some(ToolKind::RevolveAxis),
+        SessionOp::AddRevolve { .. } => Some(ToolKind::RevolveAxis),
+        SessionOp::AddScrew { .. } => Some(ToolKind::ScrewAxis),
+        op if repoints_an_axis(op) => Some(ToolKind::RevolveAxis),
         SessionOp::Repick { .. } => Some(ToolKind::Repick),
         // What it is drawn on picks the op, a face or a datum.
         SessionOp::DrawOnFace { .. } | SessionOp::DrawOnDatum { .. } => {
@@ -485,7 +501,7 @@ pub enum ToolNotice {
     /// ([`crate::combine::RepickTool::name`]: **Draw on** at a frame).
     Repick(RepickEvent, String),
     /// The axis tool's node is gone, or a click picked no line.
-    Axis(AxisEvent),
+    Axis(crate::axispick::By, AxisEvent),
     /// The profile-on-a-face tool let something it was drawn on go.
     OnFace(OnFaceEvent),
     /// A seated tool lost a pick.
@@ -521,7 +537,7 @@ impl Say for ToolNotice {
             Self::Split(event) => ToolKind::Split.says_into(f, Said(event, by)),
             Self::Assertion(event) => ToolKind::Assertion.says_into(f, Said(event, by)),
             Self::Repick(event, tool) => compose_into(tool, f, Said(event, by)),
-            Self::Axis(event) => ToolKind::RevolveAxis.says_into(f, Said(event, by)),
+            Self::Axis(by_, event) => by_.tool().says_into(f, Said(event, by)),
             Self::OnFace(event) => ToolKind::ProfileOnFace.says_into(f, Said(event, by)),
             Self::Seated { tool, event } => tool.says_into(f, Said(event, by)),
             Self::Missed { tool, kinds } => tool.says_into(
@@ -708,8 +724,8 @@ pub enum OpenTool {
     Draft(DraftTool),
     /// The re-pick tool, opened on one slot of a live node.
     Repick(RepickTool),
-    /// The axis tool, opened on a profile or a revolve.
-    RevolveAxis(AxisTool),
+    /// The axis tool, opened on a profile, an outline, a revolve or a screw.
+    Axis(AxisTool),
     /// The profile-on-a-face tool.
     ProfileOnFace(OnFaceTool),
 }
@@ -790,7 +806,7 @@ impl OpenTool {
         let mut name = self.kind().name();
         let picks = match self {
             // Its click commits.
-            Self::RevolveAxis(_) => return None,
+            Self::Axis(_) => return None,
             Self::Place(tool) => {
                 return tool.closing_loses().map(placement_changes);
             }
@@ -902,7 +918,7 @@ impl OpenTool {
             ToolKind::Shell => Self::Shell(ShellTool::new()),
             ToolKind::Draft => Self::Draft(DraftTool::default()),
             ToolKind::ProfileOnFace => Self::ProfileOnFace(OnFaceTool::default()),
-            ToolKind::Repick | ToolKind::RevolveAxis => return None,
+            ToolKind::Repick | ToolKind::RevolveAxis | ToolKind::ScrewAxis => return None,
         })
     }
 
@@ -956,7 +972,7 @@ impl OpenTool {
                 | Selection::Vertex(_)
                 | Selection::Variable(_) => false,
             },
-            Self::Repick(_) | Self::RevolveAxis(_) | Self::ProfileOnFace(_) => false,
+            Self::Repick(_) | Self::Axis(_) | Self::ProfileOnFace(_) => false,
         }
     }
 
@@ -988,7 +1004,7 @@ impl OpenTool {
             | Self::Shell(_)
             | Self::Draft(_)
             | Self::Repick(_)
-            | Self::RevolveAxis(_)
+            | Self::Axis(_)
             | Self::ProfileOnFace(_) => false,
         }
     }
@@ -1039,7 +1055,7 @@ impl OpenTool {
             | Self::Mirror(_)
             | Self::Loft(_)
             | Self::Sweep(_)
-            | Self::RevolveAxis(_)
+            | Self::Axis(_)
             | Self::ProfileOnFace(_) => Vec::new(),
         }
     }
@@ -1061,7 +1077,7 @@ impl OpenTool {
             Self::Shell(_) => ToolKind::Shell,
             Self::Draft(_) => ToolKind::Draft,
             Self::Repick(_) => ToolKind::Repick,
-            Self::RevolveAxis(_) => ToolKind::RevolveAxis,
+            Self::Axis(tool) => tool.by().tool(),
             Self::ProfileOnFace(_) => ToolKind::ProfileOnFace,
         }
     }
@@ -1337,7 +1353,7 @@ impl Tools {
                 | OpenTool::Pattern(_)
                 | OpenTool::Mirror(_)
                 | OpenTool::Sweep(_)
-                | OpenTool::RevolveAxis(_)
+                | OpenTool::Axis(_)
                 | OpenTool::ProfileOnFace(_),
             ) => return,
         }
@@ -1531,10 +1547,11 @@ impl Tools {
     }
 
     /// **Open the axis tool on what `tool` names**, closing whatever was
-    /// open: the Revolve button on a profile, or the axis row of a revolve.
+    /// open: the Revolve or the Screw button on a profile, the Screw button on
+    /// an outline, or the axis row of a revolve or a screw.
     pub fn open_axis(&mut self, tool: AxisTool) {
         self.show();
-        self.put(Some(OpenTool::RevolveAxis(tool)), DropWhy::ToolOpened);
+        self.put(Some(OpenTool::Axis(tool)), DropWhy::ToolOpened);
     }
 
     /// **Open the loft tool on what `tool` holds**, closing whatever was
@@ -1555,7 +1572,7 @@ impl Tools {
     /// The open axis tool, by reference.
     pub fn axis(&self) -> Option<&AxisTool> {
         match &self.open {
-            Some(OpenTool::RevolveAxis(tool)) => Some(tool),
+            Some(OpenTool::Axis(tool)) => Some(tool),
             _ => None,
         }
     }
@@ -1563,7 +1580,7 @@ impl Tools {
     /// The open axis tool, to form its op.
     pub fn axis_mut(&mut self) -> Option<&mut AxisTool> {
         match &mut self.open {
-            Some(OpenTool::RevolveAxis(tool)) => Some(tool),
+            Some(OpenTool::Axis(tool)) => Some(tool),
             _ => None,
         }
     }
@@ -1582,7 +1599,7 @@ impl Tools {
     /// [`crate::display::DisplayState::before`]): before the node the
     /// re-pick tool is open on, at the document's end with any other
     /// tool or none ([`SessionOp::ShowBefore`]); `None` where it stands
-    /// there already. The axis tool open on a revolve stands it before
+    /// there already. The axis tool open on a revolve or a screw stands it before
     /// that too: the body is not in the way of the lines it turned about,
     /// nor a loft of the points its match is picked at.
     /// The application puts it first in each frame's
@@ -1600,7 +1617,7 @@ impl Tools {
         stood: &std::collections::BTreeSet<RecipeNodeId>,
     ) -> Option<SessionOp> {
         let before = (self.repick().map(RepickTool::node))
-            .or_else(|| self.axis().and_then(AxisTool::revolve))
+            .or_else(|| self.axis().and_then(AxisTool::turned))
             .or_else(|| self.loft().and_then(LoftTool::loft));
         let nodes = match (before, self.placement().and_then(PlacementEditor::door)) {
             (Some(node), _) => std::collections::BTreeSet::from([node]),
@@ -1642,7 +1659,7 @@ impl Tools {
         match self.open.as_ref()? {
             OpenTool::Place(tool) => tool.door().map(|door| door.placement),
             OpenTool::Repick(tool) => Some(tool.node()),
-            OpenTool::RevolveAxis(tool) => tool.revolve(),
+            OpenTool::Axis(tool) => tool.turned(),
             OpenTool::Loft(tool) => tool.loft(),
             _ => None,
         }
@@ -2400,9 +2417,9 @@ impl Tools {
             }
             // The viewport measures its lines itself and commits, so what
             // reaches here was picked in the graph or a list.
-            Some(OpenTool::RevolveAxis(tool)) => {
+            Some(OpenTool::Axis(tool)) => {
                 if !matches!(selection, Selection::None) {
-                    notices.push(ToolNotice::Axis(tool.not_a_line()));
+                    notices.push(ToolNotice::Axis(tool.by(), tool.not_a_line()));
                 }
             }
             Some(OpenTool::ProfileOnFace(tool)) => {
@@ -2451,7 +2468,7 @@ impl Tools {
             Some(OpenTool::Shell(tool)) => tool.faces.respeak(doc),
             Some(OpenTool::Draft(tool)) => tool.respeak(doc),
             Some(OpenTool::Repick(tool)) => tool.respeak(doc),
-            Some(OpenTool::RevolveAxis(tool)) => tool.respeak(doc),
+            Some(OpenTool::Axis(tool)) => tool.respeak(doc),
             Some(OpenTool::ProfileOnFace(tool)) => tool.respeak(doc),
         }
     }
@@ -2479,7 +2496,7 @@ impl Tools {
                 | OpenTool::Part(_)
                 | OpenTool::Loft(_)
                 | OpenTool::Sweep(_)
-                | OpenTool::RevolveAxis(_),
+                | OpenTool::Axis(_),
             ) => Vec::new(),
         });
         held
@@ -2501,7 +2518,7 @@ impl Tools {
                 | OpenTool::Sweep(_)
                 | OpenTool::Shell(_)
                 | OpenTool::Draft(_)
-                | OpenTool::RevolveAxis(_)
+                | OpenTool::Axis(_)
                 | OpenTool::ProfileOnFace(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_half(seat, half),
@@ -2627,7 +2644,7 @@ impl Tools {
                 | OpenTool::Shell(_)
                 | OpenTool::Draft(_)
                 | OpenTool::Repick(_)
-                | OpenTool::RevolveAxis(_)
+                | OpenTool::Axis(_)
                 | OpenTool::ProfileOnFace(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_members(seat, at),
@@ -2820,8 +2837,8 @@ impl Tools {
                     .map(ToolNotice::OnFace)
                     .collect();
             }
-            OpenTool::RevolveAxis(tool) => {
-                let gone = tool.gone(doc).map(ToolNotice::Axis);
+            OpenTool::Axis(tool) => {
+                let gone = tool.gone(doc).map(|gone| ToolNotice::Axis(tool.by(), gone));
                 if gone.is_some() {
                     self.put(None, DropWhy::NodeGone);
                 }

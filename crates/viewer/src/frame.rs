@@ -902,6 +902,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
         | SessionOp::AddSweep { .. }
+        | SessionOp::AddScrew { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -2526,12 +2527,13 @@ pub fn tool_notice(
     let subject = match notice {
         ToolNotice::Missed { .. }
         | ToolNotice::Axis(
+            _,
             AxisEvent::Missed(_)
             | AxisEvent::Refused(_)
             | AxisEvent::NotALine(_)
             | AxisEvent::Waits(_),
         ) => Subject::Tool,
-        ToolNotice::Axis(AxisEvent::Gone(_))
+        ToolNotice::Axis(_, AxisEvent::Gone(_))
         | ToolNotice::Place(_)
         | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
@@ -2584,12 +2586,13 @@ pub fn tool_notice(
         // the same miss says it again.
         ToolNotice::Missed { .. }
         | ToolNotice::Axis(
+            _,
             AxisEvent::Missed(_)
             | AxisEvent::Refused(_)
             | AxisEvent::NotALine(_)
             | AxisEvent::Waits(_),
         ) => Retold::Again,
-        ToolNotice::Axis(AxisEvent::Gone(_)) => Retold::Never,
+        ToolNotice::Axis(_, AxisEvent::Gone(_)) => Retold::Never,
         // Each holder's event, retold as its own tool's is.
         ToolNotice::Repick(event, _) => match event {
             crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
