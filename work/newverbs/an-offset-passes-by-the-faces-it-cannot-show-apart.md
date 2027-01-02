@@ -42,7 +42,7 @@ A review's fuzz of holes, bosses and notches by an edge has no spline: 771 asks,
 its answers was wrong.
 
 So an offset can still answer `Ok` with a body that crosses itself there, and
-tier 3 passes it. Two such bodies, both served on main before the reading too:
+tier 3 passes it. Three such bodies, all served on main before the reading too:
 
 - **A pocket sunk through a hole of splines.** A cube of side 4 with a round
   hole of radius 1 along `x` through its middle, made of splines
@@ -50,6 +50,14 @@ tier 3 passes it. Two such bodies, both served on main before the reading too:
   its top, 0.5 deep over the middle. The pocket's floor moved down by 1.5 to
   3.2 is served, and the pocket and the hole cross. With a round hole for the
   one of splines it refuses.
+- **A hole of splines that passes a thin one.** In the wall `x = 4`, a round
+  hole of radius 0.1 along `x`, and the same hole of splines leaning to it by
+  0.5 or 1 per unit of `x`. The wall moved out until the splines' mouth is past
+  the thin one's is served, and the two cross. How far the splines slid is not
+  read, and no other rim of the move slid past its own middle. With a round
+  hole in the same wall that did, it refuses (`MovedFacesUnread`). Stopped where
+  the thin mouth stands wholly inside the splines', the move is served as well,
+  and the finish refuses it (`RingInsideRing`).
 - **A crossing too small to show.** A ball-shaped void of radius 0.1 that pokes
   1e-7 through a wall that moved in over it, at ε 1e-9.
 
