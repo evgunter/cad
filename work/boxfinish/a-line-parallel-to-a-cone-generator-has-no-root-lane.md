@@ -156,3 +156,32 @@ operation that reaches both refuses: a seam ruling of the disc's cone runs paral
 generator of the plate's, on its far side. With the two slopes different (0.15 and 0.2 of a
 radius over 1.5 of height, say) all four of the next cuts tried build, over the same circle.
 Run at main 19e6194f885, `f64`, ε 1e-9.
+
+## 2027-01-02: a tapered hole down a drafted boss, of one draft (ONEROUND)
+
+The first pose again, on a body that is ordinary to draw: a boss of radius 1 at
+mid-height, drafted, less a hole of radius 0.3 at mid-height through both its
+ends, its axis parallel to the boss's. Main at 7be8f2974de, `f64`, ε 1e-9.
+
+Drafts of 2°, 1° and 0.5°; the boss 1 and 2 tall; the hole's axis off the
+boss's by 0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5 and 0.6. That is 48 poses for
+each way of drafting the hole:
+
+| the hole's draft | refused, of 48 |
+|---|---|
+| the boss's, the same way up | 48, `CurvedPierceUnsupported` |
+| the boss's, the other way up | 48, `CurvedPierceUnsupported` |
+| half the boss's | 2, `EdgeFacePose::ConeDepth` in band |
+
+Every one that builds has its right volume, within 5e-6 of one integrated apart
+from the kernel. With the hole's draft 1.02 of the boss's, 1° and 0.2 off,
+both ways up build.
+
+One was traced (1°, 2 tall, 0.2 off, the same way up). The refused edge is the
+hole's seam ruling, of direction `(0.0174524, −0.9998477, 0)`, against the
+boss's wall, whose seam ruling has that direction too: the quadratic's lead is
+zero and the line has one root.
+
+The two `ConeDepth` poses are the 2° boss 1 and 2 tall, with a 1° hole 0.2 off.
+Their depth reads `1.10e-9` and `1.12e-9` at the same edge and face. No ruling
+is parallel there, and they are not traced.
