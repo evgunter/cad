@@ -331,3 +331,5 @@ PR 12474: x3 delivered 2027-01-02T18:40Z, APPROVE-WITH-FIXES 0/5/7, 1a076d33ff.
 PR 12453 merged 2027-01-02T18:46Z (892a302a8e), check, demos, gates clean at da26778777.
 
 PR 12471: R1 (k4) delivered 2027-01-02T18:51Z, NOT-MERGEABLE 1/3/2, c25759957f; it found the defect that the author knew of. Sent to the lane at once; nothing pushed while R2 reads.
+
+PR 12459: R2 (v2) delivered 2027-01-02T19:33Z, APPROVE-WITH-FIXES 0/6/6, 73c9defa1f. Sent to the lane at once; nothing pushed while R1 reads.
