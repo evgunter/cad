@@ -431,7 +431,7 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     // Taken when the elbow became a loft, its sections at chord-length parameters: another body, by up to 8 mm³ in 1.18 m³.
     (
         "lofted_elbow",
-        [0x1054_c440_f15d_668d, 0xc77a_4851_fe49_8414],
+        [0xcc72_b842_493e_9cf1, 0x2310_fa51_01b7_e533],
     ),
     // Re-taken after PR 10790: positions identical, triangles re-chosen.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.

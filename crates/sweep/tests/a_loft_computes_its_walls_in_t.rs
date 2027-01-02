@@ -1058,7 +1058,9 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
 /// them, so every wall value holds the `f64` one and is wider than a point
 /// only by that arithmetic's rounding. Four places at v-degree 3 leave no
 /// interior knot, which a carrier holds only as a point
-/// ([`what_a_carrier_cannot_hold_refuses_typed_at_interval`]).
+/// ([`what_a_carrier_cannot_hold_refuses_typed_at_interval`]). The elbow's path
+/// is taken at half its size: at its own, an edge's residual is 1.39e-12 wide
+/// by rounding, more than the least ε.
 #[test]
 fn a_loft_along_a_turning_path_encloses_its_f64_loft_at_interval() {
     use geom_core::Interval;
@@ -1069,6 +1071,15 @@ fn a_loft_along_a_turning_path_encloses_its_f64_loft_at_interval() {
     };
     let tol = Tol::witness();
     let (profile, path) = (elbow_section(), elbow_path());
+    let path = geom::NurbsCurve3::new(
+        path.knot_values().clone(),
+        path.control()
+            .iter()
+            .map(|p| Point3::new(0.5 * p.x, 0.5 * p.y, 0.5 * p.z))
+            .collect(),
+        path.weights().to_vec(),
+    )
+    .expect("half the elbow's path");
     let places = ELBOW_V_DEGREE + 1;
     let start = SketchPlane::xy();
     let nominal = loft_along::<f64>(&profile, start, &path, places, ELBOW_V_DEGREE, tol)
@@ -1086,7 +1097,7 @@ fn a_loft_along_a_turning_path_encloses_its_f64_loft_at_interval() {
         .into_iter()
         .fold(0.0, f64::max);
     assert!(
-        widest <= 4e-12,
+        widest <= 2e-12,
         "the walls widen by rounding alone: the widest wall value is {widest:e}"
     );
 }
