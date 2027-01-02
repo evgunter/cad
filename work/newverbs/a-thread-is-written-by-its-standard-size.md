@@ -2,7 +2,7 @@
 id: a-thread-is-written-by-its-standard-size
 kind: unit
 title: "M6" threads a hole or a shank in one call, from a table that the document carries
-status: open
+status: dispatched
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P0
