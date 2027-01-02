@@ -32,7 +32,7 @@ edge's line, 9 cannot be cut, and all 33 moves refuse: 21 as `NoRoot`, 11 as `Ve
 is a reading of the pencil of walls and not of the last one alone. The cone has the property of a convex wall on one nappe
 (`crosses_once_each_way`), where a line that stays on it can be told.
 
-**On a round edge (2027-01-02).** A circle or an ellipse can cross any round wall but a plane twice in one sense. Where the Newton ran to a
+**On a round edge (2027-01-02).** A circle or an ellipse can cross a round wall twice in one sense. Where the Newton ran to a
 crossing of the other sense, the corner's own is now sought all the way round, as far each way as a point that no corner passed
 (`round_edges_crossing`, `OffsetDeriveRead::CornerBarrier`); two of the corner's sense short of it refuse, as "the edge crosses the wall twice
 in one sense within the move, and which of the two the corner came to is not told". Two things are left. A Newton's root of the right sense is
