@@ -2060,6 +2060,62 @@ mod subdivision_guard_rows {
         );
     }
 
+    /// **A turn is read no further than a refused piece that may be on the
+    /// arc, and to its end past one that is not.** `F = 1 − cos(θ − 0.3)` read
+    /// locally within two escalation bands, so the piece about its touch is
+    /// refused. With the touch on the arc the walk refuses, and its jet is asked
+    /// nowhere past the sixteenths of the turn about it. With the arc clear of it the walk
+    /// reads the whole turn and answers that the arc holds nothing.
+    #[test]
+    fn a_walk_ends_at_a_refused_piece_on_the_arc() {
+        let (eps, a) = (1e-9, 0.3);
+        let walked = |(t0, t1): (f64, f64)| {
+            let farthest = core::cell::Cell::new(f64::NEG_INFINITY);
+            let jet = |t: f64| {
+                farthest.set(farthest.get().max(t));
+                let (s, c) = (t - a).sin_cos();
+                let mut terms = [1.0 - c, s, c, -s].map(Rounded::exact);
+                terms[0].error = 2e-8;
+                terms
+            };
+            let found = certified_subdivision_touching(
+                Terms::Local(Local {
+                    at: LocalJet::Charged(&jet),
+                    fourth: Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
+                    degree: 1,
+                }),
+                &|t: f64| 1.0 - (t - a).cos(),
+                &SubdivisionFrame {
+                    t0,
+                    t1,
+                    speed_hi: 1.0,
+                    f_per_metre: 1.0,
+                    f_per_metre_hi: 1.0,
+                    residual_reach: None,
+                },
+                &crate::rows::COPLANAR,
+                &crate::rows::COPLANAR_TOUCH,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+            .map(|t| (t.whole, t.touches.len(), matches!(t.roots, Roots::Miss)));
+            (found, farthest.get())
+        };
+        let piece = core::f64::consts::TAU / f64::from(SUBDIVISION_START);
+        let (found, farthest) = walked((-0.5, 0.5));
+        assert!(found.is_err(), "{found:?}: the touch is on the arc");
+        assert!(farthest < a + 2.0 * piece, "read as far as {farthest}");
+        let (found, farthest) = walked((-1.5, -0.5));
+        assert!(
+            matches!(found, Ok((false, 0, true))),
+            "{found:?}: the arc is clear of the touch"
+        );
+        let end = -1.0 + core::f64::consts::PI;
+        assert!(farthest > end - 2.0 * piece, "read as far as {farthest}");
+    }
+
     /// **A root whose own slope has no room is metered on its piece.**
     /// `F = sin(θ − 0.3)` read locally, its jet exact but for `F′` within
     /// `10⁻⁶` of a root, where the bound is `2` against a slope of `1`:
