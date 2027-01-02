@@ -770,6 +770,12 @@ pub(crate) struct Unplaced<T> {
 /// near a graze a form's slope is small enough that its rounding moves
 /// its sign change along the arc by more than the band.
 ///
+/// **A root placed leaves nothing**, wherever on the turn it is: a box may
+/// refuse a window off the span where a member places a root, and neither
+/// answers it. What a placed root answers for is read where the span holds it.
+/// A side that the enclosure left undecided keeps the record, so that the box is
+/// split, and so does a root that is refused.
+///
 /// # Errors
 ///
 /// Both under `row`:
@@ -789,9 +795,29 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
     row: N,
     band: Band,
 ) -> Result<Placed<T>, Unplaced<T>> {
+    // Whether the enclosure left a side open on the way.
+    let open = core::cell::Cell::new(false);
+    geom_core::k_stats::step(
+        "a root placed says where it is, and its place on the span is what the answer rests on",
+        || bisected(residual, ((l, start), r), (mid, speed_hi), row, band, &open),
+        |placed| placed.is_ok() && !open.get(),
+    )
+}
+
+/// [`placed_between`], with `open` set where a side was left undecided.
+fn bisected<N: geom_core::decision::Names, T: Decide>(
+    residual: &impl Fn(T) -> T,
+    ((l, start), r): ((T, Sign), T),
+    (mid, speed_hi): (T, T),
+    row: N,
+    band: Band,
+    open: &core::cell::Cell<bool>,
+) -> Result<Placed<T>, Unplaced<T>> {
     let turn = geom_core::period::Period::angle();
-    let side =
-        |t: T| geom_core::k_stats::prove(HalfAngleRead::BisectedSide, Margin::sign_of(residual(t)));
+    let side = |t: T| {
+        geom_core::k_stats::prove(HalfAngleRead::BisectedSide, Margin::sign_of(residual(t)))
+            .inspect_err(|_| open.set(true))
+    };
     let close = |l: T, r: T| {
         let start = match side(l) {
             Ok(s @ (Sign::Positive | Sign::Negative)) => s,
@@ -836,10 +862,11 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
     match decide(row, Margin::of(at_root), band) {
         Ok(Sign::Zero) => Ok(Placed { root, bracket }),
         Err(diag) => {
-            let open = lo.is_bounded() && hi.is_bounded() && side(geom::mid_param(lo, hi)).is_err();
+            let within =
+                lo.is_bounded() && hi.is_bounded() && side(geom::mid_param(lo, hi)).is_err();
             Err(Unplaced {
                 why: RootRefusal::Touch(N::erase(diag)),
-                located: open.then(|| Located {
+                located: within.then(|| Located {
                     root,
                     within: Bisected {
                         lo: lo.min(hi),

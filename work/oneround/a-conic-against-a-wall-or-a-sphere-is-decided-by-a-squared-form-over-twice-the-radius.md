@@ -80,6 +80,17 @@ up to twice the true spread.
 `polynomial`, `quadric_form`, `FirstHarmonic::noise` and the pose's 4 are read
 by a cone, a plane or a spline's row, and wait on U3, U5 and U6.
 
-**Five touches stay refused** at the least ε: circles almost square to a wall
-that they graze, over a span that ends beside the touch. Giving the search of the
-span's own distance 256 or 1,024 pieces in place of 64 changed no answer there.
+**The search of the span's own distance takes 256 pieces** (`RUN_BUDGET`), where
+it took 64. On 48,000 arcs of conics that graze a wall to within a few bands, half
+at 1e-9 and half at the least ε, the old reading refused 111 and 185 by that
+budget. With 64 pieces the new one refused 94 and 154 so, and lost four answers;
+with 256 it refuses 86 and 153, and loses one.
+
+**The answer that is lost**, a "no meeting" at 1e-9: a circle square to a wall of
+0.141 m, 15 ε wider than it and set 5 ε off its axis, over a span that starts where
+it is nearest. It is 10 ε off the wall there, the band's edge itself, and which side
+of it a rounding puts that is no reading. An earlier draw at 1e-9 and 1e-6 lost ten
+more "no meeting"s, of circles set 1 ε and 5 ε off the axis. Six of them were
+printed, and each stands 10.0 ε off where its span starts. Gained in the 48,000: 3,874
+refusals that are answers now and 282 that lie on the wall. The oracle found none
+of the new answers wrong.

@@ -307,13 +307,15 @@ impl<T: Real> Run<T> {
 ///
 /// A cap: a run that spends it reads [`RunReading::Uncertified`], and the
 /// end rule and [`departure`] refuse on it.
+/// The longest that are answered are the runs of a conic that grazes a round
+/// wall to about the band's zero, which spend past 64 at a fine band.
 // work-bound: cap — the run reads `RunReading::Uncertified`, an undecided window that the boolean's face reading refuses on
 const RUN_BUDGET: Cap = Cap::new(
     &Counted {
         name: "run_pieces",
         unit: "pieces of a run of a curve against a surface",
     },
-    64,
+    256,
 );
 
 /// The most pieces [`walk_pieces`] reads of a run against another curve's
