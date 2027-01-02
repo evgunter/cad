@@ -56,6 +56,6 @@ A groove across a rod's rim now moves past its own middle and past its whole wid
 verdict of its record differs (`work/leafrecord/a-searched-crossings-bracket-end-reads-zero-at-a-member-and-positive-over-the-box.md`).
 
 **What still refuses**: two crossings of one sense within the move
-(`work/nearcopy/a-moved-corner-on-a-torus-can-land-on-another-part-of-the-wall.md`), and bodies that stop at a later check of the move
-(`MovedEdgeOffRegion`, `MovedCornersPass`, `BranchesPart`), as straight edges' do. A cone across a rim is stopped before its corners are asked,
-by its section (`OpenConic`).
+(`work/nearcopy/a-moved-corner-on-a-torus-can-land-on-another-part-of-the-wall.md`), and bodies that stop at another check of the move
+(`MovedCornersPass`, `BranchesPart`, `VertexDisagreement`), as straight edges' do. An edge drawn as a spline, which is what a plane cuts from a
+cone slantwise, is not served against a round wall: the refusal says that such a root "is solved for a plane only".
