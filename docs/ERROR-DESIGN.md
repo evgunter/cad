@@ -90,10 +90,10 @@ definition (DESIGN D10).
 not a measurement.** An assertion bounds it from below, from above, or both,
 and no node holds the value, so arithmetic over one cannot be written.
 
-- **Each side selects a set of points**: a body its material, a face
-  itself. The clearance is the distance between the sets. So material
-  the two share is at distance 0, and a core inside a cavity is not in
-  the material around it.
+- **Each side selects a set of points**: a body its material; a face,
+  an edge or a vertex itself. The clearance is the distance between the
+  sets. So material the two share is at distance 0, and a core inside a
+  cavity is not in the material around it.
 - **The verdict comes from E7's sweep at the bound, and the minimum is
   never computed.** A lower bound holds when every pair is certified
   clear of it, and is violated by one pair that is decided closer, or by
@@ -129,6 +129,11 @@ two points, since no two larger parts have one.
   nearness writes a distance.
 - **It goes one way.** The boss at the end of a beam has an offset from
   the beam, and the beam may have none from the boss.
+- **What follows `from` has a side or is an axis**: a face, a plane or an
+  axis. An edge bounds two faces and does not say which of them is meant,
+  and a point carried on is still that point, so an offset is measured from
+  neither. How far something is from an edge or a vertex is a `distance`,
+  and a straight edge's endless line is its axis.
 - **A round part has a least and a greatest offset**, not one. A rod
   resting on a plate has `min offset = 0`. A round wall is one operand,
   however many faces it was built in.
@@ -146,14 +151,21 @@ two points, since no two larger parts have one.
 - **What an offset measures has to end**, so an axis is projected onto
   before it is measured, and only what follows `from` is endless. Over an
   endless line the least lean moves the number without bound.
-- **Offsets are values, since a carrier is a formula, and so are the
-  distances between points and axes.** Between two parts a distance
-  is a requirement, as above. `max distance` between parts is *not built*.
+- **Offsets are values, since a carrier is a formula, and so is a distance
+  whose closest points have one.** Today those are the distances between
+  points, axes and straight edges, and from a point to a circular edge. Any
+  other, as between two parts, is a requirement, as above. `max distance`
+  between parts is *not built*.
 - **The number of a bare offset is the mean**, so that neither it nor the
   verdict depends on how a face was made or where it was drawn.
-- **Where two parts meet, an offset of 0 says that they touch and do not
-  enter.** A `min distance` of 0 does not, since it holds over an overlap
-  too.
+- **Where a part meets a face, an offset of 0 from that face says that what
+  is measured touches it and does not enter.** A `min distance` of 0 does
+  not, since it holds over an overlap too. Two edges, an edge and a vertex,
+  or two vertices have no side to enter by. Their `min distance` of 0 says
+  that they meet, and no more.
+- **A measure speaks for the points that it names, and not for the material
+  beside them.** A box can rest its corner on a plate and hang down through
+  it. Whether two materials overlap is the census's question.
 
 *Today's means* for a bare offset: the spread, the greatest less the least,
 is decided zero, with no floor and no fixed length. Then any number among
