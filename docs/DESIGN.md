@@ -335,7 +335,7 @@ part of a link is a set of arcs, each from one of the face's edges to the
 next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
 corners by a face's arcs, but classes an edge there by the face's corner at
 one vertex
-(`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
+(`work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md`),
 and refuses a crossing that runs between two vertices
 (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
 Both the Boolean and the split cut a corner of half a turn or more

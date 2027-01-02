@@ -119,7 +119,7 @@ use pncad::document::{ProfileDoc, RecipeNodeId};
 use pncad::geom_core::{Interval, Tol};
 
 use crate::plate::{
-    CERTIFIABLE_FRACTION, PLATE_LENGTH, Plate, RADIUS, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH,
+    CENTRE_HALF_WIDTH, CERTIFIABLE_FRACTION, PLATE_LENGTH, Plate, RADIUS, RADIUS_SIGMA, SPACING,
     WEB, WEB_BOUND, cut_plate, plate,
 };
 
@@ -190,7 +190,7 @@ fn ceiling(tol: Tol) {
          {CERTIFIABLE_FRACTION}"
     );
     let whole = |s: f64| {
-        let built = plate(SPACING_HALF_WIDTH * s, RADIUS_SIGMA * s, WEB_BOUND, tol);
+        let built = plate(CENTRE_HALF_WIDTH * s, RADIUS_SIGMA * s, WEB_BOUND, tol);
         let one_leaf = DriveConfig {
             max_leaves: 1,
             ..DriveConfig::default()
@@ -273,7 +273,7 @@ const RANGE_REPLAYS: usize = 21;
 /// the answer says where the proof ends and not why, so the two limits
 /// are named here and not read back.
 fn spacing_range(tol: Tol) {
-    let part = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
+    let part = cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
     let half_spacing = part.doc.var_named("half_spacing").expect("it is declared");
     let field = RangeField::Param(half_spacing);
     let seed = RangeSeed::of(&part.doc, &field).expect("a length has a seed");
@@ -314,7 +314,7 @@ fn spacing_range(tol: Tol) {
     }
     // It is the floor that stops the inward side: with the floor out of
     // the way, one replay proves four times as far.
-    let lowered = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, 0.0, tol);
+    let lowered = cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, 0.0, tol);
     let past_the_floor = RangeSeed {
         lo: -4.0 * to_the_floor,
         hi: 0.0,
@@ -377,7 +377,7 @@ fn cut_wall(tol: Tol) {
         (verdict.receipt(), report)
     };
     let (uncut_receipt, uncut) = read(&plate(
-        SPACING_HALF_WIDTH * s,
+        CENTRE_HALF_WIDTH * s,
         RADIUS_SIGMA * s,
         WEB_BOUND,
         tol,
@@ -388,7 +388,7 @@ fn cut_wall(tol: Tol) {
     );
     let uncut = uncut.expect("the uncut stackup answers over a certified box");
     let (cut_receipt, cut) = read(&cut_plate(
-        SPACING_HALF_WIDTH * s,
+        CENTRE_HALF_WIDTH * s,
         RADIUS_SIGMA * s,
         WEB_BOUND,
         tol,
@@ -450,7 +450,7 @@ fn cut_wall(tol: Tol) {
             .expect("the web an assertion reads has a row");
         (m.measured, m.mean, m.min, m.max)
     };
-    let cut = row(&cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol));
+    let cut = row(&cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol));
     let study = row(&crate::plate::real_study(tol));
     assert!(
         cut.0 == study.0

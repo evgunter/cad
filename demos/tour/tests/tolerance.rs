@@ -1,7 +1,7 @@
 //! `demo_tour::tolerance`'s tests.
 
 mod tests {
-    use demo_tour::plate::{Plate, RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB_BOUND};
+    use demo_tour::plate::{CENTRE_HALF_WIDTH, Plate, RADIUS_SIGMA, WEB_BOUND};
     use demo_tour::tolerance::jig_study;
     use pncad::analysis::{AnalysisPolicy, McConfig, analyzed_box, monte_carlo};
     use pncad::document::{CancelToken, EvalOptions, ValuePayload, evaluate};
@@ -94,7 +94,7 @@ cut: nominal Holds Holds { measured: 4558673246493684320, bound: 455775090928999
             verdict_bits("real", &demo_tour::plate::real_study(tol), tol),
             verdict_bits(
                 "cut",
-                &demo_tour::plate::cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol),
+                &demo_tour::plate::cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol),
                 tol,
             ),
         ]
@@ -135,7 +135,7 @@ cut: nominal Holds Holds { measured: 4558673246493684320, bound: 455775090928999
         use pncad::document::{Evaluation, Node, NodeStanding};
         use pncad::geom_core::{Interval, Sym};
         let tol = Tol::witness();
-        let p = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
+        let p = cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
         let analyzed = analyzed_box(&p.doc, &AnalysisPolicy::default());
         let opts = EvalOptions {
             param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
