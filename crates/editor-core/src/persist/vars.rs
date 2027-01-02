@@ -74,3 +74,48 @@ impl SavedVar {
         Ok(Var::saved(self.kind, def))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The arms of `VarDef`, by name. The match takes every arm, so an arm
+    /// that is not listed here does not compile.
+    macro_rules! arms {
+        ($($arm:ident),* $(,)?) => {
+            const ARMS: &[&str] = &[$(stringify!($arm)),*];
+
+            fn _every_arm_is_listed(def: &VarDef) {
+                match def {
+                    $(VarDef::$arm { .. } => {})*
+                }
+            }
+        };
+    }
+
+    arms![
+        Free, Defined, Output, Select, Pose, Pose2, Pick, Source, Index, Text, Font,
+    ];
+
+    /// An arm that [`SavedDef`] lacks compiles, and every saved file that
+    /// holds one is refused. An arm that it has takes the payload of
+    /// `VarDef`'s, or [`SavedVar::with`] does not compile.
+    #[test]
+    fn a_saved_definition_has_every_arm_of_a_definition() {
+        for arm in ARMS {
+            let error = serde_json::from_str::<SavedDef>(&format!("{{\"{arm}\":false}}"))
+                .err()
+                .map(|error| error.to_string())
+                .unwrap_or_default();
+            assert!(
+                !error.contains("unknown variant"),
+                "`SavedDef` lacks the arm `{arm}` of `VarDef`: {error}"
+            );
+        }
+        assert!(
+            serde_json::from_str::<SavedDef>("{\"NoArm\":false}")
+                .is_err_and(|error| error.to_string().contains("unknown variant")),
+            "the words that the loop looks for"
+        );
+    }
+}
