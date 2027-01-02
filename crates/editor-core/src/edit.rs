@@ -5125,11 +5125,15 @@ impl EditError {
                         slot.agree("reads", "read")
                     )
                 )?;
+                let numbered: Vec<String> = (0..)
+                    .zip(ports.iter())
+                    .map(|(at, port): (usize, _)| format!("{at} for its {port}"))
+                    .collect();
                 tail.recourse(
                     f,
                     format_args!(
-                        "name the port the {seat_said} {}",
-                        slot.agree("reads", "read")
+                        "read one output, by the node and a port: {}",
+                        numbered.join(", ")
                     ),
                 )
             }

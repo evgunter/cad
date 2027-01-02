@@ -1295,20 +1295,22 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
     /// # Errors
     ///
     /// A port its members hold no body at (a measure's, an assertion's,
-    /// a profile's or a datum's family, or a family of bodies' port 1)
-    /// refuses as the operand it is not, in its own word. Nothing else
-    /// refuses here: a family whose names do not gather failed when it
-    /// was made.
+    /// a profile's or a datum's family, or an axis or a space beside its
+    /// members' bodies) refuses as the operand it is not, in its own word.
+    /// Nothing else refuses here: a family whose names do not gather
+    /// failed when it was made.
     pub fn bodies(&self, port: u8) -> Result<&FamilyBodies<T>, NodeErrorKind> {
-        let slot = self.gathered.0.get(usize::from(port)).unwrap_or_else(|| {
-            unreachable!(
-                "node {:?}: a family's port {port} past a split's two",
-                self.node
-            )
-        });
-        if let Some(bodies) = slot.get() {
+        let slot = self.gathered.0.get(usize::from(port));
+        if let Some(bodies) = slot.and_then(|slot| slot.get()) {
             return Ok(bodies);
         }
+        // Beside its members' bodies: a revolve's axis, a split's tool, an
+        // operation's space.
+        let ports = self.ports();
+        let beside = !ports.is_empty() && !ports.contains(&port);
+        let Some(slot) = slot.filter(|_| !beside) else {
+            return Err(wire::not_of_bodies(self));
+        };
         let gathered = wire::gather_bodies(self, port)?;
         Ok(slot.get_or_init(|| gathered))
     }

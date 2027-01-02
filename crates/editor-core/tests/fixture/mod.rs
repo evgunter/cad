@@ -2025,15 +2025,13 @@ pub fn copy(instance: RecipeNodeId, _body: RecipeNodeId) -> editor_core::BodyRea
     editor_core::BodyRead::plain(editor_core::Operand::Node(instance))
 }
 
-/// **The body read a placement of `body` names**: a revolve named
-/// alone reads its `body` port (Q5 refuses a several-output node named
-/// alone, and a revolve's other port is its axis); any other operand as
-/// it is, so a split named alone still refuses.
+/// **The body read a placement of `body` names**: a revolve or a screw
+/// named alone reads its `body` port (Q5 refuses a several-output node
+/// named alone, and the other port of these is the axis); any other
+/// operand as it is, so a split named alone still refuses.
 pub fn body_read(doc: &ProfileDoc, body: editor_core::Operand) -> editor_core::Operand {
     match body {
-        editor_core::Operand::Node(id) if matches!(doc.node(id), Some(Node::Revolve { .. })) => {
-            editor_core::Operand::output(id, 0)
-        }
+        editor_core::Operand::Node(id) => editor_core::test_support::body_of(doc, id),
         other => other,
     }
 }
