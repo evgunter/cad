@@ -2,10 +2,12 @@
 id: the-viewer-authors-a-screw-and-re-picks-its-axis
 kind: issue
 title: viewer: a screw has no create path, and its axis is said and not picked
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2027-01-02
+pr: 12513
 branch: newverbs/viewer-authors-a-screw
 ---
 
@@ -30,3 +32,11 @@ but no gesture makes one.
 
 **Done when** a first-time author makes a spring and a threaded rod from the viewer's doors
 alone, and re-picks and sees a screw's axis as a revolve's.
+
+## Closed
+
+**Screw…** makes one from a selected profile or path and a click on its axis
+(`crates/viewer/src/axispick.rs`, `AxisTool`, which now serves a revolve and a
+screw). Re-pick… and Flip are on the axis row, and the axis is drawn. The
+viewer's README says what each section starts at. Left open:
+`a-made-screw-cannot-switch-between-turns-and-length`.
