@@ -3426,7 +3426,7 @@ mod march_in_band_rows {
     #[test]
     fn a_collapsed_arm_asks_for_the_next_region() {
         let at = |margin| geom_brep::recourse::Classified {
-            margin: MarginDiag::value(margin),
+            margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         };
@@ -3435,9 +3435,14 @@ mod march_in_band_rows {
             cause: at(margin).reading(),
         };
         for (march, wants) in [
-            (SsiError::ArmCollapsed { at: at(5e-10) }, true),
-            (undecided(5e-9), true),
-            (undecided(f64::NAN), false),
+            (
+                SsiError::ArmCollapsed {
+                    at: at(MarginDiag::value(5e-10)),
+                },
+                true,
+            ),
+            (undecided(MarginDiag::value(5e-9)), true),
+            (undecided(MarginDiag::INVALID), false),
             (SsiError::CoincidentTori, false),
         ] {
             let said = format!("{march:?}");
