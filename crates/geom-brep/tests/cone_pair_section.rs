@@ -1375,11 +1375,12 @@ fn a_witness_past_an_apex_beside_the_wall_stands_on_both_surfaces() {
     }
 }
 
-/// What a drawn cone is cut by: a rod's or a ball's radius, or a cone's
-/// half-angle.
+/// What a drawn cone is cut by: a rod's or a ball's radius, an oval rod's two,
+/// or a cone's half-angle.
 #[derive(Clone, Copy)]
 enum Partner {
     Rod(f64),
+    Oval(f64, f64),
     Ball(f64),
     Cone(f64),
 }
@@ -1399,7 +1400,54 @@ struct Drawn {
     pieces: usize,
 }
 
-/// **A section is read where the band is as wide as the cells**: five poses, each
+/// Each pose's section is counted, and holds its pieces.
+fn counted_as_drawn(poses: &[Drawn]) {
+    let tol = Tol::witness();
+    let point = |[x, y, z]: [f64; 3]| p(x, y, z);
+    let along = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+    for (k, drawn) in poses.iter().enumerate() {
+        let (apex, axis, half_angle) = drawn.cone;
+        let axis = along(axis);
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(point(apex), axis, axis.orthonormal_basis().0),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ));
+        let frame = geom::Frame::new(point(drawn.at), along(drawn.axis), along(drawn.seam));
+        let partner = match drawn.partner {
+            Partner::Rod(r) => Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(r, tol),
+            },
+            Partner::Oval(u, v) => Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::fixture(u, v, tol),
+            },
+            Partner::Ball(r) => Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(r, tol),
+            },
+            Partner::Cone(half_angle) => Surface::Cone(geom::Cone::at_apex(
+                frame,
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            )),
+        };
+        let (a, b) = if drawn.cone_first {
+            (&cone, &partner)
+        } else {
+            (&partner, &cone)
+        };
+        let region = ExtentBall::fixture(point(drawn.region.0), drawn.region.1);
+        let band = Band::linear_at(tol, drawn.eps).expect("a drawn ε's linear band");
+        let read = geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band);
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("pose {k}: {read:?}");
+        };
+        let listed = section.counted().expect("a cone pair's section is counted");
+        assert_eq!(listed.len(), drawn.pieces, "pose {k}: {listed:?}");
+    }
+}
+
+/// **A section is read where the band is as wide as the cells**: seven poses, most
 /// with a stretch of the turn in the band of one of the sweep's readings wider
 /// than every cut it would try. A cut inside that stretch would hold the cells
 /// either side of it undecided to the floor, and the stretch itself, which no cut
@@ -1408,15 +1456,14 @@ struct Drawn {
 /// rod, a node, which parts two pieces into four.
 ///
 /// Mutants, red: a cell of a sheet or of the clearance cut at its middle where
-/// the band holds every place tried; the stretch read whole; and a part of it
-/// whose rulings miss the partner read as meetings.
+/// the band holds every place tried; the stretch read whole; a part of it whose
+/// rulings miss the partner read as meetings; every ruling measured from the
+/// circle; the discriminant's terms met unfactored; and the turn of the
+/// partner's equation at the circle left out of its slope.
 #[test]
 #[allow(clippy::excessive_precision)]
 fn a_section_is_read_where_the_band_is_as_wide_as_the_cells() {
-    let tol = Tol::witness();
-    let point = |[x, y, z]: [f64; 3]| p(x, y, z);
-    let along = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
-    for (k, drawn) in [
+    counted_as_drawn(&[
         // A cut off the ball stands in band at every place tried.
         Drawn {
             eps: 1e-6,
@@ -1632,45 +1679,280 @@ fn a_section_is_read_where_the_band_is_as_wide_as_the_cells() {
             cone_first: true,
             pieces: 0,
         },
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let (apex, axis, half_angle) = drawn.cone;
-        let axis = along(axis);
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(point(apex), axis, axis.orthonormal_basis().0),
-            geom::ConeSlope::fixture_half_angle(half_angle),
-        ));
-        let frame = geom::Frame::new(point(drawn.at), along(drawn.axis), along(drawn.seam));
-        let partner = match drawn.partner {
-            Partner::Rod(r) => Surface::Cylinder {
-                frame,
-                radius: geom::Radius::fixture(r, tol),
-            },
-            Partner::Ball(r) => Surface::Sphere {
-                frame,
-                radius: geom::Radius::fixture(r, tol),
-            },
-            Partner::Cone(half_angle) => Surface::Cone(geom::Cone::at_apex(
-                frame,
-                geom::ConeSlope::fixture_half_angle(half_angle),
-            )),
-        };
-        let (a, b) = if drawn.cone_first {
-            (&cone, &partner)
-        } else {
-            (&partner, &cone)
-        };
-        let region = ExtentBall::fixture(point(drawn.region.0), drawn.region.1);
-        let band = Band::linear_at(tol, drawn.eps).expect("a drawn ε's linear band");
-        let read = geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band);
-        let Ok(SectionRead::Built(section)) = read else {
-            panic!("pose {k}: {read:?}");
-        };
-        let listed = section.counted().expect("a cone pair's section is counted");
-        assert_eq!(listed.len(), drawn.pieces, "pose {k}: {listed:?}");
-    }
+        // A rod small beside its distance, its discriminant's terms measured from it.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    -3.3714881810117237e-4,
+                    -6.864961972409311e-5,
+                    -5.752815679749157e-4,
+                ],
+                [
+                    -8.189317674787394e-2,
+                    2.3202331720693398e-1,
+                    9.692567708685e-1,
+                ],
+                1.1163210580918506e0,
+            ),
+            at: [
+                1.037625999740647e-3,
+                5.785706539926892e-3,
+                -5.048232138539484e-3,
+            ],
+            axis: [
+                6.375035836697772e-1,
+                7.473485592374045e-1,
+                -1.872413197292924e-1,
+            ],
+            seam: [
+                7.640349978069297e-1,
+                -6.445338006949088e-1,
+                2.8752424035907023e-2,
+            ],
+            partner: Partner::Oval(5.035527038519405e-4, 0.6 * 5.035527038519405e-4),
+            region: (
+                [
+                    1.705904023885575e-3,
+                    4.209929307885606e-3,
+                    -5.618714407782314e-3,
+                ],
+                1.9141112403819776e-3,
+            ),
+            cone_first: true,
+            pieces: 1,
+        },
+        // A partner whose equation at the circle turns with the ruling.
+        Drawn {
+            eps: 1e-9,
+            cone: (
+                [
+                    2.884910182573035e-1,
+                    -6.371001505503999e-1,
+                    9.438397687749818e-1,
+                ],
+                [
+                    -3.4775552723907666e-1,
+                    -9.334499789216069e-1,
+                    8.796152639605309e-2,
+                ],
+                1.0736011148377707e0,
+            ),
+            at: [
+                5.667019307878995e-1,
+                -9.646331441797307e-1,
+                1.8236821764725306e0,
+            ],
+            axis: [
+                -2.841301038343821e-1,
+                3.3448101329921687e-1,
+                -8.985502411314531e-1,
+            ],
+            seam: [
+                -3.06583580426264e-1,
+                -9.196667201265586e-1,
+                -2.453968869090861e-1,
+            ],
+            partner: Partner::Cone(5.4946198090375264e-2),
+            region: (
+                [
+                    2.545544027308791e-1,
+                    -6.366497108364054e-1,
+                    9.481341872873492e-1,
+                ],
+                9.972107261313536e-1,
+            ),
+            cone_first: false,
+            pieces: 2,
+        },
+    ]);
+}
+
+/// **A cut is placed outside its band, and a turn is read where a ruling meets
+/// the partner**: four poses that a sweep cutting inside the band, or reading a
+/// branch point among rulings that miss, leaves undecided, the last also one
+/// measured from the cone's apex. The pieces are as 60 digits count them.
+///
+/// Mutants, red: a cell of a sheet, or of the discriminant, cut at its middle
+/// where the band holds every place tried; a part whose rulings miss the partner
+/// read as meetings; and every ruling measured from the apex.
+#[test]
+#[allow(clippy::excessive_precision)]
+fn a_cut_is_placed_outside_the_band_it_decides() {
+    counted_as_drawn(&[
+        // A cut off the rod, in band at every place tried.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    2.0007061440554996e-1,
+                    2.125542043950266e-1,
+                    -4.4399292682493186e-1,
+                ],
+                [
+                    -8.273656564521422e-1,
+                    -5.475410984647513e-1,
+                    -1.251591627310184e-1,
+                ],
+                8.358543397052438e-1,
+            ),
+            at: [
+                3.2416279299533e-1,
+                -3.1937591156346035e-3,
+                -1.1876989233529902e0,
+            ],
+            axis: [
+                -3.932974221772394e-2,
+                1.814700501024718e-1,
+                -9.826096846117962e-1,
+            ],
+            seam: [
+                -3.98974682847741e-1,
+                8.987291473869362e-1,
+                1.8194813020115097e-1,
+            ],
+            partner: Partner::Rod(3.790365811838397e-1),
+            region: (
+                [
+                    -1.1864975010852703e0,
+                    1.7761538711279974e0,
+                    7.332543583807138e-1,
+                ],
+                2.398502805046817e0,
+            ),
+            cone_first: true,
+            pieces: 2,
+        },
+        // A discriminant in band at every place tried.
+        Drawn {
+            eps: 1e-9,
+            cone: (
+                [
+                    -2.008318039435819e-2,
+                    -9.114073631454627e-1,
+                    -4.141811401868756e-2,
+                ],
+                [
+                    1.2255388883987887e-2,
+                    -3.275359176224652e-1,
+                    -9.447592434639165e-1,
+                ],
+                8.143563238678319e-1,
+            ),
+            at: [
+                1.8665024361779298e-1,
+                -1.3417096628467817e0,
+                -4.905658167263771e-1,
+            ],
+            axis: [
+                -2.1834491135482856e-1,
+                4.2050706527723036e-1,
+                -8.806243851594067e-1,
+            ],
+            seam: [
+                -3.849300852368869e-1,
+                7.92118113804749e-1,
+                4.736852575940376e-1,
+            ],
+            partner: Partner::Rod(6.331827861797974e-1),
+            region: (
+                [
+                    -5.028842263407718e-1,
+                    -1.0900973501015103e0,
+                    -4.608874984683629e-2,
+                ],
+                2.472129322954234e0,
+            ),
+            cone_first: false,
+            pieces: 2,
+        },
+        // A turn of the discriminant where the rulings miss the partner.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    -7.232303282395813e-1,
+                    -2.2186231955619884e-1,
+                    1.9816689871639848e-1,
+                ],
+                [
+                    -2.3504619364388585e-1,
+                    -9.440251725267613e-1,
+                    -2.3145142144592526e-1,
+                ],
+                6.791502777488552e-1,
+            ),
+            at: [
+                -1.3266549853657147e-1,
+                2.7634468254922623e-1,
+                8.821581286045316e-1,
+            ],
+            axis: [
+                -5.707233082864291e-1,
+                -4.830739730290899e-1,
+                -6.640138868732218e-1,
+            ],
+            seam: [
+                -7.978614602781281e-1,
+                1.3504458404076283e-1,
+                5.875202554160244e-1,
+            ],
+            partner: Partner::Cone(2.879438126647347e-1),
+            region: (
+                [
+                    -6.343198049278477e-1,
+                    -1.1308876132899979e0,
+                    5.924722662824131e-1,
+                ],
+                2.9785291023867217e0,
+            ),
+            cone_first: false,
+            pieces: 3,
+        },
+        // A ruling along the partner's asymptote, read from the circle.
+        Drawn {
+            eps: 1e-9,
+            cone: (
+                [
+                    5.879644255079597e-1,
+                    8.249956519908186e-2,
+                    -2.3051171203421839e-1,
+                ],
+                [
+                    -9.619049891798674e-2,
+                    -9.811030655393139e-1,
+                    1.6788139476210504e-1,
+                ],
+                2.2540238733393908e-1,
+            ),
+            at: [
+                6.225964990772599e0,
+                2.5761706021821013e1,
+                -1.0176144997516467e1,
+            ],
+            axis: [
+                -7.873643576961677e-1,
+                -4.581666649456462e-1,
+                -4.124811212192448e-1,
+            ],
+            seam: [
+                -4.842167406504781e-1,
+                8.737273370843777e-1,
+                -4.6202689372696226e-2,
+            ],
+            partner: Partner::Cone(1.1294899539135586e0),
+            region: (
+                [
+                    6.115530970221482e0,
+                    2.5803564368789214e1,
+                    -1.0202344478191888e1,
+                ],
+                6.53650478044836e-1,
+            ),
+            cone_first: true,
+            pieces: 2,
+        },
+    ]);
 }
 
 /// **A tilted cone sharing asymptotic directions cuts unbounded branches
