@@ -14,7 +14,6 @@
 //! (`crate::world`), and the recipe graph classes its arrows by them
 //! (`crate::graph`). They live in the viewer while it is their one
 //! client, and move to `editor-core` when a second needs them.
-//! (A probe line: it seeds this PR's viewer job, and is taken out again.)
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
