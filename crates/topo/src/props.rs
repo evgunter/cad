@@ -941,7 +941,7 @@ fn round_hook<T: AtRestPolicy>(
     &[FlatLoop<T>],
     Band,
     Tol,
-    FaceRead<'r, T>,
+    FaceRead<'r>,
     Point3<T>,
     Option<f64>,
 ) -> Result<Option<LaneReading>, PropsError>
@@ -953,7 +953,7 @@ fn round_hook<T: AtRestPolicy>(
           loops,
           band,
           tol,
-          read: FaceRead<'_, T>,
+          read: FaceRead<'_>,
           about: Point3<T>,
           resolution| {
         let Some(lane) = quad else {
@@ -1539,9 +1539,7 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
 fn refine_batch<T: Real>(
     runs: &mut [FaceRun<T>],
     spend: &mut Spend,
-    read: impl Fn(usize, &FaceRun<T>, FaceRead<'_, T>) -> Result<FaceRun<T>, MassPropsError>
-    + Send
-    + Sync,
+    read: impl Fn(usize, &FaceRun<T>, FaceRead<'_>) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
 ) -> bool {
     let (units, slack) = widest_first(runs, *spend);
     if units.is_empty() {
@@ -1784,7 +1782,7 @@ enum BatchRead {
 
 impl BatchRead {
     /// The read as the lane is asked it.
-    fn read<T: Real>(&self) -> FaceRead<'_, T> {
+    fn read(&self) -> FaceRead<'_> {
         match self {
             Self::Window(window, None) => FaceRead::Window(*window),
             Self::Window(window, Some(held)) => FaceRead::Resume(*window, *held),
@@ -3428,7 +3426,7 @@ type QuadHook<'h, T> = dyn for<'r> Fn(
         &[FlatLoop<T>],
         Band,
         Tol,
-        FaceRead<'r, T>,
+        FaceRead<'r>,
         Point3<T>,
         Option<f64>,
     ) -> Result<Option<LaneReading>, PropsError>
@@ -3442,7 +3440,7 @@ type QuadHook<'h, T> = dyn for<'r> Fn(
 
 /// **What a walk asks of a quadrature face's lane.**
 #[derive(Clone, Copy, Debug)]
-enum FaceRead<'r, T: Real> {
+enum FaceRead<'r> {
     /// The rounds of a window, the face read whole.
     Window(RoundWindow),
     /// The rounds of a window on a face that its lane holds something of
@@ -3495,8 +3493,7 @@ type SideRead = (
 
 /// A seam region's cover census by its members' areas, and the members that
 /// were entered to read it (`quad_lane::region_cover`).
-type RegionCover =
-    Result<(geom_brep::props::SeamCover, Vec<(FaceKey, EnteredFace)>), PropsError>;
+type RegionCover = Result<(geom_brep::props::SeamCover, Vec<(FaceKey, EnteredFace)>), PropsError>;
 
 /// **What check 6 read of `body` that check 7 takes up**: the faces it
 /// entered, whose first reading in check 7 is over those entries
@@ -8214,7 +8211,7 @@ fn face_flux<T: AtRestPolicy>(
     band: Band,
     quad: &QuadHook<'_, T>,
     tol: Tol,
-    read: FaceRead<'_, T>,
+    read: FaceRead<'_>,
     refs: &References<T>,
     resolution: Option<f64>,
 ) -> Result<FaceRun<T>, MassPropsError> {
@@ -8240,7 +8237,7 @@ fn face_flux_read<T: Decide>(
     band: Band,
     quad: &QuadHook<'_, T>,
     tol: Tol,
-    read: FaceRead<'_, T>,
+    read: FaceRead<'_>,
     about: ReadAbout<T>,
     resolution: Option<f64>,
 ) -> Result<FaceRun<T>, MassPropsError> {
@@ -8277,7 +8274,7 @@ fn face_flux_about<T: Decide>(
     band: Band,
     quad: &QuadHook<'_, T>,
     tol: Tol,
-    read: FaceRead<'_, T>,
+    read: FaceRead<'_>,
     about: Point3<T>,
     resolution: Option<f64>,
 ) -> Result<FaceRun<T>, MassPropsError> {

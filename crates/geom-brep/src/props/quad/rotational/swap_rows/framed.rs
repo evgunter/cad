@@ -115,7 +115,8 @@ fn a_level_offset_holds_the_closed_form() {
 /// the region over the rim `v = v₀` and the ruling `u = u₁`, traversed
 /// against its carrier. The region's signed area is
 /// `∫(v − v₀)·u′ dt = (v₁ − v₀)·(u₁ − ∫u dt)`, the azimuth read by
-/// `atan2` and integrated by composite Simpson, not through `u′`.
+/// `atan2` and integrated by composite Simpson, not through `u′`. The chord
+/// leaves the wall, and the flux holds the strip out to it.
 #[test]
 fn a_chord_across_the_wall_holds_its_area() {
     let chart = Chart::tilted(Point3::new(0.4, -0.2, 0.3), 0.8);
@@ -138,7 +139,7 @@ fn a_chord_across_the_wall_holds_its_area() {
             env: Interval::zero(),
         });
         let rect = rectangle(chart, us, vs, &[]);
-        let face = RotationalFaceQ {
+        let face = with_its_strip(RotationalFaceQ {
             chart: RotationalChartQ::Cylinder { radius: pt(r) },
             chart_term: ChartTermQ {
                 closed: Interval::zero(),
@@ -152,7 +153,7 @@ fn a_chord_across_the_wall_holds_its_area() {
                 EdgeTermQ::Harmonic(rect[1].harmonic),
                 chord,
             ]],
-        };
+        });
         let u_at = |t: f64| {
             let (x, y) = (p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1]));
             y.atan2(x)
@@ -172,7 +173,15 @@ fn a_chord_across_the_wall_holds_its_area() {
             &mut to_target(1e-9),
         ))
         .unwrap();
-        encloses(got.flux, r * r * a, &format!("a chord over {us:?}: flux"));
+        // The strip from the wall in to the chord, about the axis' point at
+        // the terms' level: `½∫(v − v_a)·(ρ² − r²) du`, `ρ²·u′` the constant
+        // `c` along a line, walked back.
+        let va = level_anchor(&face.loops).unwrap();
+        let c = p0[0] * p1[1] - p0[1] * p1[0];
+        let along_wall = r * r * (a + (vs.0 - va) * (us.1 - us.0));
+        let strip = 0.5 * (along_wall - c * (0.5 * (vs.0 + vs.1) - va));
+        let flux = r * r * a + strip;
+        encloses(got.flux, flux, &format!("a chord over {us:?}: flux"));
         encloses(got.area, r * a.abs(), &format!("a chord over {us:?}: area"));
     }
 }
@@ -403,7 +412,7 @@ fn chords() -> Vec<(&'static str, Vec<f64>, usize, Vec<[f64; 3]>, Vec<f64>)> {
 }
 
 /// **The rule's integrals hold 40-digit truths**: `[−∫F du, −∫G du, ∫du]`
-/// of each of [`chords`] at `r = 0.8`, `v = 0.3 − z`, anchor `0.25`, with
+/// of each of [`chords`], `F` with the strip's `ρ²`, at `r = 0.8`, `v = 0.3 − z`, anchor `0.25`, with
 /// an extra break at `0.37`, at 8 and 128 pieces a span, against the
 /// truths in `framed_truths.in`, which `framed_truths.py` beside it
 /// writes (mpmath at 40 digits: de Boor on the same `f64` control
@@ -521,7 +530,7 @@ fn a_circle_of_many_cuts_holds_at_every_round() {
             .map(|e| EdgeTermQ::Harmonic(e.harmonic))
             .collect();
         loops[0] = circle;
-        let face = RotationalFaceQ {
+        let face = with_its_strip(RotationalFaceQ {
             chart: RotationalChartQ::Cylinder {
                 radius: pt(chart.r),
             },
@@ -533,7 +542,7 @@ fn a_circle_of_many_cuts_holds_at_every_round() {
                 ribbon: 0.0,
             },
             loops: vec![loops],
-        };
+        });
         for round in 0..3 {
             let got = at_round(&face, round);
             encloses(got.flux, flux, &format!("circle {label} r{round}: flux"));

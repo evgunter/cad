@@ -89,7 +89,8 @@ def integrand(cc, t, k):
     )
     du = (b[0] * db[1] - b[1] * db[0]) / (b[0] ** 2 + b[1] ** 2)
     v = voff + vsign * b[2] / b[3]
-    return [-r * r * (v - anc) * du, -r * (v - anc) * du, du][k]
+    rho2 = (b[0] ** 2 + b[1] ** 2) / b[3] ** 2
+    return [-(3 * r * r - rho2) / 2 * (v - anc) * du, -r * (v - anc) * du, du][k]
 
 
 res = []

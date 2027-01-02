@@ -2248,8 +2248,8 @@ fn cylinder_shape<T: Decide>(
         WallRead::Rim { level, feet } => {
             let [start, end] = feet.arms();
             strip = strip + *level * feet.gain(radius);
-            *level * turn_less_sine(axis, from, (start, end), feet.turn())
-                + (feet.lifted() - feet.lifted_cos(axis, e))
+            let less = turn_less_sine(axis, from, (start, end), feet.turn());
+            *level * less + feet.lifted_versed(axis, e, less)
         }
         WallRead::Segment { arm, lean } => {
             let (cos, sin) = turn_arms(axis, e, *arm);
@@ -2445,7 +2445,7 @@ fn cylinder_chart<T: Decide>(
         );
         levels.push(b.levels);
     }
-    let (chart_loops, windings) = cylinder_windings(record, loops, &reads, &rims, &firsts, band)?;
+    let windings = cylinder_windings(record, loops, &reads, &rims, &firsts, band)?;
     let (lo, hi) = min_max(levels.iter().flatten().map(|l| l.0))?;
     require_extent(Margin::of(hi - lo), band)?;
     if rims.is_empty() {
@@ -2468,7 +2468,7 @@ fn cylinder_chart<T: Decide>(
             record,
             (edges, reads),
             (&rims[firsts[i]..], levels),
-            &chart_loops[i],
+            windings[i][0],
             &mut chart.pieces,
         )?;
         let area = -Pieces::sum(&chart.pieces[first..], |piece| piece.swept).total();
@@ -2490,8 +2490,8 @@ fn cylinder_chart<T: Decide>(
 /// axis, and each junction's path, from the edge's end through their vertex
 /// to the next one's start. `rims` begins with the
 /// loop's own parsed rims and `levels` are its parsed levels, one for a rim
-/// and two for a ruling, both in loop order; `turns` are its edges'
-/// ([`cylinder_windings`]). Returns the loop's boundary length
+/// and two for a ruling, both in loop order; `winding` is its turns about the
+/// axis ([`cylinder_windings`]). Returns the loop's boundary length
 /// and what its readings leave out ([`CylinderChart::missed`]). A loop
 /// walked the other way reads each piece's exact negative.
 ///
@@ -2509,18 +2509,20 @@ fn wall_pieces<T: Decide>(
     record: CylinderRecord<T>,
     (edges, reads): (&[LoopEdge<T>], &[AxisEdge<T>]),
     (rims, mut levels): (&[(T, T)], impl Iterator<Item = T>),
-    turns: &ChartLoop<T, 1>,
+    winding: i64,
     pieces: &mut Vec<WallPiece<T>>,
 ) -> Result<(T, T), PropsError> {
     let (axis, radius) = (record.axis.get(), record.radius);
     let half = T::from_f64(0.5);
+    #[allow(clippy::cast_precision_loss)]
+    let whole = T::from_f64(winding as f64);
     let mismatch = || PropsError::Defect {
         what: "a cylinder loop whose edges and parsed levels differ in number",
     };
     let mut rims = rims.iter();
     let (mut length, mut missed) = (T::zero(), T::zero());
     let mut ends: Vec<[WallEnd<T>; 2]> = Vec::with_capacity(edges.len());
-    for ((e, AxisEdge { at, read }), turn) in edges.iter().zip(reads).zip(&turns.edges) {
+    for (e, AxisEdge { at, read }) in edges.iter().zip(reads) {
         ends.push(match (read, &e.carrier) {
             (&AxisRead::Rim(centre, off), Curve3::Circle(circle)) => {
                 let &(level, own) = rims.next().ok_or_else(mismatch)?;
@@ -2553,11 +2555,12 @@ fn wall_pieces<T: Decide>(
                 let stand = start.offset.abs() + end.offset.abs() + (reached - left).norm();
                 missed = missed
                     + second_order(stand, radius) * (from.abs() + to.abs()) * T::from_f64(7.0);
-                length = length + (at.1 - at.0).norm();
+                let (arm, step) = ((left + reached) * half, at.1 - at.0);
+                length = length + step.norm();
                 pieces.push(WallPiece {
-                    swept: (from + to) * half * turn[0].sweep,
+                    swept: (from + to) * half * short_turn(axis, arm, step),
                     read: WallRead::Segment {
-                        arm: (left + reached) * half,
+                        arm,
                         lean: (start.offset + end.offset) * half * (to - from),
                     },
                 });
@@ -2590,8 +2593,17 @@ fn wall_pieces<T: Decide>(
                 * (levels + radius)
                 * T::from_f64(5.0);
         let arm = (end.arm + next.arm) * half;
+        // A loop turns by whole turns, so a loop of one rim closes by what
+        // that rim leaves of them, which no point of it rounds.
+        let turn = match pieces.last() {
+            Some(WallPiece {
+                read: WallRead::Rim { feet, .. },
+                ..
+            }) if edges.len() == 1 => T::tau() * whole - feet.turn(),
+            _ => short_turn(axis, arm, step),
+        };
         pieces.push(WallPiece {
-            swept: (end.level + next.level) * half * short_turn(axis, arm, step),
+            swept: (end.level + next.level) * half * turn,
             read: WallRead::Segment {
                 arm,
                 lean: T::zero(),
@@ -2606,8 +2618,8 @@ fn wall_pieces<T: Decide>(
 /// azimuth each edge turns between its own ends, and at each junction the turn about the axis
 /// from the edge before's end to the edge after's start, metered at the
 /// radius, beside the gap in level. `rims` are the parsed rims' levels and
-/// signed turns, `firsts` each loop's first among them. Returns each loop as
-/// it turns, and its whole turns.
+/// signed turns, `firsts` each loop's first among them. Returns each loop's
+/// turns.
 fn cylinder_windings<T: Decide>(
     record: CylinderRecord<T>,
     loops: &[&[LoopEdge<T>]],
@@ -2615,7 +2627,7 @@ fn cylinder_windings<T: Decide>(
     rims: &[(T, T)],
     firsts: &[usize],
     band: Band,
-) -> Result<CylinderTurns<T>, PropsError> {
+) -> Result<Vec<[i64; 1]>, PropsError> {
     let (axis, radius) = (record.axis.get(), record.radius);
     // The axis inside each rim carried to it, read at the rim's own
     // radius (the least of them decides for all): the surface's may be
@@ -2684,13 +2696,8 @@ fn cylinder_windings<T: Decide>(
             })
         })
         .collect::<Result<_, _>>()?;
-    let windings = closure::closed_form_windings(&chart_loops, band)?;
-    Ok((chart_loops, windings))
+    closure::closed_form_windings(&chart_loops, band)
 }
-
-/// A cylinder face's loops as they turn about its axis, and each one's whole
-/// turns ([`cylinder_windings`]).
-type CylinderTurns<T> = (Vec<ChartLoop<T, 1>>, Vec<[i64; 1]>);
 
 /// A cylinder face's holes: each ring that does not wind the cylinder
 /// ([`cylinder_windings`]), as its chart area in m² (`R·A`) and

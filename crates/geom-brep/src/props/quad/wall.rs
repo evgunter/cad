@@ -17,8 +17,8 @@
 //! wall's without the strip out to its stored boundary
 //! (`[geom-brep.face-anchored.strip]`), which the circular wall's hold: its
 //! `F` is `½·(3r² − ρ²)·(v − v_a)` at a frame point `ρ` from the axis, and
-//! `3/2·r²·(v − v_a)` at a level alone, whose `ρ²` part is the chart term's
-//! (`rotational.rs`, the cylinder).
+//! `3/2·r²·(v − v_a)` at a level alone and on a line or a conic, whose `ρ²`
+//! part is the chart term's (`rotational.rs`, the cylinder).
 //!
 //! **The frame point stands on the round image** ([`crate::RoundWall`]): its
 //! two components off the axis are stretched along the section's axes until
@@ -136,6 +136,7 @@ impl WallQ {
             .scale(pt(p.v_sign))
             .add(Jet::cst(p.v_off - pt(anchor)));
         match self {
+            Self::Round(r) if !p.holds_its_strip() => [up.scale(self.flux()), up.scale(r)],
             Self::Round(r) => {
                 let [x, y, _] = at.p;
                 let rho2 = x.sqr().add(y.sqr()).mul(at.w.recip().sqr());

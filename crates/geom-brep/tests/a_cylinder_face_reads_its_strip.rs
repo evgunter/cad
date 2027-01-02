@@ -26,7 +26,7 @@ use geom_brep::props::{
 };
 use geom_core::scalar_map::Reads as _;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Interval, Point3, Tol, Vec3};
+use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
 /// The band the faces are read in, pinned to how far their records stand
 /// off rather than to the run's ε.
@@ -204,24 +204,24 @@ fn faces() -> Vec<Face> {
         let hole = hole.into_iter().map(|(c, a, b)| (c, b, a)).collect();
         let quarter = walled(pose, 1.0, (-0.4, 1.1), (0.0, 1.0));
         let kinds = [
-            ("band", 1.0, band, [1e-10, 1e-10]),
+            ("band", 1.0, band, [1e-9, 2e-9]),
             (
                 "under a quarter",
                 1.0,
                 vec![closed(quarter.clone(), 2.0)],
-                [1e-10, 1e-10],
+                [1e-9, 2e-9],
             ),
             (
                 "over half",
                 1.0,
                 vec![closed(walled(pose, 1.0, (-2.0, 2.0), (0.0, 0.3)), -1.0)],
-                [1e-10, 1e-10],
+                [2e-9, 2e-9],
             ),
             (
                 "holed",
                 1.0,
                 vec![closed(quarter, 1.0), closed(hole, -2.0)],
-                [1e-10, 1e-10],
+                [2e-9, 3e-9],
             ),
             (
                 "a metre at 250 m",
@@ -230,7 +230,7 @@ fn faces() -> Vec<Face> {
                     walled(pose, 250.0, (-0.002, 0.002), (0.0, 1.0)),
                     1.0,
                 )],
-                [1e-10, 1e-10],
+                [1e-7, 1e-7],
             ),
         ];
         for (kind, r, loops, [home, away]) in kinds {
@@ -255,7 +255,69 @@ fn faces() -> Vec<Face> {
 
 /// The 50-digit flux about each record's `about` and its area, in
 /// [`faces`]' order.
-const REFERENCES: [[f64; 2]; 0] = [];
+#[rustfmt::skip]
+const REFERENCES: [[f64; 2]; 30] = [
+    // band, home, axis origin at the face
+    [6.283185165808257, 6.283187192135288],
+    // band, home, axis origin 10 km off
+    [6.283185165808257, 6.283187192135288],
+    // band, home, axis origin 200 km off
+    [6.283185165808257, 6.283187192135288],
+    // under a quarter, home, axis origin at the face
+    [-0.09371285587112174, 1.499999701063249],
+    // under a quarter, home, axis origin 10 km off
+    [-0.09371285587112174, 1.499999701063249],
+    // under a quarter, home, axis origin 200 km off
+    [-0.09371285587112174, 1.499999701063249],
+    // over half, home, axis origin at the face
+    [0.38163110961084745, 1.199999343268191],
+    // over half, home, axis origin 10 km off
+    [0.38163110961084745, 1.199999343268191],
+    // over half, home, axis origin 200 km off
+    [0.38163110961084745, 1.199999343268191],
+    // holed, home, axis origin at the face
+    [-0.054490249515392386, 1.2499998043634208],
+    // holed, home, axis origin 10 km off
+    [-0.054490249515392386, 1.2499998043634208],
+    // holed, home, axis origin 200 km off
+    [-0.054490249515392386, 1.2499998043634208],
+    // a metre at 250 m, home, axis origin at the face
+    [-0.49983272993342964, 0.999999799800235],
+    // a metre at 250 m, home, axis origin 10 km off
+    [-0.49983272993342964, 0.999999799800235],
+    // a metre at 250 m, home, axis origin 200 km off
+    [-0.49983272993342964, 0.999999799800235],
+    // band, turned, 600 m out, axis origin at the face
+    [6.28318516580834, 6.283187192135371],
+    // band, turned, 600 m out, axis origin 10 km off
+    [6.28318516580834, 6.283187192135371],
+    // band, turned, 600 m out, axis origin 200 km off
+    [6.28318516580834, 6.283187192135371],
+    // under a quarter, turned, 600 m out, axis origin at the face
+    [-0.0937128558711974, 1.4999997010632637],
+    // under a quarter, turned, 600 m out, axis origin 10 km off
+    [-0.0937128558706646, 1.4999997010634414],
+    // under a quarter, turned, 600 m out, axis origin 200 km off
+    [-0.09371285582175486, 1.4999997010797446],
+    // over half, turned, 600 m out, axis origin at the face
+    [0.38163110961097024, 1.1999993432682485],
+    // over half, turned, 600 m out, axis origin 10 km off
+    [0.3816311096109918, 1.1999993432682556],
+    // over half, turned, 600 m out, axis origin 200 km off
+    [0.381631109624915, 1.1999993432728968],
+    // holed, turned, 600 m out, axis origin at the face
+    [-0.05449024951545866, 1.2499998043634317],
+    // holed, turned, 600 m out, axis origin 10 km off
+    [-0.054490249515022536, 1.249999804363577],
+    // holed, turned, 600 m out, axis origin 200 km off
+    [-0.0544902494749888, 1.2499998043769216],
+    // a metre at 250 m, turned, 600 m out, axis origin at the face
+    [-0.4998327299334636, 0.9999997998002504],
+    // a metre at 250 m, turned, 600 m out, axis origin 10 km off
+    [-0.49983272993342415, 0.9999997998002506],
+    // a metre at 250 m, turned, 600 m out, axis origin 200 km off
+    [-0.49983272990790406, 0.9999997998002845],
+];
 
 /// **Every record reads its strip**, at `f64` within what the second order
 /// leaves and a rounding, and at the interval scalar enclosed, however far
@@ -269,7 +331,7 @@ fn every_cylinder_face_reads_its_strip() {
         let (name, got) = (&face.name, face.read());
         for (what, got, want) in [("flux", got.flux, flux), ("area", got.area, area)] {
             assert!(
-                (got - want).abs() <= 2e-11 * area,
+                (got - want).abs() <= 2e-12 * area,
                 "{name}: the {what} reads {got:e} against {want:e}, off by {:e} of the area",
                 (got - want).abs() / area
             );
@@ -413,9 +475,10 @@ fn a_ruling_slid_along_the_normal_moves_the_strip_alone() {
 
 /// **A drum whose rims are stored wide reads the solid its surfaces
 /// bound**: the unit cylinder between `z = 0` and `z = 1`, its top rim
-/// stored at the radius `1 + δ` and `δ` over the plane. Its volume is `π` to
-/// the second order in `δ`, about the drum's middle and about a point off
-/// it. Read with no strip its wall alone put it `δ·π/3` off.
+/// stored at the radius `1 + δ` and `δ` over the plane. Its volume is `π`
+/// less the `δ × δ` square that the wall's strip and the cap's turn about
+/// the axis, `2π·δ²`, about the drum's middle and about a point off it. Read
+/// with no strip its wall alone put it `δ·π/3` off.
 #[test]
 fn a_drum_whose_top_rim_is_stored_wide_reads_the_solid_its_surfaces_bound() {
     let delta = 4e-7;
@@ -432,78 +495,100 @@ fn a_drum_whose_top_rim_is_stored_wide_reads_the_solid_its_surfaces_bound() {
                 .flux
         });
         let volume = (wall.flux + caps[0] + caps[1]) / 3.0;
+        let want = PI - 2.0 * PI * delta * delta;
         assert!(
-            (volume - PI).abs() <= 1e-12,
+            (volume - want).abs() <= 2e-15,
             "about {about:?}: {volume}, off by {:e}",
-            volume - PI
+            volume - want
         );
     }
 }
 
-/// **The records' stored values, for
-/// `scripts/oracles/cylinder_strip_mpmath.py`**: one `CYLSTRIP` JSON line
-/// per record.
-#[test]
-#[ignore = "an oracle dump: cargo nextest run -p geom-brep --run-ignored only -E 'test(dump_for_the_cylinder_strip_oracle)' --no-capture"]
+/// **One record's stored values, for
+/// `scripts/oracles/cylinder_strip_mpmath.py`**: a `CYLSTRIP` JSON line of its
+/// cylinder, its loops as traversed (an edge no vertex is stated for ends
+/// where its neighbour starts), the point `about` its flux is read about and,
+/// where its shape term is asked, its `anchor` as lever and offset, with its
+/// `f64` and interval readings. Every `what` the dumps print comes through
+/// here.
 #[allow(clippy::disallowed_methods)]
-fn dump_for_the_cylinder_strip_oracle() {
+pub(crate) fn oracle_line(
+    what: &str,
+    (surface, loops): (&Surface<f64>, &[Vec<LoopEdge<f64>>]),
+    (about, anchor): (Point3<f64>, Option<(Point3<f64>, Vec3<f64>)>),
+    (f, i): (&FaceContribution<f64>, &FaceContribution<Interval>),
+) -> String {
     let p = |p: Point3<f64>| format!("[{:?},{:?},{:?}]", p.x, p.y, p.z);
     let v = |v: Vec3<f64>| format!("[{:?},{:?},{:?}]", v.x, v.y, v.z);
+    let Surface::Cylinder { frame, radius } = surface else {
+        unreachable!("every face here is a cylinder's")
+    };
+    let carrier = |c: &Curve3<f64>| match c {
+        Curve3::Line(l) => format!("{{\"line\":{},\"dir\":{}}}", p(l.origin), v(l.dir.get())),
+        Curve3::Circle(_) => {
+            let k = c.conic().unwrap();
+            let (a, b) = k.semi_axes();
+            format!(
+                "{{\"centre\":{},\"axis\":{},\"u\":{},\"semi\":[{a:?},{b:?}]}}",
+                p(k.frame().origin()),
+                v(k.axis()),
+                v(k.frame().u_ref())
+            )
+        }
+        _ => unreachable!("no other carrier here"),
+    };
+    let edge = |e: &LoopEdge<f64>, next: &LoopEdge<f64>| {
+        let (a, b) = e
+            .vertex_points()
+            .unwrap_or_else(|| (e.traversal_start(), next.traversal_start()));
+        format!(
+            "{{\"on\":{},\"t0\":{:?},\"t1\":{:?},\"forward\":{},\"ends\":[{},{}]}}",
+            carrier(&e.carrier),
+            e.t0,
+            e.t1,
+            e.forward,
+            p(a),
+            p(b)
+        )
+    };
+    let loops: Vec<String> = loops
+        .iter()
+        .map(|l| {
+            let edges: Vec<String> = (0..l.len())
+                .map(|i| edge(&l[i], &l[(i + 1) % l.len()]))
+                .collect();
+            format!("[{}]", edges.join(","))
+        })
+        .collect();
+    let anchor = anchor.map_or(String::new(), |(lever, offset)| {
+        format!("\"anchor\":[{},{}],", p(lever), v(offset))
+    });
+    format!(
+        "CYLSTRIP {{\"name\":{what:?},\"origin\":{},\"axis\":{},\"radius\":{:?},\"about\":{},{anchor}\"loops\":[{}],\"flux\":{:?},\"area\":{:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
+        p(frame.origin()),
+        v(frame.axis()),
+        radius.get(),
+        p(about),
+        loops.join(","),
+        f.flux,
+        f.area,
+        i.flux.lo(),
+        i.flux.hi(),
+        i.area.lo(),
+        i.area.hi()
+    )
+}
+
+/// The dump of [`faces`] ([`oracle_line`]).
+#[test]
+#[ignore = "an oracle dump: cargo nextest run -p geom-brep --run-ignored only -E 'test(dump_for_the_cylinder_strip_oracle)' --no-capture"]
+fn dump_for_the_cylinder_strip_oracle() {
     for face in faces() {
-        let Surface::Cylinder { frame, radius } = &face.surface else {
-            unreachable!("every face here is a cylinder's")
-        };
-        let carrier = |c: &Curve3<f64>| match c {
-            Curve3::Line(l) => format!("{{\"line\":{},\"dir\":{}}}", p(l.origin), v(l.dir.get())),
-            Curve3::Circle(_) => {
-                let k = c.conic().unwrap();
-                let (a, b) = k.semi_axes();
-                format!(
-                    "{{\"centre\":{},\"axis\":{},\"u\":{},\"semi\":[{a:?},{b:?}]}}",
-                    p(k.frame().origin()),
-                    v(k.axis()),
-                    v(k.frame().u_ref())
-                )
-            }
-            _ => unreachable!("no other carrier here"),
-        };
-        let loops: Vec<String> = face
-            .loops
-            .iter()
-            .map(|l| {
-                let edges: Vec<String> = l
-                    .iter()
-                    .map(|e| {
-                        let (a, b) = e.vertex_points().unwrap();
-                        format!(
-                            "{{\"on\":{},\"t0\":{:?},\"t1\":{:?},\"forward\":{},\"ends\":[{},{}]}}",
-                            carrier(&e.carrier),
-                            e.t0,
-                            e.t1,
-                            e.forward,
-                            p(a),
-                            p(b)
-                        )
-                    })
-                    .collect();
-                format!("[{}]", edges.join(","))
-            })
-            .collect();
-        let (f, i) = (face.read(), face.interval());
+        let record = (&face.surface, &face.loops[..]);
+        let read = (&face.read(), &face.interval());
         println!(
-            "CYLSTRIP {{\"name\":{:?},\"origin\":{},\"axis\":{},\"radius\":{:?},\"about\":{},\"loops\":[{}],\"flux\":{:?},\"area\":{:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
-            face.name,
-            p(frame.origin()),
-            v(frame.axis()),
-            radius.get(),
-            p(face.about),
-            loops.join(","),
-            f.flux,
-            f.area,
-            i.flux.lo(),
-            i.flux.hi(),
-            i.area.lo(),
-            i.area.hi()
+            "{}",
+            oracle_line(&face.name, record, (face.about, None), read)
         );
     }
 }

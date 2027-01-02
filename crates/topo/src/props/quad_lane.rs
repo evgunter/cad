@@ -751,7 +751,8 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     // chart term's pad (`quad::ChartTermQ::ribbon`): each edge's envelope
     // times its carrier's length bound.
     let mut ribbon = Interval::zero();
-    // Every edge, and whether the lane reads it by a harmonic image.
+    // Every edge, and whether its strip's closed part is read here and not
+    // by its own terms.
     let mut carriers = Vec::new();
     for (loop_edges, hes) in loops {
         let mut edges = Vec::with_capacity(loop_edges.len());
@@ -837,7 +838,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                        boundary integral is not wired",
                 });
             };
-            edges.push(quad::EdgeTermQ::Projected(quad::ProjectedEdgeQ::of_image(
+            let term = quad::EdgeTermQ::Projected(quad::ProjectedEdgeQ::of_image(
                 projected,
                 chart,
                 (iv(t0), iv(t1)),
@@ -845,8 +846,9 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 ends,
                 env,
                 iv,
-            )?));
-            carriers.push((le, false));
+            )?);
+            carriers.push((le, !term.holds_its_strip()));
+            edges.push(term);
         }
         terms.push(edges);
     }
@@ -875,8 +877,9 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
 }
 
 /// **The part of a cut cylinder face's flux that its images do not hold**,
-/// about the axis' point `at`: `½∮v·ρ² du` over the edges read by a harmonic
-/// image (`true` beside them) and over the segments that close every edge
+/// about the axis' point `at`: `½∮v·ρ² du` over the edges whose terms do not
+/// hold it ([`quad::EdgeTermQ::holds_its_strip`]; `true` beside them) and
+/// over the segments that close every edge
 /// through its vertices, `v` the level from `at` and `ρ` the distance from
 /// the axis (`geom_brep::props::quad`'s rotational lane, the cylinder). It is half
 /// the strip's sum of a plane across the axis at `at`, read about `at`
@@ -888,8 +891,8 @@ fn cylinder_strip(
 ) -> Result<Interval, PropsError> {
     let across = PlaneRecord::read_from(at, axis, at);
     let mut sums = BoundarySums::zero();
-    for (e, by_image) in carriers {
-        sums = sums.plus(if *by_image {
+    for (e, whole) in carriers {
+        sums = sums.plus(if *whole {
             across.edge(e)?
         } else {
             across.closure(e)
@@ -2955,10 +2958,10 @@ mod tests {
         // Off the axis by 0.25 across it, along `y`.
         let about = Point3::new(1.0, 1.75, 3.0).map(Interval::point);
         let va = geom_core::Vec3::new(0.0, 1.0, 0.0).map(Interval::point);
-        let place = |slide: f64, slides| {
+        let place = |slide: f64, slides: Option<geom_core::Vec3<f64>>| {
             super::super::ChartArea {
-                origin: foot + axis * slide,
-                slides,
+                origin: (foot + axis * slide).map(Interval::point),
+                slides: slides.map(|a| a.map(Interval::point)),
                 va,
                 strip: Interval::zero(),
             }

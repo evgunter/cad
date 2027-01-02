@@ -46,14 +46,14 @@
 //! `o` is that point of the axis less the point the flux is about, and `A⃗`
 //! is the stored boundary's, with nothing between it and the face's.
 //!
-//! A projected edge reads `ρ` off its carrier's own frame point. A harmonic
-//! image and a junction's connector hold no `ρ`: each reads the part
-//! `3/2·r²·(v − v_a)` here, and the rest, `½∮(v − v_a)·ρ² du`, is a
-//! closed form of its carrier (a line, a conic, or the segments that join
-//! them at a vertex): `½∮h dω`, `h` and `dω` a plane's boundary sums about
-//! the axis' point across the axis ([`crate::props::PlaneRecord`]). The
-//! caller, who holds the carriers, adds it to the chart term
-//! ([`ChartTermQ::closed`]).
+//! A net reads `ρ` off its own frame point. An edge whose carrier is a line
+//! or a conic, by either kind of image, and a junction's connector read the
+//! part `3/2·r²·(v − v_a)` here, and the rest, `½∮(v − v_a)·ρ² du`, is a
+//! closed form of the carrier or of the segments that join two at a vertex:
+//! `½∮h dω`, `h` and `dω` a plane's boundary sums about the axis' point
+//! across the axis ([`crate::props::PlaneRecord`]). The caller, who holds
+//! the carriers, adds it to the chart term ([`ChartTermQ::closed`],
+//! [`EdgeTermQ::holds_its_strip`]).
 //!
 //! # The sphere
 //!
@@ -158,8 +158,9 @@
 //!
 //! - **Harmonic** ([`TrimEdgeQ`]): a minted cylinder pcurve
 //!   `u, v(t) = c₀ + c_a·cos t + c_b·sin t + c_l·t`, by the composite
-//!   midpoint rule below. A rim (`v` constant, `u` linear) gives
-//!   `−F(V)·Δu` and a ruling (`u` constant) nothing, both read exactly.
+//!   midpoint rule below. Where `u` is linear, as on a plane's section of
+//!   the cylinder, the integral is elementary and is read exactly: a rim's
+//!   (`v` constant) is `−F(V)·Δu`, and a ruling (`u` constant) gives nothing.
 //!   The sphere's harmonic images are rims and meridians, read so; any
 //!   other refuses.
 //! - **Projected** ([`ProjectedEdgeQ`]): the chart's inverse applied to
@@ -560,6 +561,23 @@ pub enum EdgeTermQ {
     Spiric(SpiricWallQ),
 }
 
+impl EdgeTermQ {
+    /// Whether the edge's own terms on a round cylinder hold the strip's
+    /// part `½∮(v − v_a)·ρ² du`: a net's do, and a line's or a conic's is
+    /// the caller's (module docs, the cylinder).
+    #[must_use]
+    pub fn holds_its_strip(&self) -> bool {
+        matches!(self, Self::Projected(p) if p.holds_its_strip())
+    }
+}
+
+impl ProjectedEdgeQ {
+    /// [`EdgeTermQ::holds_its_strip`].
+    pub(super) fn holds_its_strip(&self) -> bool {
+        matches!(self.carrier, FramedQ::Net(_))
+    }
+}
+
 /// One spiric edge of a torus wall, bracketed by the caller: its carrier
 /// about the torus centre, its exact lifted image (`u = u₀ + σ·atan2(f,
 /// d)`, `v = v₀ + σ·t`, [`crate::SpiricImage::Wall`] on the carrier's own
@@ -827,8 +845,8 @@ impl<const K: usize> FrameJets<K> {
 #[derive(Clone, Debug)]
 pub struct ChartTermQ {
     /// The closed-form edges' `o·A⃗`, and on a cylinder the strip's part
-    /// `½∮(v − v_a)·ρ² du` of the edges read by their images and of every
-    /// junction (module docs, the cylinder).
+    /// `½∮(v − v_a)·ρ² du` of its line and conic edges and of every junction
+    /// (module docs, the cylinder).
     pub closed: Interval,
     /// The chart origin (a round cylinder's at its anchor level,
     /// [`UnplacedFaceQ::level_anchor`]) less the point the flux is about, on
@@ -1100,8 +1118,9 @@ impl HarmChan {
 /// `σ·∫_{a}^{b} (anchor − v(t))·u'(t) dt` for one harmonic edge at
 /// `pieces` resolution — its share of `−∮ (v − anchor) du` — plus the
 /// edge's endpoint-bracket pad; and the summed width of its remainder
-/// terms `F₂·h³/24`, the part of its width a later round removes. A rim
-/// and a ruling are read exactly (module docs).
+/// terms `F₂·h³/24`, the part of its width a later round removes. Where `u`
+/// is linear, as on a rim, a ruling and every plane's section of a
+/// cylinder, the integral is elementary and is read exactly (module docs).
 fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interval, f64) {
     let (a, b) = e.limits();
     let span = b - a;
@@ -1119,6 +1138,12 @@ fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interva
         (Interval::zero(), 0.0)
     } else if e.u.is_flat(true) && e.v.is_flat(false) {
         (p.c0 * e.u.cl * pt(span), 0.0)
+    } else if e.u.is_flat(true) {
+        let (c0, s0) = e.trig0;
+        let (c1, s1) = e.trig1.unwrap_or_else(|| trig_at(e.trig0, span));
+        let mid = pt(0.5) * (pt(a) + pt(b));
+        let swept = (p.c0 + p.cl * mid) * pt(span) + p.ca * (s1 - s0) - p.cb * (c1 - c0);
+        (swept * e.u.cl, 0.0)
     } else {
         harmonic_rule(e, p, pieces)
     };
@@ -2081,6 +2106,90 @@ fn chart_term_at(term: &ChartTermQ, schedules: &[Schedule], round: usize) -> (In
             * rem;
     }
     (flux, removable)
+}
+
+/// `face`, whose chart term lacks the part of a round cylinder's strip that
+/// its caller reads off the carriers ([`ChartTermQ::closed`]), with that
+/// part: `½∮(v − v_a)·ρ² du` over every edge whose own terms do not hold it
+/// and over each junction, by composite Simpson in `f64` (4096 pieces) of
+/// the carrier's own `v`, `ρ` and `u′`. A harmonic image names no carrier,
+/// and its edge is taken to lie on the wall.
+#[cfg(test)]
+pub(super) fn with_its_strip(mut face: RotationalFaceQ) -> RotationalFaceQ {
+    use geom_core::test_support::RawEnds as _;
+    let RotationalChartQ::Cylinder { radius } = face.chart else {
+        return face;
+    };
+    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+    let (anchor, r2) = (level_anchor(&face.loops).unwrap(), m(radius).powi(2));
+    let simpson = |(a, b): (f64, f64), f: &dyn Fn(f64) -> f64| {
+        let (n, mut sum) = (4096_u32, f(a) + f(b));
+        let h = (b - a) / f64::from(n);
+        for i in 1..n {
+            sum += f(a + h * f64::from(i)) * if i % 2 == 1 { 4.0 } else { 2.0 };
+        }
+        sum * h / 3.0
+    };
+    let (mut strip, mut size) = (0.0, 1.0);
+    for edges in &face.loops {
+        // Each edge's chart points, start and end as traversed.
+        let mut ends = Vec::new();
+        for e in edges {
+            let way = if traversal(e) { 1.0 } else { -1.0 };
+            let (swept, [from, to]) = match e {
+                EdgeTermQ::Harmonic(h) => {
+                    let at = |c: HarmChan, t: f64| {
+                        m(c.c0) + m(c.ca) * t.cos() + m(c.cb) * t.sin() + m(c.cl) * t
+                    };
+                    let (t0, t1) = (m(h.t0), m(h.t1));
+                    let f = |t: f64| 0.5 * r2 * (at(h.v, t) - anchor) * at(h.u.deriv(), t);
+                    let chart = |t: f64| (at(h.u, t), at(h.v, t));
+                    (simpson((t0, t1), &f), [chart(t0), chart(t1)])
+                }
+                EdgeTermQ::Projected(p) => {
+                    let conic = |c: &RVec3, a: &RVec3, b: &RVec3, t: f64| {
+                        let (s, k) = t.sin_cos();
+                        let at = [0, 1, 2].map(|i| m(c[i]) + m(a[i]) * k + m(b[i]) * s);
+                        (at, [0, 1].map(|i| m(b[i]) * k - m(a[i]) * s))
+                    };
+                    let on = |t: f64| match &p.carrier {
+                        FramedQ::Conic { centre, a, b, .. } => conic(centre, a, b, t),
+                        FramedQ::Line { point, dir, .. } => (
+                            [0, 1, 2].map(|i| m(point[i]) + m(dir[i]) * t),
+                            [m(dir[0]), m(dir[1])],
+                        ),
+                        FramedQ::Net(_) => unreachable!("a net's terms hold its strip"),
+                    };
+                    // `ρ²·u′ = x·y′ − y·x′`.
+                    let f = |t: f64| {
+                        let ([x, y, z], [dx, dy]) = on(t);
+                        0.5 * (m(p.v_off) + p.v_sign * z - anchor) * (x * dy - y * dx)
+                    };
+                    let swept = match &p.carrier {
+                        FramedQ::Conic { cuts, .. } | FramedQ::Line { cuts, .. } => {
+                            cuts.windows(2).map(|w| simpson((w[0], w[1]), &f)).sum()
+                        }
+                        FramedQ::Net(_) => 0.0,
+                    };
+                    (swept, p.ends.map(|(u, v)| (m(u), m(v))))
+                }
+                EdgeTermQ::Spiric(_) => unreachable!("a cylinder has no spiric"),
+            };
+            strip += way * swept;
+            size += swept.abs();
+            ends.push(if way > 0.0 { (from, to) } else { (to, from) });
+        }
+        for (i, &(_, (u, v))) in ends.iter().enumerate() {
+            let ((u1, v1), _) = ends[(i + 1) % ends.len()];
+            let tau = core::f64::consts::TAU;
+            let turn = (u1 - u) - tau * ((u1 - u) / tau).round();
+            strip += 0.5 * r2 * (0.5 * (v + v1) - anchor) * turn;
+        }
+    }
+    let pad = 1e-13 * size;
+    face.chart_term.closed =
+        face.chart_term.closed + Interval::from_bounds(strip - pad, strip + pad);
+    face
 }
 
 // ---------------------------------------------------------------------
@@ -3139,10 +3248,10 @@ mod tests {
     use crate::props::quad::test_target::{self, met, to_target};
     use geom_core::Tol;
 
-    /// The face of harmonic `loops` on the unit cylinder, its chart term
-    /// zero.
+    /// The face of harmonic `loops` on the unit cylinder, about its axis'
+    /// point at its terms' level.
     fn unit_face(loops: &[&[TrimEdgeQ]]) -> RotationalFaceQ {
-        RotationalFaceQ {
+        with_its_strip(RotationalFaceQ {
             chart: RotationalChartQ::Cylinder { radius: pt(1.0) },
             chart_term: ChartTermQ {
                 closed: Interval::zero(),
@@ -3155,7 +3264,7 @@ mod tests {
                 .iter()
                 .map(|edges| edges.iter().copied().map(EdgeTermQ::Harmonic).collect())
                 .collect(),
-        }
+        })
     }
 
     fn chan(c0: f64, ca: f64, cb: f64, cl: f64) -> HarmChan {

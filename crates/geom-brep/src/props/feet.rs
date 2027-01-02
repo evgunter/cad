@@ -22,6 +22,8 @@
 
 use geom_core::{Real, Vec3};
 
+use super::closure::turn_arms;
+
 /// **The square of an edge's stand over its radius**, the unit in which a
 /// first-order reading's remainder is bounded: `(s/(b − 8s))²`, `s` a bound
 /// on how far the edge stands from where its reading takes it (m) and `b`
@@ -102,15 +104,22 @@ impl<T: Real> RimFeet<T> {
         (self.from[1] - self.from[0]).dot(self.tip)
     }
 
-    /// **`∫(z − z_c)·cos u du`**, `u` the azimuth from the unit `e` across
-    /// the axis. With `ê⊗ê` the direction from its centre squared,
-    /// `∫ê⊗ê dφ` is half its plane's projector times its turn, less half
-    /// the change of `ê⊗ê′`.
-    pub(super) fn lifted_cos(&self, axis: Vec3<T>, e: Vec3<T>) -> T {
-        let across = e.cross(self.normal);
-        let swung = |a: Vec3<T>| a.dot(axis) * a.dot(across);
-        let turned = self.normal.dot(e) * self.radius * self.own;
-        (turned + (swung(self.from[1]) - swung(self.from[0])) / self.radius) * T::from_f64(-0.5)
+    /// **`∫(z − z_c)·(1 − cos u) du`**, `u` the azimuth from the unit `e`
+    /// across the axis: what its tip adds to a curvature term. `less` is its
+    /// turn less its sine, `∫(1 − cos u) du`. Each factor is as small as the
+    /// arc is narrow about `e`, so a wide radius levers no difference of two
+    /// integrals its arc nearly shares.
+    pub(super) fn lifted_versed(&self, axis: Vec3<T>, e: Vec3<T>, less: T) -> T {
+        let [(s0, v0), (s1, v1)] = self.from.map(|a| {
+            let (cos, sin) = turn_arms(axis, e, a);
+            let length = (cos.powi(2) + sin.powi(2)).sqrt();
+            let (cos, sin) = (cos / length, sin / length);
+            let versed = cos.select_le_zero(T::one() - cos, sin.powi(2) / (T::one() + cos));
+            (sin, versed)
+        });
+        let along = e.dot(self.normal) * (s1 * v1 - s0 * v0 - less);
+        let aside = e.dot(self.tip) * (v1 - v0) * (v1 + v0);
+        (along + aside) * self.radius * T::from_f64(-0.5)
     }
 
     /// **`½∫(ρ² − R²) du`**, `R` the surface's radius at its level: the

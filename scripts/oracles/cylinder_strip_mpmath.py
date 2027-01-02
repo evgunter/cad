@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""The 50-digit oracle behind `geom-brep`'s rows of a cylinder face's strip.
+"""The 50-digit oracle behind `geom-brep`'s rows of a cylinder face.
 
-Reads the JSON lines `a_cylinder_face_reads_its_strip.rs`'s
-`dump_for_the_cylinder_strip_oracle` writes, one record per line: the stored
+Reads the JSON lines that `a_cylinder_face_reads_its_strip.rs`'s
+`dump_for_the_cylinder_strip_oracle` and
+`a_cylinder_face_reads_no_datum_at_a_lever.rs`'s
+`dump_for_the_mpmath_oracle` write, one record per line: the stored
 cylinder (`origin`, `axis`, `radius`), the point `about` the flux is read about,
 the loops as edges in traversal order (each carrier's stored values, its span and
 traversal, and its vertices' stored points), and the code's `f64` and interval
@@ -18,7 +20,8 @@ surface `foot + s n`, `0 <= s <= rho - R`, whose flux about `c` is the double
 integral of `(x - c).(n x dx)` over it, taken over `s` by a rule exact for its
 degree. Each is a quadrature over each edge's parameter of its carrier evaluated
 from the stored values, a segment on each side joining the carrier's end to its
-vertex. The kernel sums the boundary's vector area about its own corner and reads
+vertex. A line that gives the face's `anchor` (its lever and offset) is
+answered its shape term too, its flux about the anchor. The kernel sums the boundary's vector area about its own corner and reads
 the strip in closed form to the first order, so the two share no step past the
 definition.
 
@@ -57,25 +60,28 @@ def pieces(edge):
 
 
 def references(d):
-    """The record's flux about its point and its area, at 50 digits."""
+    """The record's flux about its point and its area, at 50 digits, and its
+    shape term, the flux about its anchor, where the line gives one."""
     axis = vec(d["axis"])
     k = scaled(axis, 1 / sqrt(dot(axis, axis)))
-    radius, c = mpf(d["radius"]), vec(d["about"])
+    radius, points = mpf(d["radius"]), [vec(d["about"])]
+    if "anchor" in d:
+        points.append(plus(*(vec(p) for p in d["anchor"])))
     origin = vec(d["origin"])
     level = dot(plus(vec(d["loops"][0][0]["ends"][0]), origin, -1), k)
     base = plus(origin, k, level)
-    lever = plus(c, base, -1)
+    levers = [plus(c, base, -1) for c in points]
     nodes = [
         (mpf(1) / 2 - sqrt(mpf(3) / 5) / 2, mpf(5) / 18),
         (mpf(1) / 2, mpf(8) / 18),
     ]
     nodes.append((1 - nodes[0][0], nodes[0][1]))
-    flux, area = mpf(0), mpf(0)
+    fluxes, area = [mpf(0) for _ in levers], mpf(0)
     for loop in d["loops"]:
         for edge in loop:
             for at, cuts in pieces(edge):
 
-                def read(t, at=at):
+                def read(t, lever, at=at):
                     x, dx = at(t)
                     x = plus(x, base, -1)
                     z = dot(x, k)
@@ -99,9 +105,10 @@ def references(d):
                         )
                     return wall + strip, -radius * z * du
 
-                flux += quad(lambda t, read=read: read(t)[0], cuts)
-                area += quad(lambda t, read=read: read(t)[1], cuts)
-    return flux, area
+                for i, c in enumerate(levers):
+                    fluxes[i] += quad(lambda t, c=c, read=read: read(t, c)[0], cuts)
+                area += quad(lambda t, read=read: read(t, levers[0])[1], cuts)
+    return area, *fluxes
 
 
 def main():
@@ -111,7 +118,7 @@ def main():
     with open(sys.argv[1], encoding="utf-8") as dump:
         for line in filter(None, map(str.strip, dump)):
             d = json.loads(line)
-            flux, area = references(d)
+            area, flux, *shape = references(d)
             held = True
             report = []
             for what, want in (("flux", flux), ("area", area)):
@@ -123,7 +130,8 @@ def main():
                 )
             if not held:
                 missed.append(d["name"])
-            print(f"    // {d['name']}\n    [{float(flux)!r}, {float(area)!r}],")
+            row = ", ".join(repr(float(x)) for x in (flux, area, *shape))
+            print(f"    // {d['name']}\n    [{row}],")
             print(f"{d['name']}: {'; '.join(report)}, holds {held}", file=sys.stderr)
     if missed:
         sys.exit(f"intervals that miss their reference: {missed}")
