@@ -64,6 +64,8 @@ geom_core::decisions! {
         Overlap,
         /// A face reaches past the plane of a flat one that it meets.
         Past,
+        /// A rim slid along its wall at all.
+        Slides,
         /// A rim slid along its wall by no more than half its own width.
         Slid,
     }
@@ -448,6 +450,15 @@ fn slid<T: geom_brep::ScalarLanes>(
         let mut slides = slides.peekable();
         slides.peek()?;
         Some(slides.into_iter().all(|slide| {
+            let moves = geom_core::k_stats::one_sided(
+                MovedRead::Slides,
+                Margin::of(slide.norm()),
+                band,
+                "a rim that is not shown to slide passes no other",
+            );
+            if moves.prunes(geom_core::SizedPass::Positive).is_none() {
+                return false;
+            }
             let way = slide * (T::one() / slide.norm());
             let whole = width.support_from(at, way) + width.support_from(at, -way);
             let left = Margin::of(whole * part - slide.norm());
