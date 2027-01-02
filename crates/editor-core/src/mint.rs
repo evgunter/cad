@@ -206,7 +206,7 @@ impl core::fmt::Display for Minted {
             Self::Constraint(c) => write!(f, "constraint {c}"),
             Self::Section(section) => write!(f, "section {section}"),
             Self::Strut(strut) => write!(f, "strut {strut}"),
-            Self::Char(id) => write!(f, "character {}", id.0),
+            Self::Char(id) => write!(f, "character {id}"),
         }
     }
 }

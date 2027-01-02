@@ -182,10 +182,10 @@ impl fmt::Display for TextIdFault {
                  character has one"
             ),
             Self::NotThisTexts { id } => {
-                write!(f, "the identity {} is no character's of it", id.0)
+                write!(f, "the identity {id} is no character's of it")
             }
             Self::Repeated { id } => {
-                write!(f, "the identity {} stands for two characters", id.0)
+                write!(f, "the identity {id} stands for two characters")
             }
         }
     }
