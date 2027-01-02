@@ -1546,9 +1546,10 @@ fn a_rechart_reads_a_kept_arc_past_a_turn_as_the_kernels() {
 
 /// **A smooth seam its surfaces determine restates its stored carrier**
 /// (`[failure]`): the pillow's faces re-charted as the unit cylinder and
-/// the unit sphere about the arc's centre, tangent along its circle, so
-/// the seam is described as their `TangentIntersection` on the stored
-/// arc, and panics at that arm's call site.
+/// the unit sphere about the arc's centre, tangent along its circle. The
+/// sphere's axis leans, so the circle is no row of its chart, the seam is
+/// described as their `TangentIntersection` on the stored arc, and it
+/// panics at that arm's call site.
 #[test]
 fn a_seam_tangency_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let tol = Tol::witness();
@@ -1560,7 +1561,7 @@ fn a_seam_tangency_on_an_arc_past_a_turn_is_a_kernel_bug() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     *body.surface_mut(theirs).unwrap() = Surface::Sphere {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.6, 0.8), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let band = geom_core::Band::linear(tol).unwrap();

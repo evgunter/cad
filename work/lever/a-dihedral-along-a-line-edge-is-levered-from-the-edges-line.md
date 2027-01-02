@@ -7,7 +7,7 @@ opened: 2026-12-05
 priority: P1
 cost: H
 refs: [7619, 7262, 8239]
-branch: lever/line-hinge
+branch: lever/line-hinge-2
 ---
 
 
@@ -62,3 +62,37 @@ one meter, curved edges included:
 Not here: a joint turn at a pole or apex, `rim_routing`, the slit's
 closed disc, and the two doors in
 `two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`.
+
+## Re-scoped (2027-01-02): what main left of it
+
+PR 10486 built this at every door that writes an edge, and is not merged: Ev
+ruled on PR 10745 that an edge is legal where its two faces part, and that
+only an operation that needs to know whether it is a crease asks. PR 10868
+built that. On main's rule, with a profile of a line 0.05 into an arc of
+radius 1 at φ from 0 to 19 ε, every extrusion and revolution builds and stands
+at rest at ε = 1e-9, 1e-6 and 1.37e-12. Of PR 10486's two families that
+refused by operand order, each pose whose profile stands builds in both orders
+(the first family at those three ε, the second at 1e-9).
+
+**Built on `lever/line-hinge-2`:** two writers still asked an edge's class
+only to choose how to store it, and refused where it was undecided or where a
+tangency's certificate did not hold: the split's section and the Boolean's
+smooth seam. Both state the row that the two charts share, as the sweeps do.
+PR 7619's text lands with it, as one text with PR 7948's.
+
+**Left:** the readers that need a class or a side for their own decision lever
+it at the farther face's reach, or at the wall's own, and not at the narrower
+face's run from the edge's line:
+
+- the split's rule B (`crates/topo/src/splitting/rules.rs`, `edge_wedge`);
+- the slit's rider wall (`crates/topo/src/boolean/slit.rs`, `walls_inside`);
+- an edge join's reading at its vertex (`crates/topo/src/edge_join.rs`,
+  `joined_at`);
+- a blend's battery and footing, the Boolean's convexity at a join, and a
+  loop's joints, all through `topo::edge_wedge`.
+
+They wait for that run, which PR 12084 builds (RESTFRONT). No body is known
+that any of them answers wrongly. 60 joints of a line into an arc, 0 to 250 ε
+off tangent, were each cut by planes through the joint at four angles, and none
+refuses. In 378 operations on a narrow wall beside a floor, at ε = 1e-9, the
+rider's side is never what refuses. The others were not probed.

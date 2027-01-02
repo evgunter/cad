@@ -92,7 +92,7 @@ fn a_split_tangent_edge_walks_its_faces_once() {
 /// same decisions in the same order, and leaves the same curves. Two
 /// edges of the split wall's middle face each read its cover, so a
 /// cover held for the pass would be asked of its points once. The cusp's tangent
-/// edge is restated as its walls' tangency.
+/// edge is restated as the row that its walls share.
 #[test]
 fn a_pass_logs_what_a_pass_for_each_edge_logs() {
     let cusp = crate::tier3_tests::cusp_prism(Tol::witness()).body;
@@ -118,8 +118,10 @@ fn a_pass_logs_what_a_pass_for_each_edge_logs() {
             covered,
             "{name}: whether an edge reads a cover"
         );
-        let tangent = apart.1.contains("TangentIntersection");
-        assert_eq!(tangent, !covered, "{name}: whether an edge is tangent");
+        let tangency = apart.1.contains("TangentIntersection");
+        assert!(!tangency, "{name}: a row is stated as no tangency");
+        let row = apart.1.contains("SharedRow");
+        assert_eq!(row, !covered, "{name}: whether an edge is a shared row");
         assert_eq!(covers, covers_apart, "{name}: covers");
         assert!(together == apart, "{name}: the logs or the curves differ");
     }

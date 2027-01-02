@@ -3224,7 +3224,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             // The section face is not minted yet: only the face the
             // ruling divides names its region.
             let rest = crate::rest_locus([wall_key, plane_key]);
-            let description = geom_brep::must_carry_description(
+            let demanded = geom_brep::must_carry_description(
                 geom_brep::SmoothJoin {
                     surfaces: [(wall_key, &wall), (plane_key, plane)],
                     carrier: &carrier,
@@ -3252,8 +3252,16 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                     }
                 },
                 |mixed| JoinError::TangentChordRefuted { face, mixed },
-            )?
-            .spec(rest);
+            )?;
+            // A tangency that is a row of both charts is stated as that row
+            // (`crate::describe::describe_edges`).
+            let row = matches!(demanded, geom_brep::MustCarryDescription::Intrinsic(_))
+                .then(|| {
+                    let walls = [(wall_key, &wall), (plane_key, plane)];
+                    crate::describe::analytic_row(walls, &carrier, (s1, s2), band)
+                })
+                .flatten();
+            let description = row.unwrap_or_else(|| demanded.spec(rest));
             return Ok(Some(SectionChord::bare(EdgeCurveSpec {
                 description,
                 carrier,

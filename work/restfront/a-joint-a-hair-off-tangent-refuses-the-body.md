@@ -58,8 +58,10 @@ joins again to one edge, at ε = 1e-9, 1e-6 and 1.37e-12.
   (`a-prism-with-a-joint-a-hair-off-tangent-does-not-shell`), and the export's
   own reading of a decided shallow corner
   (`an-extruded-prism-folded-just-past-the-band-does-not-re-import`).
-- An edge stored as a tangency (`TangentIntersection`), such as the seam a
-  split leaves along a tangent ruling, keeps a certificate that reads the
-  class. A door that certifies it again on a boundary not yet finished
+- An edge stored as a tangency (`TangentIntersection`) keeps a certificate that
+  reads the class. The split's section and the Boolean's smooth seam state
+  a shared row where there is one, so what is left is a tangency that is no
+  row of both charts, as where a ball whose axis leans meets a rod of its
+  own radius. A door that certifies it again on a boundary not yet finished
   (`two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`)
   can still answer by that boundary.

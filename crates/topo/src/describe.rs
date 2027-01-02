@@ -151,13 +151,34 @@ fn home_of<T: Decide>(
     (key == stated || same()).then_some(key)
 }
 
+/// **The row that two analytic walls' charts share along `carrier`**, as an
+/// edge between them states it ([`geom_brep::analytic_shared_row`]); `None`
+/// for one wall on both sides, and where they share none.
+///
+/// A row says which curve the edge is, and is certified by incidence alone,
+/// so its edge is stored however its faces are decided to meet, or are left
+/// undecided.
+pub(crate) fn analytic_row<T: Decide>(
+    walls: [(crate::geometry::SurfaceKey, &geom::Surface<T>); 2],
+    carrier: &geom::Curve3<T>,
+    interval: (T, T),
+    band: Band,
+) -> Option<geom_brep::EdgeDescriptionSpec<T>> {
+    let [(s1, _), (s2, _)] = walls;
+    (s1 != s2).then_some(())?;
+    let pair = geom_brep::SurfacePair::new(s1, s2);
+    let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
+    Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency). One that states a row the two faces' charts
 /// share keeps it. Of any other: definitely transverse ⇒ `Intersection`
 /// with the chord-midpoint witness; definitely smooth ⇒ the row that two
 /// spline walls share, where it is a side of both their charts, and
-/// otherwise the must-carry rule over the edge ([`must_carry_reading`]) — the intrinsic
-/// `TangentIntersection` where the surfaces determine the locus, else the
+/// otherwise the must-carry rule over the edge ([`must_carry_reading`]) — where the
+/// surfaces determine the locus, the row that the two charts share
+/// ([`analytic_row`]) or else the intrinsic `TangentIntersection`, and where they do not the
 /// conventional description (D2's split), which an edge inside one spline
 /// record takes unread ([`inside_one_record`]); an undecided reading is
 /// stated as the row the two charts share, where they are two that share
@@ -264,10 +285,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let undecided_analytic_row = || {
             existing.as_ref()?;
             (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
-            let pair = geom_brep::SurfacePair::new(s1, s2);
-            let walls = [(s1, surf1), (s2, surf2)];
-            let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
-            Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
+            analytic_row([(s1, surf1), (s2, surf2)], carrier, interval, band)
         };
         let kind = carrier.kind();
         let refused = |e| of_attachment(edge, EdgeDescribeFailure::Intersection, kind, e);
@@ -397,7 +415,14 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                         }
                     }
                 };
-                if reading == SeamReading::Intrinsic {
+                if reading == SeamReading::Intrinsic
+                    && let Some(row) =
+                        analytic_row([(s1, surf1), (s2, surf2)], carrier, interval, band)
+                {
+                    // Which curve the edge is is known in advance, so the
+                    // tangency is asked for no proof of it.
+                    state_row(&mut pass, row)?;
+                } else if reading == SeamReading::Intrinsic {
                     // Mint the intrinsic tangency on the existing
                     // carrier (U2: today's taxonomy, 1:1 onto
                     // (surface, exact-lane pcurve)) — this also

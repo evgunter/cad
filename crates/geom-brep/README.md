@@ -937,8 +937,12 @@ two surfaces' curvatures across the curve. So `κ_rel` is the margin.
 
 - the two surfaces being within ε of each other along the shared normal;
 - the witness being within ε of each surface;
-- the normals being parallel, to the angle that ε makes at the lever
-  `1/κ_rel`;
+- the normals being parallel, to the angle that ε makes over the
+  narrower face's run across the edge, or over `1/κ_rel` where that is
+  shorter. *Not yet*: the run is not read, so the lever is `1/κ_rel`
+  whatever the faces' size, and a tangency between two small faces can
+  refuse
+  (`work/lever/a-declared-tangencys-parallelism-check-is-levered-at-a-curvature-arm-the-reach-never-caps.md`);
 - `κ_rel` being clear of zero.
 
 Between the samples, C2's bounds and tube do the same work. *Not yet*:

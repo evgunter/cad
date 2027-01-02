@@ -2671,10 +2671,12 @@ pub(in crate::splitting) fn section_plane_restatements<T: Decide>(
 /// the edge, at its carrier's mid-parameter), through the certified
 /// [`crate::wedge_reach::Describing::describe_intersection`] lane. A smooth neighbor stores
 /// what its whole wedge, the fold tier 3 reads, demands
-/// ([`crate::edge_wedge()`]): the intrinsic
-/// `TangentIntersection` where the two surfaces determine the locus (a
-/// curved wall at a π seam), else a conventional description (D2's
-/// split — flush ON-faces, whose parallel planes under-determine it).
+/// ([`crate::edge_wedge()`]): where the two surfaces determine the locus
+/// (a curved wall at a π seam), the row that their charts share
+/// ([`crate::describe::analytic_row`]) or else the intrinsic
+/// `TangentIntersection`, and where they do not a conventional
+/// description (D2's split — flush ON-faces, whose parallel planes
+/// under-determine it).
 /// A description of the demanded kind that names the edge's current
 /// pair is kept verbatim (a stated image travels exactly — deriving a
 /// replacement would trade a statement for a guess); any other is
@@ -2697,10 +2699,12 @@ pub(in crate::splitting) fn section_plane_restatements<T: Decide>(
 /// station, as tier 3 judges it: opposed, a wedge end or the lamina, is
 /// one the split does not build, and refuses
 /// ([`SplitFinishError::KnifeEdge`]).
-/// The fold's refusals are this op's: a station in band at any rung
-/// ([`SplitFinishError::WedgeEscalated`], as the witness's dihedral
-/// escalates), and a station that reads the edge a corner
-/// ([`SplitFinishError::SmoothJoinRefuted`]).
+/// A wedge that is undecided, at the witness or at a station at any rung,
+/// is stated as the shared row where its two faces run on to opposite
+/// sides of the edge, since the row is certified with no class read.
+/// The fold's refusals are this op's: an undecided wedge that is no such
+/// row ([`SplitFinishError::WedgeEscalated`]), and a station that reads
+/// the edge a corner ([`SplitFinishError::SmoothJoinRefuted`]).
 ///
 /// The body is mid-operation, past the carve; each edge is read after
 /// the writes to the edges before it. Its curve is a link
@@ -2753,6 +2757,28 @@ pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::
                 .ok_or(undescribed(crate::EdgeDescribeFailure::Unplaced))
         };
         let faces = [seam_face(he, surf_self)?, seam_face(mate, surf_other)?];
+        let kind = carrier.kind();
+        let row = || {
+            let walls = [(s_self, surf_self), (s_other, surf_other)];
+            crate::describe::analytic_row(walls, carrier, interval, band)
+        };
+        // An edge whose class is undecided is stated as the row that its two
+        // faces' charts share, where they do and the faces run on
+        // (`crate::describe::describe_edges`).
+        let undecided_row = || {
+            existing.as_ref()?;
+            crate::edge_wedge::edge_faces_run_on(body, edge, band).then_some(())?;
+            row()
+        };
+        let state_row = |pass: &mut crate::wedge_reach::Describing<'_, T>, row| {
+            pass.restate_edge(
+                crate::policy_lane::KernelSite::SectionIntersection,
+                edge,
+                row,
+                tol,
+            )
+            .map_err(|e| of_attachment(edge, kind, e))
+        };
         match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(geom_brep::DihedralClass::Transverse) => {
                 let carrier = draft.span().0.kind();
@@ -2791,7 +2817,11 @@ pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::
                     );
                 match verdict {
                     geom_brep::WedgeClass::InBand(escalation) => {
-                        return Err(SplitFinishError::WedgeEscalated { edge, escalation });
+                        let Some(row) = undecided_row() else {
+                            return Err(SplitFinishError::WedgeEscalated { edge, escalation });
+                        };
+                        state_row(&mut pass, row)?;
+                        continue;
                     }
                     geom_brep::WedgeClass::Mixed(stations) => {
                         return Err(SplitFinishError::SmoothJoinRefuted {
@@ -2835,6 +2865,10 @@ pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::
                 let pair = geom_brep::SurfacePair::new(s_self, s_other);
                 let rest = crate::rest_locus([s_self, s_other]);
                 let intrinsic = matches!(demanded, geom_brep::MustCarryDescription::Intrinsic(_));
+                if intrinsic && let Some(row) = row() {
+                    state_row(&mut pass, row)?;
+                    continue;
+                }
                 let coherent = existing.as_ref().is_some_and(|c| match *c.description() {
                     // A wrap edge's two halves bound one face (D1);
                     // this edge bounds two, so a wrap flag on it is
@@ -2871,10 +2905,13 @@ pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::
                 }
             }
             Err(crate::pcurves::SeamUnread::Lever(escalation)) => {
-                return Err(SplitFinishError::WedgeEscalated {
-                    edge,
-                    escalation: escalation.into(),
-                });
+                let Some(row) = undecided_row() else {
+                    return Err(SplitFinishError::WedgeEscalated {
+                        edge,
+                        escalation: escalation.into(),
+                    });
+                };
+                state_row(&mut pass, row)?;
             }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
                 return Err(undescribed(crate::EdgeDescribeFailure::Crease));
@@ -3742,10 +3779,13 @@ mod smooth_arm_rows {
     }
 
     /// **A refused material pairing ends as the pairing, offering a
-    /// tolerance that decides it.** The neighbour is a unit cylinder
+    /// tolerance that decides it.** The neighbour is a cylinder
     /// along the edge, tilted about it so its normal leans `tilt` off the
-    /// section's: arm 1, wedge `w = sin tilt`, pairing margin
-    /// `m = cos tilt`. Each row reads smooth with its pairing refused.
+    /// section's. Its radius is past the faces' reach `ARM` from the edge's
+    /// middle, so that is the arm of every reading, and the faces are not
+    /// read to run on where the pairing is undecided. In units of `ARM`, in
+    /// which the rows below are, the wedge is `w = sin tilt` and the pairing
+    /// margin `m = cos tilt`. Each row reads smooth with its pairing refused.
     /// At `K = 1.2` the 45° and 42° leans decide the pairing zero and the
     /// 30° lean leaves it in band; at `K = 10` a lean of `w = 0.0998`
     /// leaves it in band. Where the wedge reads zero at `m/K` (30°) that
@@ -3753,6 +3793,9 @@ mod smooth_arm_rows {
     /// the wedge in band, so the offer is `w/K`, which decides both.
     #[test]
     fn a_refused_pairing_ends_as_the_pairing_decision() {
+        /// The section's unit square, from the middle of a side to a far
+        /// corner.
+        const ARM: f64 = 1.118_033_988_749_895;
         let deg = |d: f64| d.to_radians().sin();
         let rows = [
             ("45°, decided zero", (0.75, 0.9), deg(45.0), deg(45.0) / 1.2),
@@ -3766,6 +3809,7 @@ mod smooth_arm_rows {
             ("K = 10, in band", (0.0999, 0.999), 0.0998, 0.0998 / 10.0),
         ];
         for (label, (zero, escalate), sin, offered) in rows {
+            let [zero, escalate, offered] = [zero, escalate, offered].map(|x| ARM * x);
             let band = Band::new(zero, escalate).unwrap();
             let SectionEdge {
                 mut body,
@@ -3779,8 +3823,8 @@ mod smooth_arm_rows {
             let cos = (1.0 - sin * sin).sqrt();
             let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
-                frame: geom::Frame::new(mid - lean, along, lean),
-                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+                frame: geom::Frame::new(mid - lean * 4.0, along, lean),
+                radius: geom::Radius::fixture(4.0, geom_core::Tol::witness()),
             };
             let refusal = super::describe_section_boundary(&mut body, face, band, tol())
                 .expect_err("a refused pairing refuses the split");
@@ -3820,8 +3864,8 @@ mod smooth_arm_rows {
             let (k, below) = (escalate / zero, 0.99 * quoted);
             let mut body = section_edge().body;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
-                frame: geom::Frame::new(mid - lean, along, lean),
-                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+                frame: geom::Frame::new(mid - lean * 4.0, along, lean),
+                radius: geom::Radius::fixture(4.0, geom_core::Tol::witness()),
             };
             let tighter = Band::new(below, k * below).unwrap();
             if let Err(other) = super::describe_section_boundary(&mut body, face, tighter, tol()) {
@@ -3829,6 +3873,56 @@ mod smooth_arm_rows {
                     "{label}: refuses again below the offer: {other_at}",
                     other_at = other.render(geom_brep::recourse::Reading::Build)
                 );
+            }
+        }
+    }
+
+    /// **A section edge whose class is undecided is stated as its walls' row
+    /// only where its faces run on**: the neighbour's plane laid 3 ε off the
+    /// section's about the edge, over the far side of it, is described; laid
+    /// over the section itself, a blade, it is refused. Red if the row is
+    /// stated without asking which.
+    #[test]
+    fn an_undecided_section_edge_is_a_row_only_where_its_faces_run_on() {
+        let band = Band::linear(tol()).unwrap();
+        for runs_on in [true, false] {
+            let SectionEdge {
+                mut body,
+                face,
+                edge,
+                s_other,
+                mid,
+                along,
+                ..
+            } = section_edge();
+            let (sin, cos) = (3.0 * band.zero()).sin_cos();
+            let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
+            *body.surface_mut(s_other).unwrap() = Surface::Plane {
+                frame: geom::Frame::new(mid, lean, along),
+            };
+            if !runs_on {
+                let other = crate::edge_faces(&body, edge)
+                    .into_iter()
+                    .find(|&f| f != face)
+                    .unwrap();
+                let sense = &mut body.get_face_mut(other).unwrap().sense;
+                *sense = geom_brep::FaceSense::of_same_sense(!sense.same_sense());
+            }
+            // The section's other edges are between planes square to it.
+            let described = super::describe_section_boundary(&mut body, face, band, tol());
+            if runs_on {
+                described.unwrap_or_else(|e| panic!("runs on: {e:?}"));
+                let curve = body.get_edge(edge).unwrap().curve;
+                let curve = body.get_curve_geom(curve).unwrap().certified().unwrap();
+                let row = curve.description().shared_row();
+                assert!(row.is_some(), "stated as {:?}", curve.description());
+            } else {
+                match described {
+                    Err(SplitFinishError::WedgeEscalated { edge: refused, .. }) => {
+                        assert_eq!(refused, edge);
+                    }
+                    other => panic!("a blade is refused as undecided, got {other:?}"),
+                }
             }
         }
     }

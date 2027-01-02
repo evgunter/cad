@@ -559,6 +559,16 @@ displacement is what is held against the tolerance.
   and a pure number belongs to the reading.
 - **How long it is**: no shorter than the region governed, and no longer
   than the site's own measure of it.
+- **What it is known to**: from below and from above. Each length is
+  measured from the site that the datum is read at, from below off points
+  known to lie on the region and from above off its cover. A verdict is
+  served only where it holds at every length between the two. For a
+  reading multiplied by its lever, that is a definite sign at the bound
+  from below and a Zero at the bound from above. Where the two disagree
+  the reading is in band, and is refused as one. *Not yet* everywhere:
+  the carrier ladder and two readings at a cone's apex act on one bound
+  (`work/lever/the-per-datum-carrier-ladder-claims-distinct-on-an-arm-read-from-above.md`,
+  `work/lever/a-fan-nappe-reading-takes-a-bound-at-its-extent-from-below.md`).
 - **What it proves**: a tilt times a lever is a width. It is a value at
   a point only where the consumed extent says so (below).
 
@@ -634,6 +644,15 @@ is stand-off.
   carrier. That is so straight out of a corner, against another
   direction out of it, and in a plane face, against a plane through a
   line edge of it.
+- *A known line.* So a definite sign of a datum that turns about a known
+  line is levered from that line, and never from a point of it, which is
+  farther from the extent than the line is. For a dihedral along a line
+  edge that is the edge's line. *Not yet*: a dihedral is levered from the
+  edge's middle, which counts the faces' run along the edge, and at the
+  farther of the two faces
+  (`work/lever/a-dihedral-along-a-line-edge-is-levered-from-the-edges-line.md`).
+  A wedge that is read for a definite sign at such a lever can read a
+  crease, or a side, where the narrower face never leaves the band.
 - *A record* holds a lever in place of its region, read from below and
   from above, only where its verdicts all read from one site over one
   extent. Any other holds the region.
