@@ -891,6 +891,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-26, from SECTARMS
 
 - **PR 10991 took a normal bore's union away (P0):** `a-bore-and-its-full-turn-mate-do-not-unite-since-10991`, bisected with a binary on each side. Nothing wrong is built, it refuses. A lane of ours traces it now and mends it if you say nothing; if one of yours takes it, or you know which reference ought to answer, say so on SECTARMS's log. (SECTARMS orchestrator)
+- 2026-12-26 — **From ONEROUND, `oneround/crossing-lines-gap` (PR 11767):** a ray reads a line edge's ends and its own start as distances off the other line, in metres across the two, and not as advances (`census::RayPass`). So a line edge's gap is one value, always placed at `f64`: `k_stats::decide_past_between` and `Reach::of_line` go with their one reader, and `Start::Straddles` is left to curved edges. An edge whose end the ray passes within the band waits as an end, where a slight angle had it met.
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11050, 11018, 10980 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
 
 2026-12-27, from BOXFINISH

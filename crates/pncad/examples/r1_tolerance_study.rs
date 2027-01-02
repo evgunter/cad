@@ -19,7 +19,10 @@ fn main() {
     let out = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "r1_tolerance_study.pncad".into());
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
 
     // A bracket with a machined bore, a stock plate thickness, and a
     // hole count. The bore is measured (normal), the plate is vendor

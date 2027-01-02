@@ -2,10 +2,11 @@
 id: a-measure-is-read-where-its-faces-carriers-are-stored
 kind: issue
 title: A distance is read where its faces' carriers are stored, and two axes that meet kilometres off their pins are 0 apart
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: H
+branch: lever/lengths
 ---
 
 **The rule** is ERROR-DESIGN E3: an `offset(b, from a)` is the set of

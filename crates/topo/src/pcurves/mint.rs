@@ -1823,6 +1823,7 @@ pub(super) fn derive_chart_foot<T: AtRestPolicy>(
     let (Some(wall), Some(lane)) = (surface.spline_chart(), T::fitted_lane()) else {
         return Ok(None);
     };
+    geom::surfaces::screw::screw_took_general_route(surface, "a point's place on a wall's chart");
     lane.chart_foot(point, wall, band).map(Some)
 }
 

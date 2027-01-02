@@ -5,6 +5,8 @@ title: A section that passes a cone's apex within microns, just outside the regi
 status: closed
 opened: 2027-01-02
 closed: 2027-01-02
+priority: P3
+cost: M
 ---
 
 Found by the review of PR 12424, whose head and main both refuse here and there
