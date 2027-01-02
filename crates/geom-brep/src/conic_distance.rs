@@ -728,6 +728,153 @@ pub(crate) fn walk<N: geom_core::decision::Names, T: Decide>(
     )
 }
 
+/// **What a window holds where the distance bends one way over it**
+/// ([`turned`]).
+pub(crate) enum Turned<T> {
+    /// No zero.
+    Clear,
+    /// Two zeros, one on each side of this parameter, where the sign is this.
+    Across(T, Sign),
+    /// One run within the band's zero about its one turning point: the
+    /// point, the bracket it was closed on, and the run.
+    Touch(T, (T, T), (T, T)),
+    /// The turning point reads in the band's gap: the part of the window
+    /// that is within the band's escalation.
+    Gap(geom_core::Indeterminate, (T, T)),
+}
+
+/// **A window that the walk refused, read at the distance's one turning
+/// point**: `None` where `δ″` is not shown to keep one sign over it, or `δ′`
+/// not to change its own.
+pub(crate) fn turned<T: Decide>(
+    conic: &dyn Conic<T>,
+    surface: Surface<T>,
+    residual: &dyn Fn(T) -> T,
+    (l, r): (T, T),
+    band: Band,
+) -> Option<Turned<T>> {
+    use crate::piece::{Side, sign_change};
+    let d = ConicDistance::new(conic, surface);
+    let half = T::from_f64(0.5);
+    let sign =
+        |x: T| geom_core::k_stats::prove(ConicDistanceRead::OffSpine, Margin::sign_of(x)).ok();
+    // The window in parts, ascending, each with the side that the distance
+    // bends to on it and the side that it slopes to, where shown.
+    let mut parts: Vec<(Option<Sign>, Option<Sign>)> = Vec::new();
+    let mut cells = vec![(l, r, 0)];
+    while let Some((a, b, depth)) = cells.pop() {
+        let (m, w) = ((a + b) * half, (b - a) * half);
+        let jet = d.jet(m);
+        let top = d.fourth(m, w);
+        let keeps = |value: T, moved: Option<T>| {
+            moved
+                .and_then(|moved| sign(value.abs() - moved))
+                .filter(|&s| s == Sign::Positive)
+                .and_then(|_| sign(value))
+        };
+        let sixth = T::from_f64(1.0 / 6.0);
+        let bends = keeps(
+            jet[2],
+            top.map(|top| jet[3].abs() * w + top * w.powi(2) * half),
+        );
+        let slopes = keeps(
+            jet[1],
+            top.map(|top| {
+                jet[2].abs() * w + jet[3].abs() * w.powi(2) * half + top * w.powi(3) * sixth
+            }),
+        );
+        if (bends.is_some() || slopes.is_some()) || depth >= 8 {
+            parts.push((bends, slopes));
+        } else {
+            cells.extend([(m, b, depth + 1), (a, m, depth + 1)]);
+        }
+    }
+    // Facing its bend, it falls, then bends up, then rises: one turning
+    // point at most.
+    let one_turn = |bend: Sign| {
+        let fall = if bend == Sign::Positive {
+            Sign::Negative
+        } else {
+            Sign::Positive
+        };
+        let mut stage = 0;
+        parts.iter().all(|&(bends, slopes)| {
+            let turns = bends == Some(bend);
+            let next = match slopes {
+                Some(s) if s == fall && stage == 0 => 0,
+                _ if turns && stage <= 1 => 1,
+                Some(s) if s != fall => 2,
+                _ => return false,
+            };
+            stage = next;
+            true
+        })
+    };
+    let bend = [Sign::Positive, Sign::Negative]
+        .into_iter()
+        .find(|&bend| one_turn(bend))?;
+    let facing = |x: T| if bend == Sign::Positive { x } else { -x };
+    let slope = |t: T| sign(facing(d.jet(t)[1]));
+    // The slope turns inside, or the lowest point is an end.
+    let (lo, hi) = match (slope(l), slope(r)) {
+        (Some(Sign::Negative), Some(Sign::Positive)) => sign_change(
+            &|t| {
+                Side::of(
+                    geom_core::k_stats::prove(
+                        ConicDistanceRead::OffSpine,
+                        Margin::sign_of(facing(d.jet(t)[1])),
+                    )
+                    .map_err(geom_core::decision::Escalation::erased),
+                    Sign::Negative,
+                )
+            },
+            (l, r),
+        ),
+        (Some(Sign::Positive), Some(Sign::Positive)) => (l, l),
+        (Some(Sign::Negative), _) => (r, r),
+        (_, Some(Sign::Positive)) => (l, l),
+        _ => return None,
+    };
+    let at = (lo + hi) * half;
+    // The stretch about the turning point where the distance is at most
+    // `level` on the window's own side.
+    let within = |level: T| {
+        let past = |t: T, start: Sign| {
+            Side::of(
+                geom_core::k_stats::prove(
+                    ConicDistanceRead::OffSpine,
+                    Margin::sign_of(facing(residual(t)) - level),
+                )
+                .map_err(geom_core::decision::Escalation::erased),
+                start,
+            )
+        };
+        (
+            sign_change(&|t| past(t, Sign::Positive), (l, at)).0,
+            sign_change(&|t| past(t, Sign::Negative), (at, r)).1,
+        )
+    };
+    Some(
+        match decide(
+            ConicDistanceRead::OffSpine,
+            Margin::of(facing(residual(at))),
+            band,
+        ) {
+            Ok(Sign::Positive) => Turned::Clear,
+            Ok(Sign::Negative) => Turned::Across(
+                at,
+                if bend == Sign::Positive {
+                    Sign::Negative
+                } else {
+                    Sign::Positive
+                },
+            ),
+            Ok(Sign::Zero) => Turned::Touch(at, (lo, hi), within(band.zero_width().at::<T>())),
+            Err(gap) => Turned::Gap(gap.erased(), within(band.escalate_width().at::<T>())),
+        },
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {

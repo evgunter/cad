@@ -2727,6 +2727,9 @@ fn conic_quadric<T: ScalarLanes>(
         return super::conic_elliptic::read(span, surface, band);
     }
     match quadric_harmonics(span, &conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))? {
+        QuadricHarmonics::First(_) if ladder_lane::forced() => {
+            Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::Ladder))))
+        }
         QuadricHarmonics::First(first) => {
             first_harmonic(span, on, &conic, first, None, surface, band)
         }
@@ -2869,6 +2872,11 @@ fn lane<T: ScalarLanes>(
     cone: Option<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
+    if ladder_lane::forced() {
+        return Ok(
+            unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::Ladder)))
+        );
+    }
     match lane_first_as(EdgeFacePose::SecondHarmonic, h, band) {
         Ok(Some(first)) => first_harmonic(span, on, conic, first, cone, surface, band),
         Ok(None) => Ok(Pose::Isolated(Form(Formed::Ladder))),
@@ -2894,7 +2902,7 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
 ) -> Result<Option<super::circle_roots::FirstHarmonic<T>>, N::Escalation> {
     let (first, second, rest) = h.f.split_second();
     Ok(match decide(second_harmonic, Margin::of(second), band)? {
-        Sign::Zero if !ladder_lane::forced() => {
+        Sign::Zero => {
             let (lo, hi) = first.extremes_rounded();
             let (cos_part, sin_part) = first.pair();
             Some(super::circle_roots::FirstHarmonic {
@@ -2905,7 +2913,7 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
                 sin_part,
             })
         }
-        Sign::Zero | Sign::Positive | Sign::Negative => None,
+        Sign::Positive | Sign::Negative => None,
     })
 }
 

@@ -408,17 +408,19 @@ pub(super) fn conic_quadric_method<T: Decide>(
             }
             _ => {
                 let surface_of = crate::conic_distance::Surface::of(surface).ok_or(DESYNC)?;
-                Walked::of_walk(
+                let residual = |theta| crate::implicit_residual(surface, conic.point_at(theta));
+                let walked = Walked::of_walk(
                     (t0, t1),
                     crate::conic_distance::walk(
                         &conic,
                         surface_of,
-                        &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+                        &residual,
                         (t0, t1),
                         (2, LADDER_ROWS.verify()),
                         band,
                     ),
-                )?
+                )?;
+                touches_settled(walked, &conic, surface_of, &residual, (t0, t1), band)?
             }
         },
         _ => return Err("the conic × quadric method was handed a form of another arm"),
@@ -440,6 +442,66 @@ pub(super) fn conic_quadric_method<T: Decide>(
         }
         _ => walked,
     })
+}
+
+/// The walk's windows, each read at its one turning point where it has one
+/// ([`crate::conic_distance::turned`]).
+fn touches_settled<T: Decide>(
+    mut walked: Walked<T>,
+    conic: &dyn geom::Conic<T>,
+    surface: crate::conic_distance::Surface<T>,
+    residual: &impl Fn(T) -> T,
+    (t0, t1): (T, T),
+    band: Band,
+) -> Result<Walked<T>, &'static str> {
+    use crate::conic_distance::{Turned, turned};
+    let mid = geom::mid_param(t0, t1);
+    let speed = conic.speed_hi();
+    for (window, of, left) in std::mem::take(&mut walked.windows) {
+        let super::cross::WindowOf::Stretch(_) = of else {
+            walked.windows.push((window, of, left));
+            continue;
+        };
+        match turned(conic, surface, residual, window, band) {
+            None => walked.windows.push((window, of, left)),
+            Some(Turned::Clear) => {}
+            Some(Turned::Gap(diag, window)) => walked.windows.push((
+                window,
+                super::cross::WindowOf::Stretch(MeetFault::Touch(diag)),
+                left,
+            )),
+            Some(Turned::Touch(at, ends, run)) => walked.propose(
+                at,
+                super::composite::Bracket::Touch {
+                    ends,
+                    length: speed * (ends.1 - ends.0),
+                    run,
+                },
+            ),
+            Some(Turned::Across(at, sign)) => {
+                // Each half whose end reads the other side holds one crossing.
+                let other = |t| {
+                    decide(ConicQuadricRead::SubSide, Margin::of(residual(t)), band)
+                        .ok()
+                        .filter(|&s| s != sign && s != Sign::Zero)
+                };
+                let mut halves = Vec::new();
+                halves.extend(other(window.0).map(|s| ((window.0, s), at)));
+                halves.extend(other(window.1).map(|_| ((at, sign), window.1)));
+                let two = Walked::between(
+                    residual,
+                    &halves,
+                    (mid, speed),
+                    ConicQuadricRead::SubSide,
+                    band,
+                )?;
+                walked.roots.extend(two.roots);
+                walked.held.extend(two.held);
+                walked.windows.extend(two.windows);
+            }
+        }
+    }
+    Ok(walked)
 }
 
 /// A conic against a sphere or a wall, read for the pose: its form along
