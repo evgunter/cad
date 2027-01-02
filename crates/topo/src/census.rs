@@ -14019,6 +14019,8 @@ pub(crate) use face_pair::{
 };
 #[cfg(test)]
 mod depth_gap_fuzz;
+#[cfg(test)]
+mod edge_records;
 mod elliptic_gap;
 #[cfg(test)]
 mod elliptic_gap_fuzz;
@@ -14031,8 +14033,6 @@ mod off_surface;
 pub(crate) mod one_carrier;
 mod pair_findings;
 mod pair_reads;
-#[cfg(test)]
-mod edge_records;
 #[cfg(test)]
 mod pbt_probe;
 #[cfg(test)]
