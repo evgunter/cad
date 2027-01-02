@@ -28,11 +28,11 @@ fn p_hollow_font_writes_over_a_good_file() {
     ws.create(&good, &[], Missing::Refuse, t()).unwrap();
     let r = ws_ref(&good);
     println!("before {:?}", ws.resolve(&r, t()).is_ok());
+    let moved = ws_part_at("rv-good", 9.0);
+    ws.resave(&moved, Replaces::Overwrite, &[], Missing::Refuse, t()).unwrap();
     let bad = hollow(&ws_part_at("rv-bad", 3.0), "face", b"one font");
     println!("create of the hollow one {:?}", ws.create(&bad, &[], Missing::Refuse, t()).is_ok());
     println!("file now {:?}", std::fs::read(store::file_path(&dir.0, d::FileHash::of_bytes(b"one font"))));
-    let moved = ws_part_at("rv-good", 9.0);
-    ws.resave(&moved, Replaces::Overwrite, &[], Missing::Refuse, t()).unwrap();
     println!("good version {:?}", ws.resolve(&r, t()).map(|_| ()).map_err(|e| e.to_string()));
 }
 
