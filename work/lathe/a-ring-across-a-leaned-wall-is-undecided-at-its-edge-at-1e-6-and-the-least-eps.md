@@ -53,3 +53,5 @@ along a ray is levered by that angle now, on a round wall as on an elliptic one
 
 What stays: a bisector stands where the face's corner puts it, and one that comes
 nearer the wall is still undecided at a coarse ε, though nothing of the solids is near.
+That is `a-tools-side-nearly-in-the-wall-refuses-where-its-face-crosses-it`, whose cure,
+another direction to split at, would do for this one too.

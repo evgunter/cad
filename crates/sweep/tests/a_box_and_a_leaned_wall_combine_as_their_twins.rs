@@ -588,25 +588,12 @@ fn a_drawn_in_plate_leaned_shallow_combines_as_its_twin() {
     compared(every_tool("the drawn-in plate", &[CONCAVE], SHALLOW), 0);
 }
 
-/// *Not yet*, at an ε of `1e-6`: the obround cut along its wall off its
-/// axis, where a tool's edge meets the wall so nearly along it that the
-/// wall's bend over the crossing is no less than the band
-/// (`work/lathe/a-plane-nearly-along-a-leaned-wall-refuses-where-a-round-one-builds.md`).
+/// At an ε of `1e-6` the block cut along its wall has a face 0.21 off the axis
+/// that leaves the wall so slowly that its side is told only by how little the
+/// wall bends that way.
 #[test]
 fn an_obround_leaned_shallow_combines_as_its_twin() {
-    let bodies = both::<f64>(&[OBROUND], SHALLOW);
-    let (x, y, _) = OBROUND[0];
-    let (graze, rest): (Vec<_>, Vec<_>) = tools(SHALLOW, (x, y))
-        .into_iter()
-        .partition(|t| t.0 == "along the wall, off its axis" && tol().eps() > 1e-7);
-    compared(as_their_twins("the obround", &bodies, SHALLOW, rest), 0);
-    for (name, planes) in graze {
-        let got = combine(0, &bodies[0], &tool(&planes, SHALLOW));
-        assert!(
-            matches!(got, Err(BooleanError::Escalated { .. })),
-            "{name}: {got:?}"
-        );
-    }
+    compared(every_tool("the obround", &[OBROUND], SHALLOW), 0);
 }
 
 /// **A section twenty times as long as it is wide combines as its twin.**
