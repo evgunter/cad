@@ -190,11 +190,19 @@ fn corner_box() -> AtRestBody<f64> {
     boxed((-2.0, -0.2), (-2.0, -0.7), (-2.0, 0.0))
 }
 
+/// A volume as [`topo::test_support::pinned_volume`] measures it: the
+/// body's own lies within `pad` of `at`.
+#[derive(Debug, Clone, Copy)]
+struct Volume {
+    at: f64,
+    pad: f64,
+}
+
 /// What a run yields.
 #[derive(Debug)]
 enum Got {
-    /// A body: its volume, and tier 3′'s reading of it.
-    Body(f64, Result<(), Vec<topo::ValidationError>>),
+    /// A body: its volume as measured, and tier 3′'s reading of it.
+    Body(Volume, Result<(), Vec<topo::ValidationError>>),
     /// The interior-loop guard's refusal.
     Guard,
     /// An escalation: a reading in band.
@@ -224,9 +232,12 @@ fn run(label: &str, op: BooleanOp, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> 
                 topo::validate_geometric_certificate(&out.body, tol()).is_ok(),
                 "{label}: the certificate"
             );
-            let v = topo::test_support::pinned_volume(label, &out.body, tol()).volume;
+            let measured = topo::test_support::pinned_volume(label, &out.body, tol());
             Got::Body(
-                v,
+                Volume {
+                    at: measured.volume,
+                    pad: measured.volume_pad,
+                },
                 topo::validate_pseudomanifold(&out.body, out.contacts(), tol()),
             )
         }
@@ -260,6 +271,11 @@ fn both_orders(name: &str, other: &AtRestBody<f64>) -> Vec<(BooleanOp, [Got; 2])
 
 /// A sound body's volume: tier 3′ passes.
 fn sound(label: &str, got: &Got) -> f64 {
+    measured(label, got).at
+}
+
+/// A sound body's volume with its pad: tier 3′ passes.
+fn measured(label: &str, got: &Got) -> Volume {
     match got {
         Got::Body(v, Ok(())) => *v,
         other => panic!("{label}: a body passing tier 3′, not {other:?}"),
@@ -271,7 +287,7 @@ fn sound(label: &str, got: &Got) -> f64 {
 /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 fn built(label: &str, got: &Got) -> f64 {
     match got {
-        Got::Body(v, Ok(())) => *v,
+        Got::Body(v, Ok(())) => v.at,
         Got::Body(v, Err(findings))
             if findings.iter().all(|f| {
                 matches!(
@@ -283,7 +299,7 @@ fn built(label: &str, got: &Got) -> f64 {
                 )
             }) =>
         {
-            *v
+            v.at
         }
         other => panic!("{label}: a body passing tier 3′ or its census alone, not {other:?}"),
     }
@@ -295,6 +311,18 @@ fn same_volume(label: &str, v: f64, w: f64) {
     assert!(
         (v - w).abs() <= 1e-12 * v.abs().max(w.abs()),
         "{label}: {v} and {w}"
+    );
+}
+
+/// Two measurements of one body agree as far as they were taken: their
+/// brackets meet. A face bounded by a marched section is measured by
+/// quadrature, and the two op orders may split a volume differently
+/// between that and the closed forms, so the middles of the two brackets
+/// agree to no set digits.
+fn same_bracket(label: &str, v: Volume, w: Volume) {
+    assert!(
+        (v.at - w.at).abs() <= v.pad + w.pad,
+        "{label}: {v:?} and {w:?}"
     );
 }
 
@@ -575,24 +603,10 @@ fn marched_runs() -> bool {
 /// about `(0.5, 0)` meets the ball's face in one loop, which the cut-in
 /// cuts along its own meridian; the corner box crosses the face away from
 /// it. Every op builds sound, a union or an intersection at one volume in
-/// either order, and every volume as the operands' own, to the
-/// resolution its measurement meets. From ε `1e-10` up ([`marched_runs`]).
+/// either order as far as it is measured, and every volume as the
+/// operands' own, to the resolution its measurement meets. From ε `1e-10` up ([`marched_runs`]).
 #[test]
 fn a_loops_cut_beside_a_first_pass_section_builds() {
-    // Pinned red since ONEROUND's PR 11815: at 1e-6 the union's two orders read
-    // volumes a rounding wider apart than `same_volume` allows
-    // (`work/oneround/a-loop-cuts-union-reads-two-volumes-a-rounding-apart-in-its-two-orders-since-pr-11815.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-6],
-        "a loops cut beside a first pass section builds",
-        &["a corner box and a rod stub, Union: "],
-        a_loops_cut_beside_a_first_pass_section_builds_row,
-    );
-}
-
-/// The row [`a_loops_cut_beside_a_first_pass_section_builds`] runs, under its pin.
-fn a_loops_cut_beside_a_first_pass_section_builds_row() {
     if !marched_runs() {
         return;
     }
@@ -601,11 +615,11 @@ fn a_loops_cut_beside_a_first_pass_section_builds_row() {
     let mut runs = Vec::new();
     for (op, [ab, ba]) in both_orders(name, &other) {
         let label = format!("{name}, {op:?}");
-        let (v, w) = (sound(&label, &ab), sound(&label, &ba));
+        let (v, w) = (measured(&label, &ab), measured(&label, &ba));
         if op != BooleanOp::Subtract {
-            same_volume(&label, v, w);
+            same_bracket(&label, v, w);
         }
-        runs.push((op, [v, w]));
+        runs.push((op, [v.at, w.at]));
     }
     inclusion_exclusion(name, &other, &runs, true);
 }

@@ -387,6 +387,7 @@ pub mod separation;
 #[cfg(test)]
 pub(crate) mod seqgen;
 pub(crate) mod session_box;
+mod shadow;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
@@ -985,7 +986,9 @@ pub mod test_support {
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
     #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::{hold_cones_at, restate_geometry, stretched_along};
+    pub use crate::test_support_fixtures::{
+        certified_again, hold_cones_at, restate_geometry, stretched_along,
+    };
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;

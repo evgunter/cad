@@ -3395,8 +3395,8 @@ impl Meters<geom_core::Interval> {
     /// by, so the same at that radius is no less.
     ///
     /// A sheet's residual is of its whole meridian circle, both sheets', so
-    /// `m` there is only a bound its reader already holds as metres, and on an
-    /// elliptic cylinder, whose reader takes distances.
+    /// `m` there is only a bound its reader already holds as metres. An
+    /// elliptic cylinder's reader takes distances, and asks this of none.
     pub(crate) fn of_residual(self, m: geom_core::Interval) -> geom_core::Interval {
         use geom_core::{CertifiedEnclosure, Interval};
         let r = match self {

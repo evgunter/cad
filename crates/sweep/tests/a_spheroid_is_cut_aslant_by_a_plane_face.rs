@@ -465,6 +465,44 @@ fn a_turned_brick_builds_at_every_ratio() {
     few_charged(charged, asked);
 }
 
+/// **A flat across the mouth of a hole builds** opposite the seam, where the
+/// meridian through the middle of the flat's section runs into the hole: the
+/// wall is cut along another beside it. The holes differ in which meridian is
+/// the first to clear them.
+///
+/// Mutant: a spheroid cut along its section's own meridian or not at all.
+#[test]
+fn a_flat_across_the_mouth_of_a_hole_builds() {
+    let (floor, flat) = (0.5, 0.9);
+    // A small body's wall bends at the hole's corners by about ε.
+    for radii @ (a, c) in radii().filter(|&(a, c)| a.min(c) >= 1.0) {
+        let unit = a * a * c;
+        let out = block(radii, [(-2.0, -flat), (-2.0, 2.0), (-2.0, 2.0)]);
+        for (y, z) in [
+            ((-0.1, 0.1), (-0.1, 0.1)),
+            ((-0.1, 0.1), (-0.3, 0.3)),
+            ((0.05, 0.2), (-0.1, 0.25)),
+        ] {
+            let at = format!("{radii:?}, a hole over {y:?} and {z:?}");
+            let hole = |from: f64| over(y, z, |y, z| half_chord(y, z) - from) * unit;
+            let solid = 4.0 / 3.0 * PI * unit;
+            let drill = block(radii, [(-1.5, -floor), y, z]);
+            let holed = measures(
+                &at,
+                topo::subtract,
+                (&egg(radii), &drill),
+                (solid - hole(floor), solid),
+            );
+            let v = Volumes {
+                egg: solid - hole(floor),
+                other: 16.0 * (2.0 - flat) * unit,
+                shared: cap(flat) * unit - hole(flat),
+            };
+            every_op(&at, (&holed, &out), v);
+        }
+    }
+}
+
 /// **Holes through the wall go with the side of a cut that they are on**,
 /// where the cut runs clear of every one and beside one of them: the path
 /// that tells a hole's side passes the others. A hole refused by the bend at its

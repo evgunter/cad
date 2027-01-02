@@ -271,7 +271,8 @@ fn a_circle_touches_a_spheroid_only_within_the_band() {
 /// **A parallel moved along the axis lies on the spheroid by its distance
 /// from it**, and a circle that touches a pole from outside does by its own:
 /// on it well within `ε`, and past `Kε` neither, though its image on a long
-/// body's sphere is still within `ε` there.
+/// body's sphere is still within `ε` there. Moved by less than `ε` it is never
+/// read clear of it or crossing.
 ///
 /// Mutants: a constant read on the image alone, and a graze; the form over
 /// twice the equator's radius.
@@ -308,6 +309,12 @@ fn a_conic_off_the_wall_is_not_read_on_it_by_its_image() {
                 let on = |r: &Read| matches!(r, Read::On | Read::Touch);
                 assert!(!got.iter().any(on), "({a}, {c}), {v}, {off:e}: {got:?}");
             }
+        }
+        for off in [0.8 * zero, -0.8 * zero] {
+            let (sin, cos) = 0.3_f64.sin_cos();
+            let at = frame().origin() + frame().axis() * (c * sin + off);
+            let got = read::<f64>(&conic(at, axis, (a * cos, a * cos)), &s);
+            assert!(!matches!(got, Read::At(_)), "({a}, {c}), {off:e}: {got:?}");
         }
         let past_the_pole = |off: f64| {
             let r = 0.3 * least * least / most;
