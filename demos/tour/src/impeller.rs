@@ -242,23 +242,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     evs.iter()
         .map(|(n, ev, caption)| {
             let body = body_of(ev, r.solid, tol);
-            let vol = pncad::topo::mass_properties(
-                &crate::booleans::at_rest(&body, tol),
-                tol,
-                crate::printed(),
-            )
-            .expect("the impeller has a volume")
-            .enclosure
-            .volume;
+            let vol = crate::booleans::volume(&body);
             let want = volume(*n);
             assert!(
                 (vol - want).abs() < 1e-9,
                 "the impeller at {n} blades measures {vol}, and its closed form is {want}"
-            );
-            assert_eq!(
-                pncad::topo::validate_geometric(&body, tol),
-                Ok(()),
-                "the impeller at {n} blades: tier 3"
             );
             // Literal, not `format!` into a leaked `&'static str`:
             // the roster scan in `crates/pncad/tests/all.rs` reads
@@ -302,7 +290,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     up: 'z',
                 },
                 bodies: vec![
-                    SceneBody::plain(name, [0.66, 0.58, 0.44], body).of_node(ev, r.solid, tol),
+                    SceneBody::finished(name, [0.66, 0.58, 0.44], body).of_node(ev, r.solid, tol),
                 ],
             }
         })
