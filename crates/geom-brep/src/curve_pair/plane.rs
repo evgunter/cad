@@ -610,8 +610,8 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// the shared vertices, whether the spans themselves stand apart past those**
     /// (module docs, "A refusal is read again from the spans").
     ///
-    /// Two circles are asked the other way round before their spans, so that which is
-    /// named first does not decide whether they answer.
+    /// Two circles are asked the other way round first, and two spans either way round, so
+    /// that which is named first does not decide whether the two answer.
     ///
     /// An answer from either drops what the carriers left open, but whether they
     /// are one curve, which it still says ([`whether_one_left_open`]).
@@ -640,15 +640,17 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 && refusal.beside.is_empty()
                 && !refusal.meets(|m| !at_vertex(m))
         });
+        let vertices: Vec<_> = self.vertices.iter().map(|&(x, y)| (y, x)).collect();
         let parted = || {
             let up = Some(Vec3::unit_z());
-            parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
+            let parted =
+                |(a, b), vertices: &[_]| parted_past_ends(a, b, vertices, up, PARTED_VISITS, band);
+            parted((a, b), &self.vertices) || parted((b, a), &vertices)
         };
         // Two circles' meetings are placed on the first and looked for on the second, so
         // over a box either can be read where the other is not. Two conics that the
         // subdivision reads are not asked again: one reading can take a minute.
         let other_way = || {
-            let vertices: Vec<_> = self.vertices.iter().map(|&(x, y)| (y, x)).collect();
             arm == super::Arm::CircleCircle
                 && super::closed(arm, (b, a), Coplanarity::Given, &vertices, band).is_ok_and(|m| {
                     m.shared.is_none()
