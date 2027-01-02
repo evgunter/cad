@@ -6205,11 +6205,11 @@ impl<T: Decide> ArcPiece<T> {
     }
 
     /// **How far off `line` this piece is sure to be at its far end**, from a
-    /// corner at its start or at its end that is on `line` to the band, `m`
-    /// being the unit direction off `line` in the face's plane. Where it is
-    /// positive the piece meets `line` beside that corner and nowhere else:
-    /// [`geom_brep::curve_pair::least_run`] from the corner, less what the
-    /// corner itself is off.
+    /// corner at its start or at its end, however far that stands beside
+    /// `line`, `m` being the unit direction off `line` in the face's plane.
+    /// Where it is positive the piece meets `line` beside that corner and
+    /// nowhere else: [`geom_brep::curve_pair::least_run`] from the corner,
+    /// less what the corner itself is off.
     fn sure_height(&self, line: geom::Line<T>, m: geom_core::Vec3<T>, at_start: bool) -> T {
         let (t0, t1) = self.window;
         let corner = if at_start { t0 } else { t1 };
@@ -6244,7 +6244,9 @@ struct Stand {
     /// The side it counts with, a point on the line with the side its reading
     /// gives Zero.
     up: bool,
-    /// It is a corner of both walls, and on the line.
+    /// It is a corner of both walls, and so on the line as the two planes
+    /// hold it: within the band of each, and beside the line by up to that
+    /// over their sine.
     joint: bool,
 }
 
@@ -6278,15 +6280,16 @@ impl<T: Decide> MovedWall<T> {
     /// holds to the vertex). Its two edges settle it together: where they
     /// leave to opposite sides one of them crosses, and where they leave to
     /// one side `L` touches the face, or runs on through a face whose corner
-    /// dips to it. An arc that leaves at an angle `θ` stays within `ε` of `L`
-    /// for `ε·cot θ`, past any width that a joint is given. So it is asked
-    /// whether it meets `L` again ([`ArcPiece::sure_height`]), and a piece that
-    /// does not adds no ball.
+    /// dips to it. An arc that leaves at an angle `θ` to `L` keeps the corner's
+    /// own stand-off from `L`, `d`, for `d·cot θ`, past any width that a joint is
+    /// given. So it is asked whether it meets `L` again
+    /// ([`ArcPiece::sure_height`]), and a piece that does not adds no ball.
     ///
     /// What that may count wrong is the stretch between the corner's place and
-    /// the arc's true root. The arc is within `ε` of `L` all along it, so
-    /// moving the edge by the `ε` that its corner is known to makes the reading
-    /// exact: the walls overlap there no deeper than `ε`, beside their joint.
+    /// the arc's true root, and the walls overlap there no deeper than `ε`,
+    /// however long it is. The arc lies in its own wall. It stands off the
+    /// other wall's plane by at most `ε` at the corner, which is on both planes
+    /// to that, and by less all along the stretch, to nothing at the root.
     /// At a corner of one wall alone the same overlap is a touch where nothing
     /// joins the walls, and it stays in the set.
     ///
@@ -7661,7 +7664,8 @@ mod tests {
     const SHALLOW: f64 = 1e-3;
 
     /// **A corner of both walls on the line counts once, by its two edges
-    /// together, and stands at one place.** The corner is half the coincidence band off the
+    /// together, and stands at one place.** The walls share the first corner
+    /// of the ring and no other. It is half the coincidence band off the
     /// line, on either side, and one or both of its edges are shallow, as an
     /// arc or straight.
     ///
@@ -7683,8 +7687,8 @@ mod tests {
             dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
         };
         let cut = |ring: &[Corner]| {
-            let (wall, other) = corner_walls(ring, ring);
-            wall.cut(line, &other.vertices, band).unwrap()
+            let (wall, _) = corner_walls(ring, ring);
+            wall.cut(line, &wall.vertices[..1], band).unwrap()
         };
         for off in [0.5 * band.zero(), 0.0, -0.5 * band.zero()] {
             for arc in [true, false] {
