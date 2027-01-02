@@ -1563,7 +1563,7 @@ suits the slot. How variables are stored is
   `Frame`; and in one profile's coordinates `Point2`, `Direction2`,
   `Axis2` ([variables.poses]).
 - *Shapes:* `Body`; `Bodies`, an ordered list whose length is a `Count`;
-  `Profile`; and `Path`.
+  `Profile`; `Path`; and `Outline`.
   - A **`Profile`** is 2-D shape whose numbers are read only against
     each other. A sweep reads it with a depth and a slant (an extrude), a
     line in its plane (a revolve's axis, the sign of whose angle is the
@@ -1578,9 +1578,17 @@ suits the slot. How variables are stored is
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
     is the boundary as it is at each evaluation.
-  - A **`Path`** is a planar open chain of line, arc and ellipse arc
+  - A **`Path`** is an open chain of line, arc and ellipse arc
     legs whose numbers, like a profile's, are read only against each
-    other, written in the PATHS steps with no closing step. A path sweep is the exact
+    other, written in the PATHS steps with no closing step. It is made of
+    flat stretches, end to end, and most paths are one. Each later stretch
+    is drawn in coordinates of its own, from where the last one ended and
+    along the way it arrived there, in a plane turned about that direction
+    by a written angle. So what is stated in one drawing (a point that two
+    arcs share, a parallel) is true of the part. *Not yet*: a document's
+    path is one stretch
+    (`work/pydoor/a-documents-path-stays-in-one-plane.md`).
+    A path sweep is the exact
     solid the section sweeps, carried rigidly along the path without
     turning about it: a line leg is an extrude, an arc leg a revolve,
     and a corner is an arc of radius zero. So a section that reaches
@@ -1590,6 +1598,11 @@ suits the slot. How variables are stored is
     on the profile: its start at the profile's origin, its start tangent
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
+  - An **`Outline`** is one flat open chain of the same legs, with material
+    on one side of it. A screw closes it about its axis (a threaded rod).
+    A curve to travel along has no such side and may leave its plane, so
+    it is the other kind. *Not yet*: a screw reads a `Path`
+    (`work/pydoor/the-outline-a-screw-closes-is-written-as-a-path.md`).
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
 - *Text:* `Text`, a string; and `Font`, the font file that it is drawn
   with ([variables.text]).

@@ -69,3 +69,14 @@ an example, the STEP elbow fixture and two scenes of the tour.
   `path_sweep`, and the twisted duct and the spline-wall fixtures lofts.
 - `docs/KERNEL-VERBS.md` lists a sweep along a free curve as an operation
   that the kernel does not have, with that loft as what serves meanwhile.
+
+## The tour's scenes, and the guide's audit (PYDOOR, 2027-01-02)
+
+- Rows 21 to 23 and 59 of `docs/guide/north-star-audit.md` (G2) now wait on this
+  row. The twisted duct is one body seen three ways: as a loft, it may be
+  written from Python with `Node.loft`, which nobody has run.
+- The spring of `demos/tour/src/springs.rs` that is swept along a helix
+  (`on_a_path`) came after PR 11954. It is there to show that the frame which
+  turns about no tangent rolls a square wire, beside the screw that does not,
+  so a screw does not replace it. It goes, or that law is shown on something
+  else.

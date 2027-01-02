@@ -17,6 +17,7 @@ not built:
 | closing is ending at the entry, and the document reads the entry like any other part (§1b, §2) | the document stores `Start` as a target of its own. The seam fillet is `Line::along(Start)` | `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
+| a path of several flat stretches (§2, "The open end") | a path is one stretch | `work/pydoor/a-documents-path-stays-in-one-plane.md` |
 | spline legs | none | `work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md` |
 
 ## 1. What this is
@@ -346,6 +347,23 @@ It is lowered as a loop is, to its entry pose, its legs, and the joint
 between each two: tangent, a cusp, or a corner with its turn. Its ends
 join nothing, so it has no seam.
 
+**A path leaves its plane between two flat stretches.** Each stretch is a
+chain of its own, written in the steps above. A later one:
+
+- begins at a leg end and not at a `start(p)`: at its own origin, arrived
+  along its own +x. That is where the last stretch ended, and the way it
+  arrived;
+- lies in the plane of the last one, turned about that direction by a
+  written angle, by the right-hand rule. The turn moves no direction of
+  arrival, so it makes no corner;
+- says first how it leaves, as after any leg end. `.tangent()` goes
+  straight on, and `.turn(δ)` makes a corner in the new plane.
+
+So `line_to((50, 20))` in a later stretch is 50 ahead and 20 to the left, and
+an edit to an earlier stretch moves the later ones whole. **Points and
+directions belong to one stretch** (§1b), since a place in one drawing is not
+that place in another. Lengths and angles are shared as anywhere.
+
 ## 2a. Whole loops, points and directions
 
 **A written value is stored as written**, and everything derived is
@@ -587,5 +605,7 @@ kind.
 ## 7. Out of scope
 
 - constraint solving (DESIGN `[sketches]`);
-- paths that leave their plane;
+- an arc that leaves a sharp corner out of that corner's plane, which needs
+  a second angle;
+- a leg of a path that is a helix or a free curve in space;
 - a fillet onto a spline (§2).
