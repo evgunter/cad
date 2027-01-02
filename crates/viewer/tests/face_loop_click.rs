@@ -16,7 +16,7 @@ use pncad::document::{
     Operand, Pose2Def, ProfileProgram, RecipeNodeId, SketchAxis, VarDecl, VarName, draw_on_face,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, StableName, SurfaceKind};
+use pncad::prelude::{CapEnd, EntityKind, MeridianEnd, RoleSeg, StableName, SurfaceKind};
 use pncad::select::{CurveKind, all_faces, edge_carrier_kind, face_carrier_kind};
 use viewer::session::{
     DocSession, EdgeSelection, FaceLoopRefused, FaceSelection, Refusal, SessionOp,
@@ -29,8 +29,6 @@ const ASIDE: f64 = 0.03;
 const RADII: [f64; 2] = [0.01, 0.006];
 /// The pipe's length.
 const LONG: f64 = 0.02;
-/// A slot across the pipe.
-const SLOT: [f64; 2] = [0.1, 0.002];
 
 fn circle(radius: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
@@ -437,6 +435,21 @@ fn turned_pipe(tol: Tol) -> (DocSession, RecipeNodeId, FaceSelection) {
     (session, pipe, picked_face(pipe, end))
 }
 
+/// The far end of the sweep `of`, off the run: what its region is named by
+/// is read off the face that lends the loops.
+fn far_end(session: &DocSession, of: RecipeNodeId) -> FaceSelection {
+    let ev = session.evaluation().expect("landed");
+    let end = |name: &StableName| {
+        use RoleSeg::{Cap, RevolveCap};
+        matches!(
+            name.path[..],
+            [Cap(CapEnd::End, _) | RevolveCap(MeridianEnd::End, _)]
+        )
+    };
+    let end = all_faces(ev, of).into_iter().find(end);
+    picked_face(of, end.expect("a far end"))
+}
+
 /// A profile on `end` of both its rims, clicked.
 fn of_both_rims(session: &mut DocSession, end: FaceSelection) -> RecipeNodeId {
     let on_the_end = rims(session, &end);
@@ -483,7 +496,7 @@ fn the_far_end_of_an_elbow_lends_its_rims_too() {
             let made = session_insert(&mut session, go_on);
             session.pump();
             stands(&session, made);
-            let far = cap(session.committed_doc(), made, CapEnd::End);
+            let far = far_end(&session, made);
             let next = of_both_rims(&mut session, far);
             let next = session_insert(&mut session, straight(next));
             session.pump();
@@ -508,16 +521,14 @@ fn an_edge_of_no_one_loop_is_refused_and_says_why() {
     let pipe = session_insert(&mut session, long);
     let doc = session.committed_doc().clone();
     let (doc, whole) = common::placed_read(&doc, Operand::output(pipe, 0), tol);
+    // Across the far end, on the plane where the halves meet.
     let slot = LoopProgram::Rectangle {
-        centre: [
-            Formula::zero(Dimension::Length),
-            Formula::zero(Dimension::Length),
-        ],
-        width: len(SLOT[0]),
-        height: len(SLOT[1]),
+        centre: [Formula::zero(Dimension::Length), len(-LONG)],
+        width: len(0.1),
+        height: len(LONG),
     };
-    let (doc, tool) = raised(&doc, vec![slot], 0.1, tol);
-    let (doc, tool) = common::placed_at(&doc, tool, [0.0, 0.0, -0.05], tol);
+    let (doc, tool) = raised(&doc, vec![slot], 0.002, tol);
+    let (doc, tool) = common::placed_at(&doc, tool, [0.0, 0.0, -0.001], tol);
     let cut = Node::Subtract {
         from: whole.into(),
         tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(tool))]),

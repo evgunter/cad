@@ -20,10 +20,10 @@ use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, FaceLoop,
     FaceLoopFault, FaceLoopKind, Formula, LoftMatch, LoftSection, LoopAtEdge, LoopAtEdgeError,
-    LoopProgram, Node, NodeErrorKind, OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef,
-    ProfileProgram, ProfileVertexRef, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, ScrewStance, SketchAxis, StableName, StepId,
-    SweepMotion, Took,
+    LoopProgram, MeridianEnd, Node, NodeErrorKind, OnFace, Operand, Pose2Def, ProfileDoc,
+    ProfileEdgeRef, ProfileProgram, ProfileVertexRef, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, ScrewStance, SketchAxis, StableName,
+    StepId, SweepMotion, Took,
 };
 use geom_core::{Decide, Point3, Real, Tol};
 use topo::AtRestPolicy;
@@ -343,8 +343,9 @@ fn the_end_of_a_swept_closed_circle_lends_its_loops_in_turn() {
     let (mut doc, bend) = insert(doc, bend);
     for mut on in [straight, bend] {
         for _ in 0..2 {
-            let end = cap(&doc, on, CapEnd::End);
-            let rims = tied_rims(&run(&doc), on, &end);
+            let ev = run(&doc);
+            let end = far_end(&ev, on);
+            let rims = tied_rims(&ev, on, &end);
             let held = vec![OUTLINE, hole(on, &rims[1])];
             let (drawn, none) = draw(&doc, on, &end, Vec::new()).unwrap();
             let (drawn, both) = draw(&drawn, on, &end, held).unwrap();
@@ -363,6 +364,19 @@ fn the_end_of_a_swept_closed_circle_lends_its_loops_in_turn() {
             (doc, on) = (swept, next);
         }
     }
+}
+
+/// The far end of the sweep `on`, off the run: what its region is named by
+/// is read off the face that lends the loops.
+fn far_end(ev: &Evaluation<f64>, on: RecipeNodeId) -> StableName {
+    let end = |name: &StableName| {
+        use RoleSeg::{Cap, RevolveCap};
+        matches!(
+            name.path[..],
+            [Cap(CapEnd::End, _) | RevolveCap(MeridianEnd::End, _)]
+        )
+    };
+    (planar(ev, on).into_iter()).find(end).expect("a far end")
 }
 
 /// The names of the two rims of `end`, each a tie of its two halves.
@@ -389,18 +403,44 @@ fn a_tie_over_two_faces_picks_out_no_loop() {
     let end = &part.ends[0];
     let (doc, first) = draw(&part.doc, part.node, end, part.held(end, true)).unwrap();
     let (doc, pipe) = raised(doc, first, 0.5);
-    let far = cap(&doc, pipe, CapEnd::End);
-    let [rim, _] = tied_rims(&run(&doc), pipe, &far);
-    for (w, h) in [(4.0, 0.2), (0.2, 4.0)] {
-        let (doc, parted) = cut(doc.clone(), pipe, pipe, slot((0.0, 0.0), (w, h)));
-        let ev = run(&doc);
-        for face in planar(&ev, parted) {
-            println!("{w} {h} {face:?}");
-            for (role, ring) in loops(&ev, parted, &face) {
-                println!("  {role:?} {ring:?}");
-            }
+    let ev = run(&doc);
+    let [rim, _] = tied_rims(&ev, pipe, &far_end(&ev, pipe));
+    // A slot across the far end, on the plane where the halves meet.
+    let across = slot((0.0, -0.5), (4.0, 0.5));
+    let (doc, tool) = extruded(doc, vec![across.into()], len(0.2));
+    let (doc, tool) = slid(doc, pipe, tool, [0.0, 0.0, -0.1]);
+    let parted = Node::Subtract {
+        from: pipe.into(),
+        tool: tool.into(),
+    };
+    let (doc, parted) = insert(doc, parted);
+    let ev = run(&doc);
+    let faces = planar(&ev, parted);
+    let has = |face: &StableName| (loops(&ev, parted, face).iter()).any(|(_, r)| r.contains(&rim));
+    let (on, off): (Vec<_>, Vec<_>) = faces.iter().partition(|face| has(face));
+    let ([half, _], [elsewhere, ..]) = (on.as_slice(), off.as_slice()) else {
+        panic!("a half of the rim on each of two faces: {on:?}, {off:?}")
+    };
+    let (doc, empty) = draw(&doc, parted, half, Vec::new()).unwrap();
+    let (doc, other) = draw(&doc, parted, elsewhere, Vec::new()).unwrap();
+    let ev = run(&doc);
+    let at = |profile| at_edge((&doc, &ev), profile, (parted, &rim));
+    let refused = at(empty).unwrap_err();
+    assert!(matches!(refused, LoopAtEdgeError::Tied(_)), "{refused:?}");
+    assert!(refused.is_on_the_face());
+    assert_eq!(at(other).unwrap(), LoopAtEdge::NotOnTheFace);
+
+    // A hole written by it refuses as any reference to one of a tie does.
+    let (doc, written) = draw(&doc, parted, half, vec![hole(parted, &rim)]).unwrap();
+    let ev = run(&doc);
+    match ev.node_error(written).map(|error| &error.kind) {
+        Some(NodeErrorKind::SelectResolve { error, .. }) => {
+            assert!(
+                matches!(**error, ResolveError::Ambiguous { .. }),
+                "{error:?}"
+            );
         }
-        println!("{:?}", table(&ev, parted).lookup(&rim));
+        other => panic!("no one hole: {other:?}"),
     }
 }
 
