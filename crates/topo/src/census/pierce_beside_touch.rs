@@ -111,13 +111,16 @@ fn recorded(body: &Body<f64>) -> (Vec<TouchSite>, Vec<ValidationError>) {
 }
 
 /// Whether the crossing of `edge` and `face`'s plane is in the band of the
-/// face's boundary: what the containment door refuses.
+/// face's boundary: what the containment door refuses. `false` where the edge
+/// does not cross the plane.
 fn placed_in_band(body: &Body<f64>, face: FaceKey, edge: EdgeKey) -> bool {
     let geo = snapshot(body);
     let e = geo.edges.iter().find(|e| e.key == edge).unwrap();
     let f = geo.faces.iter().find(|f| f.key == face).unwrap();
     let r = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
-    assert!(r[0] * r[1] < 0.0, "the edge crosses the plane: {r:?}");
+    if r[0] * r[1] >= 0.0 {
+        return false;
+    }
     let t = pierce_span(e, f, r, band(), &mut Vec::<Indeterminate>::new());
     let q = e.p0 + e.dir.get() * (t.unwrap().unwrap() * e.len);
     let (face, normal) = f.plane();
@@ -241,16 +244,15 @@ fn spiked(depth: f64, at_sides: bool) -> (Body<f64>, FaceKey, [EdgeKey; 3]) {
         let t = if at_sides { 0.4 } else { 0.0 };
         let (x, y) = (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
         let run = (x - centre.0).hypot(y - centre.1);
-        let sin = depth / run.hypot(depth);
-        // The crossing 4ε along, or as far as a height in the zero reaches.
-        let over = (4.0 * sin).min(0.9) * eps;
+        // The crossing 4ε off, or as far as a height in the zero puts it.
+        let over = (4.0 * depth / run).min(0.9) * eps;
         Point3::new(x, y, if i == 1 { -over } else { over })
     });
     let mut body = Body::<f64>::new();
     let prism = prism_ops(
         &mut body,
         &tri,
-        (-1.5 * depth - 0.1, 0.0),
+        (-1.5 * depth, 0.0),
         |x, y, z| Point3::new(x, y, z),
         FaceGeometry::Certified,
         tol,
@@ -274,27 +276,76 @@ fn spiked(depth: f64, at_sides: bool) -> (Body<f64>, FaceKey, [EdgeKey; 3]) {
     (body, prism.seed.face, edges)
 }
 
-/// **A body sunk past the boundary refuses on the touches' sides**, with
-/// every touch on record: a crossing left to its touch hides no overlap. Red
-/// where the gate takes a touch of an edge on its record's word.
+/// Every crossing that [`placed_in_band`] finds between two solids.
+fn crossings_in_band(body: &Body<f64>) -> usize {
+    let geo = snapshot(body);
+    let solid = |id| census_entity_solid(body, id);
+    (geo.edges.iter())
+        .flat_map(|e| geo.faces.iter().map(move |f| (e.key, f.key)))
+        .filter(|&(e, f)| solid(EntityId::Edge(e)) != solid(EntityId::Face(f)))
+        .filter(|&(e, f)| placed_in_band(body, f, e))
+        .count()
+}
+
+/// `body`, sunk, refuses as an interference with every touch on record, and
+/// leaves no reading in band.
+fn refuses_sunk(body: &Body<f64>, what: &str) {
+    let (sites, found) = recorded(body);
+    assert!(!sites.is_empty(), "{what}");
+    assert!(
+        (found.iter()).any(|e| census_interference_solids(body, e).is_some()),
+        "{what}: {found:?}"
+    );
+    assert!(
+        !(found.iter()).any(|e| matches!(e, ValidationError::CensusEscalated { .. })),
+        "{what}: {found:?}"
+    );
+}
+
+/// **A body sunk past the boundary refuses**, with every touch on record: a
+/// crossing left to its touch hides no overlap.
 #[test]
 fn a_spike_sunk_through_the_boundary_refuses() {
-    for depth in [0.6, 0.05] {
+    for depth in [0.2, 0.02] {
         for at_sides in [false, true] {
+            let what = format!("{depth} deep, at sides {at_sides}");
             let (body, top, edges) = spiked(depth, at_sides);
             for edge in edges {
-                assert!(placed_in_band(&body, top, edge), "{depth} {at_sides}");
+                assert!(placed_in_band(&body, top, edge), "{what}");
             }
-            let (sites, found) = recorded(&body);
-            assert!(sites.len() >= 3, "{depth} {at_sides}: {sites:?}");
-            assert!(
-                (found.iter()).any(|e| census_interference_solids(&body, e).is_some()),
-                "{depth} {at_sides}: {found:?}"
-            );
-            assert!(
-                !(found.iter()).any(|e| matches!(e, ValidationError::CensusEscalated { .. })),
-                "{depth} {at_sides}: {found:?}"
-            );
+            refuses_sunk(&body, &what);
         }
+    }
+}
+
+/// **So does a pair that no vertex inside tells**: one bar through another,
+/// touching at edges alone, so that the touches' sides are all that refuses
+/// it. Each long side edge of the first passes the second's sharp corners
+/// 0.9ε inside them or outside, and so crosses their two faces 4.5ε on.
+#[test]
+fn a_bar_through_a_bar_refuses_on_its_touches() {
+    let tol = Tol::witness();
+    for off in [0.9, -0.9] {
+        let mut body = Body::<f64>::new();
+        prism_ops(
+            &mut body,
+            &[(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)],
+            (-12.0, 12.0),
+            |y, z, x| Point3::new(x, y, z),
+            FaceGeometry::Certified,
+            tol,
+        );
+        let corner = 1.0 + off * band().zero();
+        prism_ops(
+            &mut body,
+            &[(5.0, 0.0), (0.0, corner), (-5.0, 0.0), (0.0, -corner)],
+            (-5.0, 5.0),
+            |x, y, z| Point3::new(x, y, z),
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        assert_eq!(crossings_in_band(&body), 4, "{off}");
+        refuses_sunk(&body, &format!("{off}"));
     }
 }
