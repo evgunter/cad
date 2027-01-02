@@ -372,15 +372,15 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
         } if !cause.margin.is_invalid() => BandVerdict::Undecided(*cause),
         _ => return march,
     };
-    if matches!(
-        hermite,
-        SsiError::TransversalityBand { .. }
-            | SsiError::Escalated {
-                decision: super::TraceDecision::Transversality
-                    | super::TraceDecision::TransversalityArm,
-                ..
-            }
-    ) {
+    if matches!(hermite, SsiError::TransversalityBand { .. })
+        || matches!(
+            hermite.trace_gate(),
+            Some((
+                super::TraceDecision::Transversality | super::TraceDecision::TransversalityArm,
+                _
+            ))
+        )
+    {
         return hermite;
     }
     let step = Margin::of(length / SHORT_BRANCH_STEPS as f64);
@@ -2096,14 +2096,12 @@ mod tests {
             assert_eq!(matched(on, step, &[touch, last], &[false; 2]), None);
             assert_eq!(matched(on, step, &[last], &[false]), Some(0));
 
-            let domain = crate::ssi::SsiDomain {
-                center: geom_core::Point3::origin(),
-                half_extent: 4.0,
+            let scale = crate::ssi::SsiScale {
                 extent: 1.0,
                 floor_scale: 1.0,
             };
             let section =
-                crate::ssi::implicit_chart::ImplicitSection::of(&cylinder, &flat, domain, band())
+                crate::ssi::implicit_chart::ImplicitSection::of(&cylinder, &flat, scale, band())
                     .unwrap();
             let touched = if flip[1] {
                 ChartEnd::Low

@@ -585,7 +585,7 @@ fn swept(
     }
     let form = ImplicitForm::of(pose.partner()).map_err(|_| FacesDeclined::Unread)?;
     let part = part(curved::hull(&form, pose.net(), band))?;
-    let reading = crate::ImplicitSection::of(pose.partner(), pose.net(), pose.domain(), band)
+    let reading = crate::ImplicitSection::of(pose.partner(), pose.net(), pose.scale(), band)
         .map_err(|_| FacesDeclined::Unread)?;
     over(pose, &reading, part, (&ends, edged), band)
 }

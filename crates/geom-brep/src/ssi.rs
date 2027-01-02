@@ -43,8 +43,9 @@
 //!
 //! What an arm in space searches is geometry: a ball the pair's pose gives
 //! ([`crate::PairPose::ball`]), which holds the whole section where a side
-//! is bounded and is the operation's region where none is. No door in
-//! space takes a box from its caller.
+//! is bounded and is the operation's region where none is. An arm on
+//! a chart searches the wall's own rectangle. No door takes a box from its
+//! caller.
 //!
 //! # The plane × NURBS arm
 //!
@@ -380,6 +381,16 @@ pub enum SsiError {
         /// The verdict on `sin θ · arm`, with the margin it classified.
         verdict: Refused,
     },
+    /// The width the crossing angle is measured across, decided to have no
+    /// length at a state the trace reads, as
+    /// [`crate::CertifyError::ArmCollapsed`] is at an edge's sample. One
+    /// in the band escalates ([`TraceDecision::TransversalityArm`]); a
+    /// reader that takes the two alike asks [`SsiError::trace_gate`].
+    ArmCollapsed {
+        /// The gate's own refusal of the width, whose margin it decided
+        /// `Zero` ([`Refused::rejected`]); a magnitude, so never negative.
+        cause: Indeterminate,
+    },
     /// An analytic pair is tangent somewhere to tolerance, decided by
     /// the pair's pose before any rung runs (C5's within-pair degeneracy
     /// rule; [`TangentPair`] names each pair's decisions): the C7 regime,
@@ -402,6 +413,9 @@ pub enum SsiError {
     DegenerateCone {
         /// Which end, in words.
         what: &'static str,
+        /// The magnitude decided `Zero`, in metres over the extent the
+        /// section reads the cone on.
+        at: crate::recourse::Classified,
     },
     /// An operand's stored datum is not a finite number, so the operand
     /// describes no surface. Refused at the door, as that operand's own
@@ -583,8 +597,8 @@ pub enum SsiError {
     /// (`edge_nurbs`'s `LadderEmpty`).
     TubeLadderEmpty {
         /// The extent the ladder was scaled from (meters): the caller's
-        /// extent at [`certify_rung3`], the domain's
-        /// feature extent at the marched doors.
+        /// extent at [`certify_rung3`], the scale's at the marched doors
+        /// ([`SsiScale::extent`]).
         extent: f64,
         /// The floor every rung fell below (meters).
         floor: f64,
@@ -907,13 +921,12 @@ pub enum SsiError {
         /// The classifier's diagnostic.
         cause: Indeterminate,
     },
-    /// A knob of the caller's [`SsiDomain`] is not usable: refused at
+    /// A knob of the caller's [`SsiScale`] is not usable: refused at
     /// the door, before anything reads it.
-    DomainUnusable {
+    ScaleUnusable {
         /// Which knob.
-        field: DomainField,
-        /// Its value (for the centre, the first coordinate that is not
-        /// finite).
+        field: ScaleField,
+        /// Its value.
         value: f64,
     },
     /// A decoupled marcher step tolerance was not a usable length.
@@ -952,30 +965,36 @@ impl core::fmt::Display for SsiError {
                 ..
             } => write!(
                 f,
-                "ssi: the surfaces meet nearly tangentially at a state the trace reads, a \
+                "the surfaces meet nearly tangentially at a state the trace reads, a \
                  marched state or a refined gap's chord midpoint (sin θ = {sin_theta:e}, \
                  arm = {arm:e} m, {lever}, σ₂ = {sigma_min:e}): the tangency regime \
                  (TangentIntersection), not a locus to march"
             ),
             Self::PairTangent { pair, verdict } => write!(
                 f,
-                "ssi: {} are tangent to each other within the tolerance (gap {:e} m from a \
+                "{} are tangent to each other within the tolerance (gap {:e} m from a \
                  tangent pose): the tangency regime (TangentIntersection), which the march \
                  does not pass",
                 pair.surfaces(),
                 verdict.margin()
             ),
+            Self::ArmCollapsed { cause } => write!(
+                f,
+                "the crossing is not shown {} (margin {} m)",
+                crate::DIHEDRAL_ARM_CLAUSE,
+                cause.margin.readable()
+            ),
             Self::CoincidentTori => write!(
                 f,
-                "ssi: the two tori are one surface, a coincidence, so the pair has no section to \
+                "the two tori are one surface, a coincidence, so the pair has no section to \
                  trace"
             ),
-            Self::DegenerateCone { what } => {
-                write!(f, "ssi: {what}, so the pair has no section to trace")
+            Self::DegenerateCone { what, .. } => {
+                write!(f, "{what}, so the pair has no section to trace")
             }
             Self::OperandNotFinite { operand, datum } => write!(
                 f,
-                "ssi: the {operand}'s {datum} is not a finite number, so it describes no \
+                "the {operand}'s {datum} is not a finite number, so it describes no \
                  surface and nothing was traced"
             ),
             Self::ExhaustivenessInconclusive(r) => {
@@ -983,15 +1002,12 @@ impl core::fmt::Display for SsiError {
                 match r.lane {
                     ExhaustLane::R3 => write!(
                         f,
-                        "ssi: exhaustiveness inconclusive on the ℝ³ lane — a cell \
+                        "exhaustiveness inconclusive on the ℝ³ lane — a cell \
                          {cell_width:e} m wide at the refinement floor {floor:e} m is neither \
                          excluded nor accounted for, so the search refuses"
                     ),
                     ExhaustLane::Chart { speed } => {
-                        write!(
-                            f,
-                            "ssi: exhaustiveness inconclusive on the chart lane — a cell "
-                        )?;
+                        write!(f, "exhaustiveness inconclusive on the chart lane — a cell ")?;
                         exhaust::write_chart_length(f, cell_width, speed, RateClause::Omit)?;
                         write!(f, " wide at the refinement floor ")?;
                         exhaust::write_chart_length(f, floor, speed, RateClause::Name)?;
@@ -1002,10 +1018,10 @@ impl core::fmt::Display for SsiError {
                     }
                 }
             }
-            Self::FloorUnresolvable(r) => write!(f, "ssi: {r}"),
+            Self::FloorUnresolvable(r) => write!(f, "{r}"),
             Self::CellBudget { budget } => write!(
                 f,
-                "ssi: the exhaustiveness subdivision exceeded its {budget}-cell budget \
+                "the exhaustiveness subdivision exceeded its {budget}-cell budget \
                  — refused rather than truncated"
             ),
             Self::StepBudget {
@@ -1023,7 +1039,7 @@ impl core::fmt::Display for SsiError {
                 };
                 write!(
                     f,
-                    "ssi: the {mode} stepper exceeded its {budget}-step budget on one branch, \
+                    "the {mode} stepper exceeded its {budget}-step budget on one branch, \
                      its steps held short by {held}"
                 )
             }
@@ -1033,7 +1049,7 @@ impl core::fmt::Display for SsiError {
                 speed,
             } => write!(
                 f,
-                "ssi: the {mode} stepper's step collapsed to {step_meters:e} m at a march \
+                "the {mode} stepper's step collapsed to {step_meters:e} m at a march \
                  speed of {speed:e} m per unit of the march parameter, inside the tolerance \
                  band — no progress is possible at this ε"
             ),
@@ -1050,24 +1066,24 @@ impl core::fmt::Display for SsiError {
                 };
                 write!(
                     f,
-                    "ssi: the {mode} stepper's march speed of {speed:e} m per unit of the \
+                    "the {mode} stepper's march speed of {speed:e} m per unit of the \
                      march parameter {what}, so the trace cannot be advanced"
                 )
             }
             Self::SeedRefinementFailed { mode, unsettled } => write!(
                 f,
-                "ssi: Newton refinement would not settle a {mode} seed onto the \
+                "Newton refinement would not settle a {mode} seed onto the \
                  surface pair: {unsettled}"
             ),
             Self::SeedOffDomain { mode, margin } => write!(
                 f,
-                "ssi: Newton refinement settled a {mode} seed onto the surface pair \
+                "Newton refinement settled a {mode} seed onto the surface pair \
                  {:e} m outside the march domain",
                 -margin
             ),
             Self::SeedInNode { mode, node, depth } => write!(
                 f,
-                "ssi: Newton refinement settled a {mode} seed onto the surface pair {depth:e} m \
+                "Newton refinement settled a {mode} seed onto the surface pair {depth:e} m \
                  inside the widest cube the certificate may claim about node {node} of the \
                  section, so the component it witnesses is not marched"
             ),
@@ -1077,14 +1093,14 @@ impl core::fmt::Display for SsiError {
                 reading,
             } => write!(
                 f,
-                "ssi: no cube up to {half:e} m across half about node {node} of the section, a \
+                "no cube up to {half:e} m across half about node {node} of the section, a \
                  crossing tangency, holds the pair's one tangency proved, a node, so the march \
                  has no point to end its arcs at; at the narrowest, {}",
                 reading.words()
             ),
             Self::NodeTouches { node, half } => write!(
                 f,
-                "ssi: the cube {half:e} m across half about node {node} of the section, which \
+                "the cube {half:e} m across half about node {node} of the section, which \
                  the section lists as a crossing tangency, holds the pair's one tangency proved, \
                  a touch"
             ),
@@ -1094,7 +1110,7 @@ impl core::fmt::Display for SsiError {
                 unsettled,
             } => write!(
                 f,
-                "ssi: a {mode} step of {step_meters:e} m from a state on the locus would \
+                "a {mode} step of {step_meters:e} m from a state on the locus would \
                  not settle back onto the surface pair, so the march lost the branch it \
                  was tracing: {unsettled}"
             ),
@@ -1103,7 +1119,7 @@ impl core::fmt::Display for SsiError {
                 arc_length,
             } => write!(
                 f,
-                "ssi: the trace came back within the tolerance of its start, running \
+                "the trace came back within the tolerance of its start, running \
                  another way (cos φ = {cos_phi:e} over {arc_length:e} m of arc) — two \
                  stretches of the intersection stand nearer than the tolerance tells \
                  apart: a loop that thin, a cusp or a crossing"
@@ -1112,26 +1128,26 @@ impl core::fmt::Display for SsiError {
                 // The chart arm's label says it reads through the pcurve.
                 SsiLimb::HullSup | SsiLimb::HullSupChart => write!(
                     f,
-                    "ssi: {} bounds the fitted carrier's distance from the locus it claims by \
+                    "{} bounds the fitted carrier's distance from the locus it claims by \
                      {margin:e} m, past the tolerance",
                     limb.name()
                 ),
                 SsiLimb::HullValueChart => write!(
                     f,
-                    "ssi: the fitted carrier failed {} at {margin:e} m — the carrier against \
+                    "the fitted carrier failed {} at {margin:e} m — the carrier against \
                      the surface point its pcurve names, which bounds the carrier's miss and is \
                      not the miss",
                     limb.name()
                 ),
                 SsiLimb::ImageMiss => write!(
                     f,
-                    "ssi: the fitted carrier failed {} at {margin:e} m where the carrier is on \
+                    "the fitted carrier failed {} at {margin:e} m where the carrier is on \
                      the surface — its pcurve misses the carrier's foot path there",
                     limb.name()
                 ),
                 SsiLimb::OnLocus | SsiLimb::HullValue => write!(
                     f,
-                    "ssi: the fitted carrier failed {} at {margin:e} m — the cache is not \
+                    "the fitted carrier failed {} at {margin:e} m — the cache is not \
                      within tolerance of the locus it claims",
                     limb.name()
                 ),
@@ -1140,30 +1156,28 @@ impl core::fmt::Display for SsiError {
                 // escalates.
                 SsiLimb::Tube => write!(
                     f,
-                    "ssi: the fitted carrier failed {} at {margin:e} m — the certificate cannot \
+                    "the fitted carrier failed {} at {margin:e} m — the certificate cannot \
                      show the cache is its surfaces' one crossing",
                     limb.name()
                 ),
             },
             Self::TubeLadderEmpty { extent, floor } => write!(
                 f,
-                "ssi: the uniqueness tube's radius ladder is empty — every rung scaled \
+                "the uniqueness tube's radius ladder is empty — every rung scaled \
                  from the {extent:e} m extent falls below the {floor:e} m ladder \
                  floor the tolerance sets, so limb 3 never ran and nothing was measured"
             ),
             Self::TubeProbeSilent { rungs, refused } => write!(
                 f,
-                "ssi: none of the uniqueness tube's {rungs} ladder rungs measured a \
+                "none of the uniqueness tube's {rungs} ladder rungs measured a \
                  margin ({refused} had a transversality enclosure refused, the rest built \
                  no chain), so limb 3 has nothing to decide — a structural refusal, with \
                  no margin behind it"
             ),
             Self::NodeGradesExhausted { levels, refusal } => {
-                let refusal = refusal.to_string();
-                let refusal = refusal.strip_prefix("ssi: ").unwrap_or(&refusal);
                 write!(
                     f,
-                    "ssi: limb 3 could not read the tube beside a node at any of {levels} grades \
+                    "limb 3 could not read the tube beside a node at any of {levels} grades \
                      of the carrier toward it; at the finest, {refusal}"
                 )
             }
@@ -1173,7 +1187,7 @@ impl core::fmt::Display for SsiError {
                 stop,
             } => write!(
                 f,
-                "ssi: over its {boxes}-box chain {} lies inside the zero band (bound {:e} m), \
+                "over its {boxes}-box chain {} lies inside the zero band (bound {:e} m), \
                  so a second branch may lie inside the tube{}",
                 crate::certify::TUBE_CROSSING_BOUND,
                 verdict.margin(),
@@ -1181,18 +1195,18 @@ impl core::fmt::Display for SsiError {
             ),
             Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "ssi: the uniqueness tube was a graph but at no rung proved one arc; at the \
+                "the uniqueness tube was a graph but at no rung proved one arc; at the \
                  narrowest, {cause}"
             ),
             Self::FootPointInconclusive { t, last_distance } => write!(
                 f,
-                "ssi: the certified foot point at t = {t} would not converge (last \
+                "the certified foot point at t = {t} would not converge (last \
                  distance {last_distance:e} m), so the on-locus residual against the \
                  NURBS operand cannot be stated"
             ),
             Self::Fit(FitError::TooFewPoints { have, need }) => write!(
                 f,
-                "ssi: a traced branch gave the fitting stack {have} sample{}, and it needs at \
+                "a traced branch gave the fitting stack {have} sample{}, and it needs at \
                  least {need}",
                 if *have == 1 { "" } else { "s" }
             ),
@@ -1204,7 +1218,7 @@ impl core::fmt::Display for SsiError {
                 let at = side.map_or_else(|| "a boundary curve".to_owned(), |s| s.to_string());
                 write!(
                     f,
-                    "ssi: the plane grazes {at} between parameters {:e} and {:e}: the \
+                    "the plane grazes {at} between parameters {:e} and {:e}: the \
                      intersection meets it tangentially (slope margin {} m)",
                     bracket.0,
                     bracket.1,
@@ -1213,23 +1227,23 @@ impl core::fmt::Display for SsiError {
             }
             Self::BoundaryTangent { side, verdict } => write!(
                 f,
-                "ssi: {side} lies within the tolerance of the plane, and the wall's certified \
-                 slope across it does not clear the tolerance band (slope margin {} m): the \
-                 surfaces may be tangent along that edge, and no region is reported there",
+                "{side} does not stand clear of the plane at this tolerance, and the wall's \
+                 certified slope across it does not clear the tolerance band (slope margin {} \
+                 m): the surfaces may be tangent along that edge, and no region is reported there",
                 verdict.margin_text()
             ),
             Self::SideCoincidence { side, verdict } => write!(
                 f,
-                "ssi: {side} lies within the tolerance of the partner, and the section beside \
-                 it is bounded within the tolerance band of it but not within the tolerance \
+                "{side} does not stand clear of the partner at this tolerance, and the section \
+                 beside it is bounded within the tolerance band of it but not within the tolerance \
                  (distance bound margin {} m): the side and that section are one coincidence \
                  the tolerance cannot read apart",
                 verdict.margin_text()
             ),
             Self::SideSignBudget { side, halvings } => {
                 match side {
-                    Some(side) => write!(f, "ssi: along {side}")?,
-                    None => write!(f, "ssi: along the boundary curve")?,
+                    Some(side) => write!(f, "along {side}")?,
+                    None => write!(f, "along the boundary curve")?,
                 }
                 write!(
                     f,
@@ -1243,14 +1257,14 @@ impl core::fmt::Display for SsiError {
                 unsettled,
             } => write!(
                 f,
-                "ssi: the crossing on {side} isolated between parameters {:e} and {:e} would \
+                "the crossing on {side} isolated between parameters {:e} and {:e} would \
                  not settle onto both surfaces: {unsettled}",
                 bracket.0, bracket.1
             ),
             Self::CrossingUnmatched { from } => {
                 match from {
-                    Some(p) => write!(f, "ssi: the branch from {} at parameter {:e}", p.side, p.t)?,
-                    None => write!(f, "ssi: the branch through the seed")?,
+                    Some(p) => write!(f, "the branch from {} at parameter {:e}", p.side, p.t)?,
+                    None => write!(f, "the branch through the seed")?,
                 }
                 write!(
                     f,
@@ -1262,7 +1276,7 @@ impl core::fmt::Display for SsiError {
                     None => {
                         return write!(
                             f,
-                            "ssi: a branch {length:e} m long is too short at this tolerance to \
+                            "a branch {length:e} m long is too short at this tolerance to \
                              halve its gaps to the fit's samples"
                         );
                     }
@@ -1274,7 +1288,7 @@ impl core::fmt::Display for SsiError {
                 };
                 write!(
                     f,
-                    "ssi: a branch {length:e} m long is too short at this tolerance for the march \
+                    "a branch {length:e} m long is too short at this tolerance for the march \
                      to give the fit its samples, and {refused} refused the cubic through \
                      its two ends"
                 )
@@ -1287,7 +1301,7 @@ impl core::fmt::Display for SsiError {
                 ..
             } => write!(
                 f,
-                "ssi: the march gave the branch {samples} samples, short of the fit's four, \
+                "the march gave the branch {samples} samples, short of the fit's four, \
                  and no gap between them halves ({in_band} in the band, {unsettled} \
                  not settling where the surfaces cross clearly, {off_domain} settling outside \
                  its domain)"
@@ -1300,7 +1314,7 @@ impl core::fmt::Display for SsiError {
                 };
                 write!(
                     f,
-                    "ssi: the march between the branch's crossings could not take its {:e} m \
+                    "the march between the branch's crossings could not take its {:e} m \
                      step, in the tolerance band where the branch bends, and {refused} refused \
                      the cubic through its two ends",
                     match verdict {
@@ -1311,7 +1325,7 @@ impl core::fmt::Display for SsiError {
             }
             Self::Fit(_) => write!(
                 f,
-                "ssi: the fitting stack could not interpolate a traced branch, which a branch the \
+                "the fitting stack could not interpolate a traced branch, which a branch the \
                  march settled always allows"
             ),
             Self::RefinementExhausted {
@@ -1320,143 +1334,139 @@ impl core::fmt::Display for SsiError {
                 spans,
                 refusal,
                 earlier,
-            } => {
-                let refusal = refusal.to_string();
-                let refusal = refusal.strip_prefix("ssi: ").unwrap_or(&refusal);
-                match (stop, earlier.len()) {
-                    (
-                        RefineStop::NothingToHalve {
-                            in_band,
-                            unsettled,
-                            off_domain,
-                        },
-                        0,
-                    ) => write!(
-                        f,
-                        "ssi: no selected gap of the branch's {samples} samples halves \
+            } => match (stop, earlier.len()) {
+                (
+                    RefineStop::NothingToHalve {
+                        in_band,
+                        unsettled,
+                        off_domain,
+                    },
+                    0,
+                ) => write!(
+                    f,
+                    "no selected gap of the branch's {samples} samples halves \
                          ({in_band} in the band, {unsettled} not settling where the \
                          surfaces cross clearly, {off_domain} settling outside the domain): \
                          {refusal}"
-                    ),
-                    (
-                        RefineStop::NothingToHalve {
-                            in_band,
-                            unsettled,
-                            off_domain,
-                        },
-                        rounds,
-                    ) => write!(
-                        f,
-                        "ssi: refined over {rounds} round{} to {spans} spans, then no \
+                ),
+                (
+                    RefineStop::NothingToHalve {
+                        in_band,
+                        unsettled,
+                        off_domain,
+                    },
+                    rounds,
+                ) => write!(
+                    f,
+                    "refined over {rounds} round{} to {spans} spans, then no \
                          refused gap halved further ({in_band} in the band, \
                          {unsettled} not settling where the surfaces cross clearly, \
                          {off_domain} settling outside the domain): {refusal}",
-                        if rounds == 1 { "" } else { "s" }
-                    ),
-                    (RefineStop::StepBudget { budget, .. }, 0) => write!(
-                        f,
-                        "ssi: refining the branch's {samples} samples would overrun its \
+                    if rounds == 1 { "" } else { "s" }
+                ),
+                (RefineStop::StepBudget { budget, .. }, 0) => write!(
+                    f,
+                    "refining the branch's {samples} samples would overrun its \
                          {budget}-step budget: {refusal}"
-                    ),
-                    (RefineStop::StepBudget { budget, .. }, rounds) => write!(
-                        f,
-                        "ssi: refined over {rounds} round{} to {spans} spans, then the \
+                ),
+                (RefineStop::StepBudget { budget, .. }, rounds) => write!(
+                    f,
+                    "refined over {rounds} round{} to {spans} spans, then the \
                          {budget}-step budget stopped it: {refusal}",
-                        if rounds == 1 { "" } else { "s" }
-                    ),
-                }
-            }
+                    if rounds == 1 { "" } else { "s" }
+                ),
+            },
             Self::UnsupportedCertificate { what } => {
-                write!(f, "ssi: {what}")
+                write!(f, "{what}")
             }
             Self::HermiteCandidate { what } => write!(
                 f,
-                "ssi: the Hermite candidate between two crossings is no branch ({what})"
+                "the Hermite candidate between two crossings is no branch ({what})"
             ),
-            Self::WallImage(stop) => write!(f, "ssi: {stop}"),
+            Self::WallImage(stop) => write!(f, "{stop}"),
             Self::SectionSpent(out) => write!(
                 f,
-                "ssi: the pair's section was not read whole: {out} with the reading unfinished"
+                "the pair's section was not read whole: {out} with the reading unfinished"
             ),
-            Self::CarrierEnclosure(r) => write!(f, "ssi: {r}"),
-            Self::CarrierDomain(r) => write!(f, "ssi: {r}"),
+            Self::CarrierEnclosure(r) => write!(f, "{r}"),
+            Self::CarrierDomain(r) => write!(f, "{r}"),
             Self::ChartRow { source } => write!(
                 f,
-                "ssi: a NURBS wall's boundary row is not valid spline structure: {source}"
+                "a NURBS wall's boundary row is not valid spline structure: {source}"
             ),
             Self::PairBoundaryUnresolved { pieces, cause } => match cause {
                 PairBoundaryCause::Unresolved => write!(
                     f,
-                    "ssi: the two charts' boundary pass isolated no answer on a side of either \
+                    "the two charts' boundary pass isolated no answer on a side of either \
                      knot rectangle: the section touches or runs along a side, or passes through \
                      a corner"
                 ),
                 PairBoundaryCause::Budget => write!(
                     f,
-                    "ssi: the two charts' boundary pass ran past its {pieces} face pieces"
+                    "the two charts' boundary pass ran past its {pieces} face pieces"
                 ),
                 PairBoundaryCause::CoverUnread => write!(
                     f,
-                    "ssi: over some piece of a row the two charts share, the walls read neither \
+                    "over some piece of a row the two charts share, the walls read neither \
                      crossing nor apart at any width"
                 ),
                 PairBoundaryCause::CornerUnsigned => write!(
                     f,
-                    "ssi: at a corner the two charts share, the walls read neither crossing one \
+                    "at a corner the two charts share, the walls read neither crossing one \
                      way nor apart over the corner's cell at any width"
                 ),
             },
             Self::PairRowTangent => write!(
                 f,
-                "ssi: the two walls are tangent at a point of the row they share: their crossing \
+                "the two walls are tangent at a point of the row they share: their crossing \
                  reading changes sign along it"
             ),
             Self::SeedOutsideTube { state } => write!(
                 f,
-                "ssi: the branch certified from the seed settled at {} does not hold it \
+                "the branch certified from the seed settled at {} does not hold it \
                  in its uniqueness tube",
                 geom_core::prose::List(&state.map(geom_core::Readable))
             ),
             Self::SeedOutsideChartTube { state } => write!(
                 f,
-                "ssi: the branch certified from the seed settled at {} on the wall does \
+                "the branch certified from the seed settled at {} on the wall does \
                  not hold it in its uniqueness tube",
                 geom_core::prose::List(&state.map(geom_core::Readable))
             ),
-            Self::ChartSpeed(r) => write!(f, "ssi: {}", r.what()),
-            Self::TubeDegenerate(d) => write!(f, "ssi: {}", d.what()),
+            Self::ChartSpeed(r) => write!(f, "{}", r.what()),
+            Self::TubeDegenerate(d) => write!(f, "{}", d.what()),
             Self::WrongLane { expected } => write!(
                 f,
-                "ssi: wrong dispatch lane — this arm traces {expected} (caller bug)"
+                "wrong dispatch lane — this arm traces {expected} (caller bug)"
             ),
             Self::Escalated { decision, cause } => write!(
                 f,
-                concat!("ssi: {}", geom_core::undecided!(), ": {}"),
+                concat!("{}", geom_core::undecided!(), ": {}"),
                 SsiDecision::Trace(*decision),
                 cause.payload()
             ),
             Self::CertificateEscalated { limb, cause } => write!(
                 f,
-                concat!("ssi: {}", geom_core::undecided!(), ": {}"),
+                concat!("{}", geom_core::undecided!(), ": {}"),
                 SsiDecision::Limb(*limb),
                 cause.payload()
             ),
-            Self::DomainUnusable { field, value } => {
+            Self::ScaleUnusable { field, value } => {
                 let (name, must) = field.words();
                 write!(
                     f,
-                    "ssi: the domain's {name} reads {value:e}, which is not {must}, so the \
-                     domain names no region to search"
+                    "the scale's {name} reads {value:e}, which is not {must}, so it sizes \
+                     no search"
                 )
             }
             Self::InvalidMarchTol { value } => write!(
                 f,
-                "ssi: the marcher's step tolerance {value:e} m is not a usable length \
+                "the marcher's step tolerance {value:e} m is not a usable length \
                  (finite and > 0)"
             ),
             Self::MarchTolMismatch { marched, band_zero } => write!(
                 f,
-                "ssi: the carrier was marched at {marched:e} m but the run band's \
+                "the carrier was marched at {marched:e} m but the run band's \
                  tolerance is {band_zero:e} m — a certified branch may not be \
                  generated at one tolerance and certified at another; build the \
                  marcher's tolerance with `MarchTol::of`"
@@ -1481,6 +1491,22 @@ impl SsiError {
                 cause,
             } if certify::tube_enclosure_undecided(cause)
         )
+    }
+
+    /// **The gate on the trace that refused, and its reading**: the
+    /// decision, and the margin it was refused on, in the band, poisoned
+    /// ([`Self::Escalated`]) or decided `Zero` ([`Self::ArmCollapsed`]).
+    /// `None` for every refusal that is not a gate's on the trace.
+    ///
+    /// A reader that routes a trace's undecided gate by its reading asks
+    /// this, not the variant, so a gate told as decided stays routed.
+    #[must_use]
+    pub fn trace_gate(&self) -> Option<(TraceDecision, Indeterminate)> {
+        match self {
+            Self::Escalated { decision, cause } => Some((*decision, *cause)),
+            Self::ArmCollapsed { cause } => Some((TraceDecision::TransversalityArm, *cause)),
+            _ => None,
+        }
     }
 
     /// Whether an accounting refused with ground it could not clear or
@@ -1558,7 +1584,7 @@ impl SsiError {
     pub fn of_cone_torus_pose(refusal: crate::ConeTorusRefusal) -> Self {
         use crate::{ConeTorusRefusal, KtQuestion};
         match refusal {
-            ConeTorusRefusal::Aperture { what } => Self::DegenerateCone { what },
+            ConeTorusRefusal::Aperture { what, at } => Self::DegenerateCone { what, at },
             ConeTorusRefusal::ApexRuling { .. } => Self::UnsupportedCertificate {
                 what: crate::pair_section::cone_torus::APEX_RULING,
             },
@@ -1653,9 +1679,10 @@ impl SsiError {
             Self::TransversalityBand { verdict, .. } => {
                 CertCheck::Transversality.end(verdict.arm())
             }
+            Self::ArmCollapsed { cause } => End::Sized(CROSSING_ARM, collapsed_arm(cause)),
             Self::PairTangent { pair, verdict } => End::Sized(*pair.sized(), verdict.arm()),
             Self::CoincidentTori => End::Sized(TORI_COINCIDENT, RefusedArm::SignCertain(None)),
-            Self::DegenerateCone { .. } => End::Sized(CONE_APERTURE, RefusedArm::SignCertain(None)),
+            Self::DegenerateCone { at, .. } => End::Sized(CONE_APERTURE, RefusedArm::Zero(*at)),
             Self::Escalated { decision, cause } => SsiDecision::Trace(*decision).end(cause),
             Self::CertificateEscalated { limb, cause } => SsiDecision::Limb(*limb).end(cause),
             Self::CertificateLimb { limb, .. } => limb.check().end(RefusedArm::SignCertain(None)),
@@ -1687,10 +1714,10 @@ impl SsiError {
                 format!("Recourse: give the {operand} a finite {datum}").into(),
                 Err(Aborts),
             ),
-            Self::DomainUnusable { field, .. } => {
+            Self::ScaleUnusable { field, .. } => {
                 let (name, must) = field.words();
                 End::Text(
-                    format!("Recourse: give the domain a {name} that is {must}").into(),
+                    format!("Recourse: give the scale a {name} that is {must}").into(),
                     Err(Aborts),
                 )
             }
@@ -1702,15 +1729,20 @@ impl SsiError {
             // lane's refusal of the same fact.
             Self::ChartSpeed(r) => r.check().end(RefusedArm::SignCertain(None)),
             // A step that cannot be taken or that collapses into the
-            // band is the operands' scale against the domain the caller
-            // named, decided without a margin to name. A march speed
+            // band is the operands' scale, and one that does not move the
+            // state is where they stand, decided without a margin to name.
+            // A march speed
             // that is not positive and finite is no input's: the chart
             // mint refuses a degenerate chart before any march.
             Self::StepCollapsed { .. }
             | Self::StepUnusable {
-                fault: StepFault::NotFinite | StepFault::DoesNotMove,
+                fault: StepFault::NotFinite,
                 ..
             } => End::Sized(STEP_SCALE, RefusedArm::SignCertain(None)),
+            Self::StepUnusable {
+                fault: StepFault::DoesNotMove,
+                ..
+            } => End::Sized(STEP_RESOLUTION, RefusedArm::SignCertain(None)),
             Self::StepUnusable {
                 fault: StepFault::SpeedUnusable,
                 ..
@@ -2022,7 +2054,7 @@ impl ChartSpeedRefusal {
         }
     }
 
-    /// The refusal's sentence, without the `ssi:` prefix — what
+    /// The refusal's sentence: what
     /// [`SsiError`]'s `Display` renders and what a lane that reports it
     /// in its own vocabulary carries.
     #[must_use]
@@ -2071,7 +2103,7 @@ pub enum TubeDegeneracy {
 }
 
 impl TubeDegeneracy {
-    /// The refusal's sentence, without the `ssi:` prefix.
+    /// The refusal's sentence.
     #[must_use]
     pub fn what(self) -> &'static str {
         match self {
@@ -2467,11 +2499,15 @@ pub struct SsiScale {
 impl SsiScale {
     /// The extent and the floor scale are positive finite numbers.
     fn check(&self) -> Result<(), SsiError> {
-        let fields = [
-            (DomainField::Extent, positive_finite(self.extent)),
-            (DomainField::FloorScale, positive_finite(self.floor_scale)),
-        ];
-        unusable(fields)
+        for (field, bad) in [
+            (ScaleField::Extent, positive_finite(self.extent)),
+            (ScaleField::FloorScale, positive_finite(self.floor_scale)),
+        ] {
+            if let Some(value) = bad {
+                return Err(SsiError::ScaleUnusable { field, value });
+            }
+        }
+        Ok(())
     }
 
     /// The accounting floor, in meters.
@@ -2509,54 +2545,6 @@ impl SsiScale {
     /// constant tied to ε") because that one is a proof obligation.
     fn seed_floor(&self) -> f64 {
         SSI_SEED_FLOOR * self.extent
-    }
-}
-
-/// **What a chart lane is handed beside its operands**: its
-/// [`SsiScale`]'s two sizes, and a place. The wall's knot rectangle
-/// bounds the search, so the centre and the half-extent are only checked
-/// and keyed (`work/ssi/chart-lane-domains-carry-a-half-extent-only-checked-and-keyed.md`).
-#[derive(Clone, Copy, Debug)]
-pub struct SsiDomain {
-    /// Where the pair sits, checked finite.
-    pub center: Point3<f64>,
-    /// Its half-extent in meters, checked positive and finite.
-    pub half_extent: f64,
-    /// [`SsiScale::extent`].
-    pub extent: f64,
-    /// [`SsiScale::floor_scale`].
-    pub floor_scale: f64,
-}
-
-impl SsiDomain {
-    /// The door every chart lane asks first: the centre is a finite
-    /// point, and the half-extent, the feature extent and the floor
-    /// scale are positive finite numbers.
-    fn check(&self) -> Result<(), SsiError> {
-        unusable([
-            (
-                DomainField::Center,
-                self.center.to_array().into_iter().find(|v| !v.is_finite()),
-            ),
-            (DomainField::HalfExtent, positive_finite(self.half_extent)),
-        ])?;
-        self.scale().check()
-    }
-
-    /// The sizes alone.
-    fn scale(&self) -> SsiScale {
-        SsiScale {
-            extent: self.extent,
-            floor_scale: self.floor_scale,
-        }
-    }
-}
-
-/// The first unusable field of `fields`, refused.
-fn unusable<const N: usize>(fields: [(DomainField, Option<f64>); N]) -> Result<(), SsiError> {
-    match fields.into_iter().find_map(|(f, bad)| bad.map(|v| (f, v))) {
-        Some((field, value)) => Err(SsiError::DomainUnusable { field, value }),
-        None => Ok(()),
     }
 }
 
@@ -2608,25 +2596,19 @@ fn positive_finite(x: f64) -> Option<f64> {
     (!(x.is_finite() && x > 0.0)).then_some(x)
 }
 
-/// Which knob of an [`SsiDomain`] a [`SsiError::DomainUnusable`] names.
+/// Which knob of an [`SsiScale`] a [`SsiError::ScaleUnusable`] names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DomainField {
-    /// [`SsiDomain::center`]: a coordinate is not finite.
-    Center,
-    /// [`SsiDomain::half_extent`]: not positive and finite.
-    HalfExtent,
-    /// [`SsiDomain::extent`]: not positive and finite.
+pub enum ScaleField {
+    /// [`SsiScale::extent`]: not positive and finite.
     Extent,
-    /// [`SsiDomain::floor_scale`]: not positive and finite.
+    /// [`SsiScale::floor_scale`]: not positive and finite.
     FloorScale,
 }
 
-impl DomainField {
+impl ScaleField {
     /// The knob's name, and what it must be.
     fn words(self) -> (&'static str, &'static str) {
         match self {
-            Self::Center => ("centre", "a finite point"),
-            Self::HalfExtent => ("half-extent", "a positive finite length"),
             Self::Extent => ("feature extent", "a positive finite length"),
             Self::FloorScale => ("floor scale", "a positive finite multiplier"),
         }
@@ -2739,6 +2721,21 @@ fn step_cap_words(cap: StepCap) -> &'static str {
     }
 }
 
+/// **The refused arm of a width its gate decided to have no length**
+/// ([`SsiError::ArmCollapsed`]), read off the gate's refusal. Only
+/// `march::decide_transversality` makes the variant, where that verdict is
+/// `Zero`; of any other cause it is a kernel bug, and a build without debug
+/// assertions ends it as the undecided reading that it is.
+fn collapsed_arm(cause: &Indeterminate) -> RefusedArm<'_> {
+    match Refused::rejected(cause) {
+        Some(zero @ Refused::Zero(_)) => zero.arm(),
+        other => {
+            debug_assert!(false, "a collapsed arm's verdict is {other:?}: {cause:?}");
+            RefusedArm::Undecided(cause)
+        }
+    }
+}
+
 /// The step budget's ending, by the rungs that held the branch's steps:
 /// [`SsiError::StepBudget`]'s, and a refinement's that met the budget
 /// while its refused residual was still falling, which the curvature held.
@@ -2761,7 +2758,7 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
 /// reading, and the tolerance alone.
 const STEP_BUDGET_STALL_RECOURSE: &str = concat!(
     "Recourse: loosen the tolerance; over two rounds the refused residual stayed in band or its ",
-    "bound never fell when the step budget stopped refinement, ",
+    "bound never fell, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -2996,7 +2993,8 @@ pub enum TraceDecision {
     /// `MarchRead::TransversalityArm`: the lever arm the crossing angle is
     /// levered by (the operands' curvature radius, or the feature
     /// extent) is a positive length — the gate on
-    /// [`TraceDecision::Transversality`].
+    /// [`TraceDecision::Transversality`] ([`SsiError::ArmCollapsed`] is
+    /// its verdict).
     TransversalityArm,
     /// `MarchRead::Transversality`: the surfaces cross at a clear angle at a
     /// marched state ([`SsiError::TransversalityBand`] is its verdict).
@@ -3081,8 +3079,7 @@ impl TraceDecision {
     fn question(self) -> &'static str {
         match self {
             Self::TransversalityArm => {
-                "the crossing angle's lever arm (the surfaces' curvature radius, or the feature \
-                 extent) is a positive length"
+                concat!("the crossing lies ", crate::dihedral_arm_clause!())
             }
             Self::Transversality => {
                 "the surfaces cross at a clear angle at the state the trace reads"
@@ -3123,8 +3120,8 @@ impl TraceDecision {
     ///
     /// - The transversality decision ends by [`CertCheck::Transversality`],
     ///   as the locus's heading does, undecided where the surfaces barely
-    ///   part; and its arm gate by [`CertCheck::TransversalityArm`], as a
-    ///   length, as the edge certifier's does.
+    ///   part; and its arm gate as a length, as the edge certifier's
+    ///   does, in a lever that names the surfaces and no edge.
     /// - The step and the closure angle are the march's own, no size a
     ///   caller intends, so they end in their lever alone, as
     ///   [`SsiError::StepCollapsed`] and [`SsiError::LocusNearItself`] do.
@@ -3144,7 +3141,7 @@ impl TraceDecision {
     pub fn end(self, cause: &Indeterminate) -> End<'_> {
         let arm = RefusedArm::Undecided(cause);
         match self {
-            Self::TransversalityArm => CertCheck::TransversalityArm.end(arm),
+            Self::TransversalityArm => End::Sized(CROSSING_ARM, arm),
             Self::Transversality | Self::LocusHeading => CertCheck::Transversality.end(arm),
             Self::CylinderSphereTangency => End::Sized(*TangentPair::CylinderSphere.sized(), arm),
             Self::SphereTorusTangency => End::Sized(*TangentPair::SphereTorus.sized(), arm),
@@ -3226,7 +3223,7 @@ impl core::fmt::Display for SsiDecision {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Trace(decision) => write!(f, "whether {}", decision.question()),
-            Self::Limb(limb) => write!(f, "whether the fitted carrier passes {}", limb.name()),
+            Self::Limb(limb) => write!(f, "whether {}", limb.question()),
         }
     }
 }
@@ -3334,18 +3331,46 @@ const NEAR_ITSELF: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The stepper's step against the operands
-/// ([`SsiError::StepCollapsed`], [`SsiError::StepUnusable`]): a step
-/// that collapses into the band, overflows, or does not move the state
-/// comes from operands outside the model's size range. Between a plane ×
-/// NURBS branch's known ends, a march refused for want of step is the
-/// step's own refusal ([`SsiError::MarchStepInBand`]) instead.
+/// [`crate::DIHEDRAL_ARM`] where a trace reads it
+/// ([`TraceDecision::TransversalityArm`]): the surfaces cross at a state
+/// there, and no edge is built yet to name.
+const CROSSING_ARM: SizedDecision = SizedDecision {
+    lever: geom_core::move_lever!(
+        "so the surfaces clearly run farther where they cross and neither curves tightly there"
+    ),
+    size: "width",
+    ..crate::DIHEDRAL_ARM
+};
+
+/// The stepper's step against the operands ([`SsiError::StepCollapsed`],
+/// [`StepFault::NotFinite`]): a step that collapses into the band comes
+/// from a branch that bends within a few tolerances or is that short, and
+/// one that overflows from a face too small for its parameters.
+///
+/// *Not yet*: a step capped by the domain's diagonal or by a thousandth of
+/// the caller's feature extent need not answer to it, and the refusal
+/// does not say which rung held the step
+/// (`work/ssi/ssi-recourses-name-a-domain-that-a-boolean-user-cannot-name.md`).
+///
+/// Between a plane × NURBS branch's known
+/// ends, a march refused for want of step is the step's own refusal
+/// ([`SsiError::MarchStepInBand`]) instead.
 const STEP_SCALE: SizedDecision = SizedDecision {
-    lever: "bring the operands within the model's size range",
+    lever: "make the surfaces larger where they meet, or move them so the branch between them is \
+            longer or bends less tightly",
     size: "scale",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
     no_size: None,
+};
+
+/// The stepper's step against the state it moves
+/// ([`StepFault::DoesNotMove`]): the coordinates or parameters it is
+/// added to are too large to resolve it.
+const STEP_RESOLUTION: SizedDecision = SizedDecision {
+    lever: "move the operands nearer the origin, or bring a spline face's parameter domain \
+            nearer zero, where a step of the march moves them",
+    ..STEP_SCALE
 };
 
 /// The cylinder × sphere pose's tangency (`CsDecision::WallReach`,
@@ -3564,7 +3589,7 @@ const CONE_TORUS_APEX: SizedDecision = SizedDecision {
 
 /// The cone's convention `0 < α < π/2` (`ConeTorusRead::ApertureSin`,
 /// `ConeTorusRead::ApertureCos`), as [`PAIR_COAXIAL`].
-const CONE_APERTURE: SizedDecision = SizedDecision {
+pub(crate) const CONE_APERTURE: SizedDecision = SizedDecision {
     lever: "open or close the cone so its half-angle lies clearly inside 0 < α < π/2",
     size: "half-angle",
     ..PAIR_COAXIAL
@@ -4690,17 +4715,17 @@ fn proved(locus: Option<LocusCertificate<f64>>) -> LocusCertificate<f64> {
 pub fn plane_nurbs_ssi(
     plane: &Surface<f64>,
     wall: &NurbsSurface<f64>,
-    domain: SsiDomain,
+    scale: SsiScale,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
-    plane_nurbs_ssi_within(plane, wall, domain, band, SSI_MAX_STEPS)
+    plane_nurbs_ssi_within(plane, wall, scale, band, SSI_MAX_STEPS)
 }
 
 /// [`plane_nurbs_ssi`] under a step budget of `max_steps` a branch.
 fn plane_nurbs_ssi_within(
     plane: &Surface<f64>,
     wall: &NurbsSurface<f64>,
-    domain: SsiDomain,
+    scale: SsiScale,
     band: Band,
     max_steps: usize,
 ) -> Result<SsiOutcome, SsiError> {
@@ -4714,26 +4739,16 @@ fn plane_nurbs_ssi_within(
     // world's grid about the anchor, and the outcome written back.
     let anchor = pose::Anchor::of_net(&[wall], plane.frame().map(|f| f.origin()));
     if anchor.is_world() {
-        return ImplicitSection::within(
-            plane,
-            (wall, ChartedNurbs::mint),
-            domain,
-            band,
-            max_steps,
-        )?
-        .all();
+        return ImplicitSection::within(plane, (wall, ChartedNurbs::mint), scale, band, max_steps)?
+            .all();
     }
     let world = [
         plane.clone(),
         Surface::Nurbs(std::sync::Arc::new(wall.clone())),
     ];
     let (plane, wall) = (anchor.partner(plane), anchor.wall(wall));
-    let domain = SsiDomain {
-        center: anchor.about(domain.center),
-        ..domain
-    };
     let outcome =
-        ImplicitSection::within(&plane, (&wall, ChartedNurbs::mint), domain, band, max_steps)?
+        ImplicitSection::within(&plane, (&wall, ChartedNurbs::mint), scale, band, max_steps)?
             .on_grid(anchor)
             .all()?;
     anchor.outcome_written_back(outcome, &world)
@@ -4824,14 +4839,14 @@ pub fn trace_plane_nurbs_uncertified(
     plane: &Surface<f64>,
     wall: &NurbsSurface<f64>,
     seed_uv: (f64, f64),
-    domain: SsiDomain,
+    scale: SsiScale,
     march_tol: f64,
     band: Band,
 ) -> Result<TracedTriple, SsiError> {
     trace_plane_nurbs_within(
         plane,
         wall,
-        (seed_uv, domain),
+        (seed_uv, scale),
         march_tol,
         band,
         SSI_MAX_STEPS,
@@ -4842,7 +4857,7 @@ pub fn trace_plane_nurbs_uncertified(
 fn trace_plane_nurbs_within(
     plane: &Surface<f64>,
     wall: &NurbsSurface<f64>,
-    (seed_uv, domain): ((f64, f64), SsiDomain),
+    (seed_uv, scale): ((f64, f64), SsiScale),
     march_tol: f64,
     band: Band,
     max_steps: usize,
@@ -4857,13 +4872,13 @@ fn trace_plane_nurbs_within(
     let form = residual::ImplicitForm::of(plane).map_err(|_| SsiError::WrongLane {
         expected: PLANE_AND_WALL,
     })?;
-    let read = residual::ImplicitWall::of(wall, domain, band)?;
+    let read = residual::ImplicitWall::of(wall, scale, band)?;
     let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
     let tol = MarchTol::decoupled(march_tol, band)?;
     let sys = system::ImplicitChartR2::new(plane, wall);
     let ctx = MarchContext::<2> {
         domain: [[ud.0, ud.1], [vd.0, vd.1]],
-        extent: domain.extent,
+        extent: scale.extent,
         tol,
         max_steps,
         spent: Default::default(),
@@ -4911,7 +4926,7 @@ fn trace_plane_nurbs_within(
                         pcurve_a: None,
                         pcurve_b: Some(image),
                     },
-                    domain.extent,
+                    scale.extent,
                     band,
                     certify::Limbs::All,
                 )
@@ -5283,6 +5298,29 @@ mod ending_tests {
         }
     }
 
+    /// A positive-passing gate's refusal of a width decided `Zero`.
+    fn collapsed() -> Indeterminate {
+        geom_core::k_stats::decide_positive(
+            geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+            geom_core::Margin::of(5e-10),
+            band(),
+        )
+        .unwrap_err()
+    }
+
+    /// **A collapsed arm's cause is a decided zero, or the kernel says so**
+    /// (`collapsed_arm`): an undecided reading in the variant is a bug at
+    /// its maker.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a collapsed arm's verdict is None")]
+    fn an_undecided_collapsed_arm_is_loud() {
+        let _ = SsiError::ArmCollapsed {
+            cause: cause(MarginDiag::value(5e-9)),
+        }
+        .ending(Reading::Build);
+    }
+
     /// **A short branch's lever is its bound's, whatever candidate it
     /// carries.** The wall's lever where the wall bounds the branch, a
     /// closed loop's or the uncertified door's with no Hermite among
@@ -5444,8 +5482,7 @@ mod ending_tests {
     /// - the transversality decision and limb 3 — the march's verdict,
     ///   the tube's verdict and both escalations — all end in the one
     ///   lever, with the tolerance an in-band margin gives;
-    /// - its arm gate ends as a length, the edge certifier's
-    ///   [`CertCheck::TransversalityArm`];
+    /// - its arm gate ends as a length, in a lever that names no edge;
     /// - the pair's tangency escalation ends as its verdict does;
     /// - the step and the closure angle end exactly as their decided
     ///   refusals (`StepCollapsed`, `LocusNearItself`);
@@ -5464,11 +5501,17 @@ mod ending_tests {
             band: band(),
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
+        let arm = SsiError::ArmCollapsed { cause: collapsed() }.ending(Reading::Build);
+        assert_eq!(
+            arm.replace("5e-11", "5e-10"),
+            escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
+            "the arm's decided verdict and its escalation end as one"
+        );
         assert_eq!(
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
-            "Recourse: move the geometry so that edge's faces clearly run farther and none curves \
-             tightly there, or, if this width or the gap its faces open is intended, \
-             tighten the tolerance below 5e-10 m",
+            "Recourse: move the geometry so the surfaces clearly run farther where they cross and \
+             neither curves tightly there, or, if this width is intended, tighten the tolerance \
+             below 5e-10 m",
             "the arm gate ends as a length, not the angle it guards"
         );
         let transversal = [
@@ -5567,7 +5610,7 @@ mod ending_tests {
             let error = escalated(decision);
             let shown = error.to_string();
             assert!(
-                shown.starts_with("ssi: whether ")
+                shown.starts_with("whether ")
                     && shown.ends_with(&format!(" is undecided: {}", in_band.payload()))
                     && !shown.contains("Recourse")
                     && !shown.contains("declare"),
@@ -5732,8 +5775,7 @@ mod ending_tests {
                 &budget,
                 format!(
                     "Recourse: loosen the tolerance; over two rounds the refused residual \
-                     stayed in band or its bound never fell when the step budget stopped \
-                     refinement, {KERNEL_LIMIT_LAST_RESORT}"
+                     stayed in band or its bound never fell, {KERNEL_LIMIT_LAST_RESORT}"
                 ),
             ),
             (&size, super::STEP_BUDGET_CURVATURE_RECOURSE.to_owned()),
@@ -5767,7 +5809,7 @@ mod ending_tests {
         assert!(
             unrefined
                 .to_string()
-                .starts_with("ssi: refining the branch's 18299 samples would overrun its"),
+                .starts_with("refining the branch's 18299 samples would overrun its"),
             "no round refined it: {unrefined}"
         );
         assert_eq!(
@@ -5792,7 +5834,7 @@ mod ending_tests {
         };
         assert!(
             once.to_string()
-                .starts_with("ssi: refined over 1 round to 900 spans, then the 20000-step"),
+                .starts_with("refined over 1 round to 900 spans, then the 20000-step"),
             "one round, singular: {once}"
         );
         let halving = |earlier: usize| {
@@ -5820,18 +5862,9 @@ mod ending_tests {
             .to_string()
         };
         for (earlier, opens) in [
-            (
-                0,
-                "ssi: no selected gap of the branch's 348 samples halves (",
-            ),
-            (
-                1,
-                "ssi: refined over 1 round to 44 spans, then no refused gap",
-            ),
-            (
-                2,
-                "ssi: refined over 2 rounds to 44 spans, then no refused gap",
-            ),
+            (0, "no selected gap of the branch's 348 samples halves ("),
+            (1, "refined over 1 round to 44 spans, then no refused gap"),
+            (2, "refined over 2 rounds to 44 spans, then no refused gap"),
         ] {
             let shown = halving(earlier);
             assert!(shown.starts_with(opens), "{earlier} rounds: {shown}");
@@ -6023,12 +6056,7 @@ mod ending_tests {
                 !shown.contains("Recourse") && !shown.contains("no way through"),
                 "{name}: payload only: {shown}"
             );
-            problems.extend(test_utils::refusal::problems(
-                name,
-                &rendered,
-                &["ssi"],
-                false,
-            ));
+            problems.extend(test_utils::refusal::problems(name, &rendered, &[], false));
         }
         assert!(problems.is_empty(), "{problems:#?}");
         let missing: Vec<usize> = (0..ARMS).filter(|i| !reached[*i]).collect();
@@ -6076,7 +6104,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 55;
+    const ARMS: usize = 56;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -6108,7 +6136,7 @@ mod ending_tests {
             SsiError::WrongLane { .. } => 22,
             SsiError::Escalated { .. } => 23,
             SsiError::CertificateEscalated { .. } => 24,
-            SsiError::DomainUnusable { .. } => 25,
+            SsiError::ScaleUnusable { .. } => 25,
             SsiError::InvalidMarchTol { .. } => 26,
             SsiError::MarchTolMismatch { .. } => 27,
             SsiError::SeedOffDomain { .. } => 28,
@@ -6138,6 +6166,7 @@ mod ending_tests {
             SsiError::CarrierDomain(_) => 52,
             SsiError::WallImage(_) => 53,
             SsiError::HermiteCandidate { .. } => 54,
+            SsiError::ArmCollapsed { .. } => 55,
         }
     }
 
@@ -6146,16 +6175,17 @@ mod ending_tests {
     /// where the payload is a sentence of its own.
     fn roster() -> Vec<(&'static str, SsiError)> {
         use super::{
-            ChartAxis, ChartSpeedRefusal, DomainField, ExhaustLane, ExhaustivenessRefusal,
-            FloorFault, FloorKind, FloorRefusal, OperandDatum, RefineStop, SSI_MAX_CELLS,
-            SSI_MAX_STEPS, StepBound, StepCap, StepFault, TubeDegeneracy,
+            ChartAxis, ChartSpeedRefusal, ExhaustLane, ExhaustivenessRefusal, FloorFault,
+            FloorKind, FloorRefusal, OperandDatum, RefineStop, SSI_MAX_CELLS, SSI_MAX_STEPS,
+            ScaleField, StepBound, StepCap, StepFault, TubeDegeneracy,
         };
         use crate::ssi::BandVerdict;
-        let zero = Refused::Zero(Classified {
+        let at = Classified {
             margin: MarginDiag::value(5e-10),
             band: band(),
             predicate: geom_core::test_support::StandIn::Reading.erased(),
-        });
+        };
+        let zero = Refused::Zero(at);
         let in_band = cause(MarginDiag::value(5e-9));
         let undecided = || {
             super::march::MarchTol::of(band())
@@ -6198,11 +6228,16 @@ mod ending_tests {
                     verdict: zero,
                 },
             ),
+            (
+                "collapsed arm",
+                SsiError::ArmCollapsed { cause: collapsed() },
+            ),
             ("coincident tori", SsiError::CoincidentTori),
             (
                 "cone",
                 SsiError::DegenerateCone {
                     what: "the cone's half-angle is a right angle within the tolerance",
+                    at,
                 },
             ),
             (
@@ -6773,9 +6808,9 @@ mod ending_tests {
                 },
             ),
             (
-                "domain",
-                SsiError::DomainUnusable {
-                    field: DomainField::FloorScale,
+                "scale",
+                SsiError::ScaleUnusable {
+                    field: ScaleField::FloorScale,
                     value: -1.0,
                 },
             ),
@@ -6798,7 +6833,7 @@ mod budget_tests {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Vec3};
 
-    use super::{SsiDomain, SsiError, plane_nurbs_ssi_within, trace_plane_nurbs_within};
+    use super::{SsiError, SsiScale, plane_nurbs_ssi_within, trace_plane_nurbs_within};
 
     /// **A chart-lane branch marched both ways from its seed holds no
     /// more steps than its budget.** The tilt cut of the dome `W(1)`
@@ -6824,9 +6859,7 @@ mod budget_tests {
         let plane = Surface::Plane {
             frame: geom::Frame::new(at, Vec3::new(s2, s2, 0.0), Vec3::new(0.0, 0.0, 1.0)),
         };
-        let dom = SsiDomain {
-            center: at,
-            half_extent: 2.0,
+        let dom = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
@@ -6966,9 +6999,7 @@ mod budget_tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let dom = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 3.0,
+        let dom = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };

@@ -315,6 +315,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
     match err {
         R::InBand { .. } => "in_band",
         R::TiedDisagrees { .. } => "tied_disagrees",
+        R::OffsetUnread { .. } => "offset_unread",
         R::LeanUnread { .. } => "lean_unread",
         R::TurnUnread { .. } => "turn_unread",
         R::NoTurnAsked => "no_turn_asked",
@@ -609,6 +610,7 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Pull => "pull",
         S::Face => "face",
         S::Traced(_) => "traced",
+        S::HoleEdge(_) => "hole_edge",
         S::Side { .. } => "side",
         S::Along { .. } => "along",
         S::About { .. } => "about",
@@ -1053,6 +1055,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
+        C::FaceLoop => "face_loop",
         C::Extrude => "extrude",
         C::Revolve => "revolve",
         // ONE tag for both tube kinds, matching every other op on
@@ -1245,6 +1248,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
             None => None,
         },
         NodeErrorKind::Trace(refusal) => Some(trace_step_fault_tag(&refusal.fault)),
+        NodeErrorKind::FaceLoop(refusal) => Some(face_loop_fault_tag(&refusal.fault)),
         NodeErrorKind::Extrude(inner) => Some(extrude_error_tag(inner)),
         NodeErrorKind::Revolve(inner) => Some(revolve_error_tag(inner)),
         NodeErrorKind::Tube(inner) => Some(tube_error_tag(inner)),
@@ -2346,6 +2350,7 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::FaceLoop(_) => "face_loop",
         ProgramRefusal::Unlisted { .. } => "unlisted",
         ProgramRefusal::NotAnIndex { .. } => "not_an_index",
         ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
@@ -2356,13 +2361,37 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
 /// The stable tag for why a program is not a path's — the payload of
 /// [`program_refusal_tag`]'s `not_a_path` arm, published on
 /// `EditError.path_fault`: a count of loops other than one, a
-/// complete-loop form, a program drawn on a frame, or a block.
+/// complete-loop form, a program drawn on a frame, a block, or a loop of
+/// a face.
 pub fn path_fault_tag(fault: &PathFault) -> &'static str {
     match fault {
         PathFault::LoopCount { .. } => "loop_count",
         PathFault::CompleteLoop => "complete_loop",
         PathFault::DrawnOn => "drawn_on",
         PathFault::Block => "block",
+        PathFault::OfFace => "of_face",
+    }
+}
+
+/// The stable tag for why a loop that a profile holds of the face it is
+/// drawn on refused — the inner arm of a `face_loop` node refusal.
+pub fn face_loop_fault_tag(fault: &pncad::document::FaceLoopFault) -> &'static str {
+    use pncad::document::FaceLoopFault as F;
+    match fault {
+        F::NotOnAFace => "not_on_a_face",
+        F::OtherBody => "other_body",
+        F::Unevaluated => "unevaluated",
+        F::OnTheOutline => "on_the_outline",
+        F::NotOnTheFace => "not_on_the_face",
+        F::SeveralLoops { .. } => "several_loops",
+        F::PartlyOff => "partly_off",
+        F::Unfollowed => "unfollowed",
+        F::Curve { .. } => "curve",
+        F::Unread(_) => "unread",
+        F::Joint { .. } => "joint",
+        F::Winding(_) => "winding",
+        F::AllCusps => "all_cusps",
+        F::AnotherWalk => "another_walk",
     }
 }
 

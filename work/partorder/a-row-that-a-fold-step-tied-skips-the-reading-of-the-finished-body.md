@@ -2,10 +2,11 @@
 id: a-row-that-a-fold-step-tied-skips-the-reading-of-the-finished-body
 kind: issue
 title: Vertices that a fold step tied keep its spelling, so their names follow the member order
-status: open
+status: dispatched
 opened: 2026-12-29
 priority: P1
 cost: M
+branch: partorder/vertices-of-the-finished-body
 ---
 
 **Measured** at ε 1e-9: two equal rods of radius 0.6 that cross square and a block that keeps y > -0.3, as one intersect of

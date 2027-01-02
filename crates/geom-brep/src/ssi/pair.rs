@@ -115,8 +115,8 @@ use super::handle::{Banked, foot, passed};
 use super::march::{MarchContext, MarchTol, Settle, SettleStop};
 use super::system::{Chart, LocalSystem, ParametricPairR4};
 use super::{
-    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SsiBranch, SsiDomain, SsiError,
-    SsiOutcome, finite_net,
+    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SsiBranch, SsiError, SsiOutcome,
+    SsiScale, finite_net,
 };
 use crate::{Pcurve, PcurveCache};
 use geom_core::linalg::svd::Svd;
@@ -128,7 +128,7 @@ struct PairLane<'a> {
     b: ChartedNurbs<'a, f64>,
     sys: ParametricPairR4<'a>,
     ctx: MarchContext<4>,
-    domain: SsiDomain,
+    scale: SsiScale,
     band: Band,
     /// The pair's boxes, with the frames that they keep.
     boxes: PairBoxes<'a, f64>,
@@ -376,7 +376,7 @@ impl core::fmt::Debug for Section<'_> {
             known: _,
         } = self;
         f.debug_struct("Section")
-            .field("domain", &lane.domain)
+            .field("scale", &lane.scale)
             .field("band", &lane.band)
             .field("speeds", &lane.boxes.speeds)
             .field("crossings", &pass.get().map(|p| p.crossings.len()))
@@ -397,21 +397,18 @@ impl<'a> Section<'a> {
     /// **The section of `s1` and `s2`**: the operands checked and both
     /// charts' speeds minted; the boundary pass over the product of their
     /// knot rectangles runs once, at the first reading that needs it.
-    /// `domain` names the feature extent and
-    /// the accounting floor's scale; its centre and half-extent, a
-    /// window a plane needs, bound nothing here: the rectangles do.
     ///
     /// # Errors
     ///
-    /// [`SsiError::OperandNotFinite`], [`SsiError::DomainUnusable`],
+    /// [`SsiError::OperandNotFinite`], [`SsiError::ScaleUnusable`],
     /// and [`SsiError::ChartSpeed`].
     pub fn of(
         s1: &'a NurbsSurface<f64>,
         s2: &'a NurbsSurface<f64>,
-        domain: SsiDomain,
+        scale: SsiScale,
         band: Band,
     ) -> Result<Self, SsiError> {
-        Self::of_known(s1, s2, domain, band, AdmittedPair::default())
+        Self::of_known(s1, s2, scale, band, AdmittedPair::default())
     }
 
     /// **[`Section::of`] with what the charts share handed in as `known`**
@@ -424,14 +421,14 @@ impl<'a> Section<'a> {
     pub fn of_known(
         s1: &'a NurbsSurface<f64>,
         s2: &'a NurbsSurface<f64>,
-        domain: SsiDomain,
+        scale: SsiScale,
         band: Band,
         known: AdmittedPair,
     ) -> Result<Self, SsiError> {
         let mut section = Self::of_charted(
             (s1, ChartedNurbs::mint),
             (s2, ChartedNurbs::mint),
-            domain,
+            scale,
             band,
         )?;
         section.known = known;
@@ -440,7 +437,7 @@ impl<'a> Section<'a> {
 
     /// [`Section::of`] with each surface's chart had from `chart_1` and
     /// `chart_2`, called where [`Section::of`] mints them (after the
-    /// operands and the domain are checked, so the refusals come in the
+    /// operands and the scale are checked, so the refusals come in the
     /// same order): [`ChartedNurbs::mint`] itself, or a chart a caller
     /// minted once for the operation and hands to every section of that
     /// surface. **Each chart must be of the surface it is paired with**,
@@ -460,12 +457,12 @@ impl<'a> Section<'a> {
             &'a NurbsSurface<f64>,
             impl FnOnce(&'a NurbsSurface<f64>) -> Result<ChartedNurbs<'a, f64>, SsiError>,
         ),
-        domain: SsiDomain,
+        scale: SsiScale,
         band: Band,
     ) -> Result<Self, SsiError> {
         finite_net("first NURBS surface", s1)?;
         finite_net("second NURBS surface", s2)?;
-        domain.check()?;
+        scale.check()?;
         let (a, b) = (chart_1(s1)?, chart_2(s2)?);
         if !(core::ptr::eq(a.surface(), s1) && core::ptr::eq(b.surface(), s2)) {
             return Err(SsiError::WrongLane {
@@ -483,7 +480,7 @@ impl<'a> Section<'a> {
         let tol = MarchTol::of(band);
         let ctx = MarchContext::<4> {
             domain: r.0.map(|(lo, hi)| [lo, hi]),
-            extent: domain.extent,
+            extent: scale.extent,
             tol,
             max_steps: SSI_MAX_STEPS,
             spent: Default::default(),
@@ -496,7 +493,7 @@ impl<'a> Section<'a> {
                 b,
                 sys,
                 ctx,
-                domain,
+                scale,
                 band,
                 boxes,
             },
@@ -563,24 +560,20 @@ impl Section<'_> {
             &'s NurbsSurface<f64>,
             impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError>,
         ),
-        domain: SsiDomain,
+        scale: SsiScale,
         band: Band,
         seed: Point3<f64>,
     ) -> Result<Result<SsiBranch, SsiError>, SsiError> {
         let anchor = super::pose::Anchor::of_net(&[s1, s2], None);
         if anchor.is_world() {
-            let mut section = Section::of_charted((s1, chart_1), (s2, chart_2), domain, band)?;
+            let mut section = Section::of_charted((s1, chart_1), (s2, chart_2), scale, band)?;
             return Ok(section.branch_at(seed).cloned());
         }
         let (p1, p2) = (anchor.wall(s1), anchor.wall(s2));
-        let domain = SsiDomain {
-            center: anchor.about(domain.center),
-            ..domain
-        };
         let mut section = Section::of_charted(
             (&p1, ChartedNurbs::mint),
             (&p2, ChartedNurbs::mint),
-            domain,
+            scale,
             band,
         )?
         .on_grid(anchor);
@@ -728,7 +721,7 @@ impl PairLane<'_> {
         let (root_cell, speed) = self.root_cell();
         let floor = SweepFloor::pair(
             root_cell,
-            self.domain.scale().floor(self.band),
+            self.scale.floor(self.band),
             speed,
             FloorKind::Accounting,
         )?;
@@ -1181,7 +1174,7 @@ impl Section<'_> {
         let (root_cell, speed) = lane.root_cell();
         let seed_floor = SweepFloor::pair(
             root_cell,
-            lane.domain.scale().seed_floor(),
+            lane.scale.seed_floor(),
             speed,
             FloorKind::Seeding,
         )?;
@@ -1264,7 +1257,7 @@ impl PairLane<'_> {
     }
 
     /// **The accounting**: every cell of the product excluded or inside
-    /// one of `tubes`, at the domain's floor.
+    /// one of `tubes`, at the scale's floor.
     fn account(
         &self,
         tubes: &[Vec<Box4>],
@@ -1273,7 +1266,7 @@ impl PairLane<'_> {
         let (root_cell, speed) = self.root_cell();
         let floor = SweepFloor::pair(
             root_cell,
-            self.domain.scale().floor(self.band),
+            self.scale.floor(self.band),
             speed,
             FloorKind::Accounting,
         )?;
@@ -1367,7 +1360,7 @@ pub(super) mod tests {
 
     use super::Section;
     use crate::ssi::enclose::Box3;
-    use crate::ssi::{SsiDomain, SsiError};
+    use crate::ssi::{SsiError, SsiScale};
 
     /// `z = (x − ½)²` over the unit square, and the plane `z = 0.04 +
     /// 0.05·y` over `[−0.2, 1.2]²` as a biquadratic: two branches.
@@ -1535,10 +1528,8 @@ pub(super) mod tests {
     }
 
     /// The search [`unit_tube`]'s rows share.
-    pub(in crate::ssi) fn across_the_tube() -> SsiDomain {
-        SsiDomain {
-            center: Point3::new(0.0, 0.0, 0.0),
-            half_extent: 3.0,
+    pub(in crate::ssi) fn across_the_tube() -> SsiScale {
+        SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         }
@@ -1583,15 +1574,13 @@ pub(super) mod tests {
             }))
         };
         let (a, b) = (barrel_wall(1, &Point3::from_array), barrel_wall(2, &turned));
-        let domain = SsiDomain {
-            center: Point3::new(0.0, 0.0, 0.0),
-            half_extent: 8.0,
+        let scale = SsiScale {
             extent: 16.0,
             floor_scale: 1.0,
         };
         for eps in [1e-6, 1e-9, 1e-12] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
-            let section = Section::of(&a, &b, domain, band).unwrap();
+            let section = Section::of(&a, &b, scale, band).unwrap();
             let pass = section
                 .lane
                 .boundary_pass(&section.known)
@@ -1627,13 +1616,11 @@ pub(super) mod tests {
         let level = sheet((-2.0, 2.0), (-2.0, 2.0), &|_, _| 0.5);
         let tube = closed_tube();
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.0, 0.0, 0.5),
-            half_extent: 4.0,
+        let scale = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
-        let section = Section::of(&level, &tube, domain, band).unwrap();
+        let section = Section::of(&level, &tube, scale, band).unwrap();
         let lane = &section.lane;
         let pass = lane
             .boundary_pass(&section.known)
@@ -1665,13 +1652,11 @@ pub(super) mod tests {
         let level = sheet((-2.0, 2.0), (-2.0, 2.0), &|_, _| 0.5);
         let tube = closed_tube();
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.0, 0.0, 0.5),
-            half_extent: 4.0,
+        let scale = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
-        let section = Section::of(&level, &tube, domain, band).unwrap();
+        let section = Section::of(&level, &tube, scale, band).unwrap();
         let lane = &section.lane;
         let pass = lane
             .boundary_pass(&section.known)
@@ -1703,9 +1688,7 @@ pub(super) mod tests {
         let flat = sheet((0.0, 1.0), (0.0, 1.0), &|x, y| 0.2 * x * y);
         let enters = sheet((0.0, 1.0), (0.0, 1.5), &|x, y| x - 0.5 * y);
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 4.0,
+        let scale = SsiScale {
             extent: 2.0,
             floor_scale: 1.0,
         };
@@ -1716,7 +1699,7 @@ pub(super) mod tests {
         let section = Section::of_known(
             &flat,
             &enters,
-            domain,
+            scale,
             band,
             super::AdmittedPair {
                 corners: vec![super::PairCorner([low, low])],
@@ -1744,9 +1727,7 @@ pub(super) mod tests {
     fn a_rows_end_is_the_sides_to_the_zero_and_the_strip_is_charged_in_metres() {
         use crate::Pcurve;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(2.0, 0.0, 0.0),
-            half_extent: 8.0,
+        let scale = SsiScale {
             extent: 16.0,
             floor_scale: 1.0,
         };
@@ -1759,7 +1740,7 @@ pub(super) mod tests {
                 let image = |l: &f64| Pcurve::iso_row(0.0, (span.0 / l, span.1 / l), span);
                 let row = super::line_row([(a, image(la)), (b, image(lb))], span, 0.0, band)
                     .expect("a side of each");
-                let section = Section::of(a, b, domain, band).unwrap();
+                let section = Section::of(a, b, scale, band).unwrap();
                 let (reaches, over) = section.lane.side_ends(&row);
                 let (start, charge) = if taken {
                     (0.0, short)
@@ -1812,9 +1793,7 @@ pub(super) mod tests {
     fn a_section_of_charts_minted_once_reads_as_fresh_mints() {
         let (s1, s2) = pair();
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.5),
-            half_extent: 2.0,
+        let scale = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
@@ -1826,7 +1805,7 @@ pub(super) mod tests {
             section.branch_at(Point3::new(0.5 - r, y, z)).unwrap();
             format!("{:?} {:?}", section.banked.branches, section.banked.tubes)
         };
-        let fresh = read(Section::of(&s1, &s2, domain, band).unwrap());
+        let fresh = read(Section::of(&s1, &s2, scale, band).unwrap());
         let (a, b) = (
             super::ChartedNurbs::mint(&s1).unwrap(),
             super::ChartedNurbs::mint(&s2).unwrap(),
@@ -1835,7 +1814,7 @@ pub(super) mod tests {
             let charted = Section::of_charted(
                 (&s1, |_| Ok(a.clone())),
                 (&s2, |_| Ok(b.clone())),
-                domain,
+                scale,
                 band,
             )
             .unwrap();
@@ -1855,9 +1834,7 @@ pub(super) mod tests {
     fn a_chart_of_another_surface_is_refused() {
         let (s1, s2) = pair();
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.5),
-            half_extent: 2.0,
+        let scale = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
@@ -1869,7 +1846,7 @@ pub(super) mod tests {
             let got = Section::of_charted(
                 (&s1, |_| Ok(first.clone())),
                 (&s2, |_| Ok(second.clone())),
-                domain,
+                scale,
                 band,
             );
             assert!(
@@ -1888,13 +1865,11 @@ pub(super) mod tests {
     fn dropping_a_branch_reddens_the_accounting() {
         let (s1, s2) = pair();
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.5),
-            half_extent: 2.0,
+        let scale = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
-        let mut section = Section::of(&s1, &s2, domain, band).unwrap();
+        let mut section = Section::of(&s1, &s2, scale, band).unwrap();
         let y = 0.4;
         let (z, r) = (0.04 + 0.05 * y, (0.04_f64 + 0.05 * y).sqrt());
         for x in [0.5 - r, 0.5 + r] {
@@ -1936,7 +1911,7 @@ mod r2_line_rows {
     use geom_core::{Band, Point3};
 
     use super::{AdmittedPair, Section, line_row};
-    use crate::ssi::{BranchEnd, SsiDomain};
+    use crate::ssi::{BranchEnd, SsiScale};
 
     /// `z = k·y·(y − δ)` over the unit square, a biquadratic (exact).
     fn wall(k: f64, delta: f64, (x0, x1): (f64, f64)) -> NurbsSurface<f64> {
@@ -1976,16 +1951,14 @@ mod r2_line_rows {
         };
         let band = Band::new(zero, 10.0 * zero).unwrap();
         let row = line_row([(&a, image), (&b, image_b)], (0.0, 1.0), 0.0, band).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 40.0,
+        let scale = SsiScale {
             extent: 80.0,
             floor_scale: 1.0,
         };
         let r = Section::of_known(
             &a,
             &b,
-            domain,
+            scale,
             band,
             AdmittedPair {
                 rows: vec![row],
@@ -2037,9 +2010,7 @@ mod r2_line_rows {
         };
         let band = Band::new(zero, 10.0 * zero).unwrap();
         let row = line_row([(&a, image), (&b, image_b)], (0.0, 1.0), 0.0, band).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 40.0,
+        let scale = SsiScale {
             extent: 80.0,
             floor_scale: 1.0,
         };
@@ -2048,7 +2019,7 @@ mod r2_line_rows {
         let pass = Section::of_known(
             &a,
             &b,
-            domain,
+            scale,
             band,
             AdmittedPair {
                 rows: vec![row],
@@ -2087,7 +2058,7 @@ mod r2_ellipse_rows {
 
     use super::{Section, line_row};
     use crate::ssi::AdmittedPair;
-    use crate::ssi::{BranchEnd, SsiDomain, SsiError};
+    use crate::ssi::{BranchEnd, SsiError, SsiScale};
     use geom_core::spline::pieces::binomial_rounded as binomial;
 
     /// `z = Σ c[m][n] u^m y^n` over `x = x0 + l·u`, `u ∈ [0, 1]`, and
@@ -2147,16 +2118,14 @@ mod r2_ellipse_rows {
         };
         let band = Band::new(zero, 10.0 * zero).unwrap();
         let row = line_row([(&a, image.clone()), (&b, image)], (0.0, 1.0), 0.0, band).unwrap();
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 40.0,
+        let scale = SsiScale {
             extent: 80.0,
             floor_scale: 1.0,
         };
         let read = Section::of_known(
             &a,
             &b,
-            domain,
+            scale,
             band,
             AdmittedPair {
                 rows: vec![row],

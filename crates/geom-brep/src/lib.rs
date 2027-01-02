@@ -325,10 +325,11 @@ pub use intersect::{
     PlaneSphereSection, PlaneSpheroidSection, PlaneTorusSection, Rung, SectionError, SectionMargin,
     SectionPlane, SectionQuestion, SphereSphereSection, cone_cone_apex_meeting,
     cone_cylinder_section, cone_plane_apex_extrema, cone_sphere_section, cone_torus_section,
-    cylinder_axes_parallel, cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema,
-    plane_cone_section, plane_cylinder_section, plane_cylinder_section_read, plane_plane_section,
-    plane_sphere_section, plane_spheroid_section, plane_torus_axis_normal, plane_torus_section,
-    route, route_pose, sphere_sphere_section, tilted_section_major,
+    cylinder_axes_parallel, cylinder_cylinder_section, off_the_planes_line, parallel_axes_at,
+    plane_cone_apex_extrema, plane_cone_section, plane_cylinder_section,
+    plane_cylinder_section_read, plane_plane_section, plane_sphere_section, plane_spheroid_section,
+    plane_torus_axis_normal, plane_torus_section, route, route_pose, sphere_sphere_section,
+    tilted_section_major,
 };
 pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
@@ -458,12 +459,12 @@ pub use shared_run::{
 };
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
-    ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane,
-    Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
-    JetFrame, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionAt, SectionReading,
+    ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, ExhaustLane, Exhaustiveness,
+    ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection, JetFrame,
+    SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, ScaleField, Section, SectionAt, SectionReading,
     SectionRoot, SettleStop, SplineRect, SsiBoundaryContact, SsiBranch, SsiCertificate,
-    SsiDecision, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiScale, SsiTube,
-    StepFault, StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, Unsettled,
+    SsiDecision, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiScale, SsiTube, StepFault,
+    StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, Unsettled,
     boundary_section, certify_rung3, cone_torus_ssi, cylinder_torus_ssi, plane_nurbs_ssi,
     plane_torus_ssi, sphere_torus_ssi, spline_is_c1_in, spline_jet, torus_torus_ssi,
     trace_plane_nurbs_uncertified,

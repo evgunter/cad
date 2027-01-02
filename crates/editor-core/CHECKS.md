@@ -109,15 +109,17 @@ statement. An interference is the one that is not a zero:
 
 | The row | Quieted by |
 |---|---|
-| a contact, a flush pair, a tangency | `offset` over its two cells, read on their sides, and `min offset` or `max offset` where one is round, or an edge or a vertex |
+| a contact, a flush pair, a tangency, with a face | `offset` over its two cells, read on their sides, and `min offset` or `max offset` where one is round, or an edge or a vertex. What is measured from is a face |
+| a contact of two edges, an edge and a vertex, or two vertices | `min distance` between them |
 | a centre on an axis | `offset` between the poses the carriers have |
 | two axes that are one | `offset` of either face's stretch of its own axis from the other axis |
 | two axes that meet | `min distance` between the axes |
 | a vertex or edge on a split's tool | `offset` of the cell from the tool |
 | an interference | `offset ≤ b` or `offset = b`, `b` negative, over an opposed pair of faces that bound it, with the `min` or `max` of its contact where one is round |
 
-The measures are ERROR-DESIGN E3's. *Not yet:* the code calls both of them
-`Gap` or `Distance` (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
+The measures are ERROR-DESIGN E3's. *Not yet:* the code calls them
+`Gap` or `Distance`, and reads an edge or a vertex that a gap is measured
+from by the material of its faces (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 **The recourse is the rule read backwards.** One rule matches an
 assertion to a row, and the same rule mints the assertion a refusal

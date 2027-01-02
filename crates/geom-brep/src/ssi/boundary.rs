@@ -217,13 +217,13 @@ impl core::fmt::Display for SsiBoundaryContact {
         match self {
             Self::Side { side, reach } => write!(
                 f,
-                "a region along {side}, which lies within the tolerance of the plane: the \
-                 intersection there lies within {reach:e} m of the side"
+                "a region along {side}, which does not stand clear of the plane at this \
+                 tolerance: the intersection there lies within {reach:e} m of the side"
             ),
             Self::Corner { corner, reach } => write!(
                 f,
-                "a region at {corner}, which lies within the tolerance of the plane: the \
-                 intersection there is at most one arc within {reach:e} m of the corner"
+                "a region at {corner}, which does not stand clear of the plane at this \
+                 tolerance: the intersection there is at most one arc within {reach:e} m of the corner"
             ),
         }
     }
@@ -885,7 +885,7 @@ impl<P: Partner> Pass<'_, P> {
                 // plane across the side over the strip, levered by the
                 // extent alone, as every region decision is.
                 let sine = self.partner.sine(self.boxes, strip, inf, speed.get());
-                // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
+                // Unsourced lever: `SsiScale::extent`, a feature extent the caller names as a plain number, not read from geometry.
                 let margin = Margin::levered(sine, geom_core::Lever::unsourced(self.extent));
                 if let Some(verdict) = band_verdict(BoundaryRead::Strip, margin, self.band) {
                     return Err(SsiError::BoundaryTangent { side, verdict });
@@ -1956,14 +1956,12 @@ mod tests {
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), n, (Vec3::unit_x() - n * n.x).normalize()),
         };
-        let domain = crate::ssi::SsiDomain {
-            center: Point3::origin(),
-            half_extent: 0.1,
+        let scale = crate::ssi::SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
         let before = partial_reads();
-        let out = crate::ssi::plane_nurbs_ssi(&plane, &wall, domain, band)
+        let out = crate::ssi::plane_nurbs_ssi(&plane, &wall, scale, band)
             .expect("the plane cuts the wall");
         assert!(!out.branches.is_empty(), "FIXTURE: the plane cuts the wall");
         let (readings, windows) = since(before);

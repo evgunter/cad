@@ -528,6 +528,38 @@ impl SsiLimb {
         }
     }
 
+    /// **The question this limb decides** of a fitted carrier
+    /// ([`Self::question_of`]).
+    #[must_use]
+    pub fn question(self) -> String {
+        self.question_of("the fitted carrier", "its surfaces")
+    }
+
+    /// **The question this limb decides**, as a refusal that could not
+    /// decide it states it after "whether": the quantity measured and what
+    /// passes, where [`Self::name`] names the stage. `carrier` is measured
+    /// from `surfaces`, in the words of the lane that asks.
+    pub(crate) fn question_of(self, carrier: &str, surfaces: &str) -> String {
+        match self {
+            Self::OnLocus => format!("{carrier}'s on-locus residual is within the tolerance"),
+            Self::HullSup => {
+                format!("the bound on {carrier}'s distance from {surfaces} is within the tolerance")
+            }
+            Self::HullSupChart => format!(
+                "the bound on {carrier}'s distance from its surface, read through its pcurve, is \
+                 within the tolerance"
+            ),
+            Self::HullValue => format!(
+                "{carrier}'s distance from {surfaces} at a point of it is within the tolerance"
+            ),
+            Self::HullValueChart | Self::ImageMiss => format!(
+                "{carrier}'s distance from the surface point its pcurve names is within the \
+                 tolerance"
+            ),
+            Self::Tube => format!("{} is clear of zero", crate::certify::TUBE_CROSSING_BOUND),
+        }
+    }
+
     /// The certification check a refusal of this limb is a refused arm
     /// of where the limb judges a carrier against its surfaces, with
     /// its image a witness: the SSI door, and the edge certifier's
@@ -6061,7 +6093,7 @@ fn tube_transversality<T: Decide>(
     (boxes, stop): (u32, Option<CoverStop>),
     band: Band,
 ) -> Result<f64, SsiError> {
-    // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
+    // Unsourced lever: `SsiScale::extent`, a feature extent the caller names as a plain number, not read from geometry.
     let arm = geom_core::Lever::unsourced(arm);
     // An unbounded end (the chart margin's straddle where the stretch
     // has no positive lower bound) lies past the band whatever the arm,
@@ -8183,7 +8215,7 @@ mod tests {
         use geom_core::{Band, Point3, Vec3};
 
         use super::{Box3, ChainRead, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
-        use crate::ssi::{ChartedNurbs, SsiDomain, branch_chart_tubes, plane_nurbs_ssi};
+        use crate::ssi::{ChartedNurbs, SsiScale, branch_chart_tubes, plane_nurbs_ssi};
 
         let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
@@ -8209,9 +8241,7 @@ mod tests {
         let plane = Surface::Plane {
             frame: geom::Frame::new(origin, n, u),
         };
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.0, 0.4),
-            half_extent: 2.0,
+        let scale = SsiScale {
             extent: 1.5,
             floor_scale: 1.0,
         };
@@ -8224,7 +8254,7 @@ mod tests {
             "FIXTURE: the section is shorter than the 3 m extrusion, so u is the \
              slower axis (su {su:e}, sv {sv:e})"
         );
-        let out = plane_nurbs_ssi(&plane, &wall, domain, band).expect("the wall certifies");
+        let out = plane_nurbs_ssi(&plane, &wall, scale, band).expect("the wall certifies");
         assert!(!out.branches.is_empty(), "FIXTURE: the plane cuts the wall");
         for (i, b) in out.branches.iter().enumerate() {
             let SsiTube::Chart {
@@ -8294,7 +8324,7 @@ mod tests {
             // The recorded number is the clearance at the extent, rounded
             // down.
             let exact = |x: f64| Interval::from_bounds(x, x);
-            let levered = (exact(domain.extent) * exact(margin)).lo();
+            let levered = (exact(scale.extent) * exact(margin)).lo();
             assert_eq!(
                 (levered.to_bits(), boxes),
                 (

@@ -6110,6 +6110,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::TubeDegenerate(_)
         | E::TubeNotOneArc { .. }
         | E::TransversalityBand { .. }
+        | E::ArmCollapsed { .. }
         | E::PairTangent { .. }
         | E::CoincidentTori
         | E::OperandNotFinite { .. }
@@ -6141,7 +6142,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::ShortBranchUncertified { .. }
         | E::MarchStepInBand { .. }
         | E::MarchShortOfFit { .. }
-        | E::DomainUnusable { .. }
+        | E::ScaleUnusable { .. }
         | E::WrongLane { .. }
         | E::InvalidMarchTol { .. }
         | E::MarchTolMismatch { .. } => (

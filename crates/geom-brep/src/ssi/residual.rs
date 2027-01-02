@@ -643,29 +643,29 @@ pub(crate) struct ImplicitWall<'a> {
     charted: super::ChartedNurbs<'a, f64>,
     floor: super::exhaust::SweepFloor<super::exhaust::UvRect>,
     tol: super::march::MarchTol,
-    domain: super::SsiDomain,
+    scale: super::SsiScale,
     band: geom_core::Band,
 }
 
 impl<'a> ImplicitWall<'a> {
-    /// The wall `wall` over `domain` at `band`.
+    /// The wall `wall` read at `scale` and `band`.
     ///
     /// # Errors
     ///
     /// [`super::SsiError::OperandNotFinite`] for a wall that is not
-    /// finite, [`super::SsiError::DomainUnusable`],
+    /// finite, [`super::SsiError::ScaleUnusable`],
     /// [`super::SsiError::ChartSpeed`], the floor's refusal
     /// ([`super::SsiError::FloorUnresolvable`]).
     pub(crate) fn of(
         wall: &'a geom::NurbsSurface<f64>,
-        domain: super::SsiDomain,
+        scale: super::SsiScale,
         band: geom_core::Band,
     ) -> Result<Self, super::SsiError> {
-        Self::of_charted((wall, super::ChartedNurbs::mint), domain, band)
+        Self::of_charted((wall, super::ChartedNurbs::mint), scale, band)
     }
 
     /// [`ImplicitWall::of`] with the wall's chart had from `chart`, called
-    /// where [`ImplicitWall::of`] mints it (after the wall and the domain
+    /// where [`ImplicitWall::of`] mints it (after the wall and the scale
     /// are checked, so the refusals come in the same order): the mint
     /// itself, or a chart a caller minted once for the operation. **The
     /// chart must be of `wall`**: the door checks that it is the very
@@ -683,11 +683,11 @@ impl<'a> ImplicitWall<'a> {
                 &'a geom::NurbsSurface<f64>,
             ) -> Result<super::ChartedNurbs<'a, f64>, super::SsiError>,
         ),
-        domain: super::SsiDomain,
+        scale: super::SsiScale,
         band: geom_core::Band,
     ) -> Result<Self, super::SsiError> {
         super::finite_net("NURBS wall", wall)?;
-        domain.check()?;
+        scale.check()?;
         let charted = chart(wall)?;
         if !core::ptr::eq(charted.surface(), wall) {
             return Err(super::SsiError::WrongLane {
@@ -699,7 +699,7 @@ impl<'a> ImplicitWall<'a> {
         let speed = charted.speeds().max();
         let floor = super::exhaust::SweepFloor::chart(
             root,
-            domain.scale().floor(band),
+            scale.floor(band),
             speed,
             super::exhaust::FloorKind::Accounting,
         )?;
@@ -708,7 +708,7 @@ impl<'a> ImplicitWall<'a> {
             charted,
             floor,
             tol,
-            domain,
+            scale,
             band,
         })
     }
@@ -733,9 +733,9 @@ impl<'a> ImplicitWall<'a> {
         &self.charted
     }
 
-    /// The domain the wall is read over.
-    pub(crate) fn domain(&self) -> super::SsiDomain {
-        self.domain
+    /// The sizes the wall is read at.
+    pub(crate) fn scale(&self) -> super::SsiScale {
+        self.scale
     }
 
     /// The run band.
@@ -744,7 +744,7 @@ impl<'a> ImplicitWall<'a> {
     }
 
     /// **The boundary pass against `curved`** (C3; [`super::boundary`]),
-    /// at the domain's floor and extent.
+    /// at the scale's floor and extent.
     ///
     /// # Errors
     ///
@@ -759,8 +759,8 @@ impl<'a> ImplicitWall<'a> {
             speeds: self.charted.speeds(),
             partner: form,
             tol: self.tol,
-            floor: self.domain.scale().floor(self.band),
-            extent: self.domain.extent,
+            floor: self.scale.floor(self.band),
+            extent: self.scale.extent,
             band: self.band,
         }
         .run()

@@ -404,8 +404,8 @@ impl FloorKind {
 /// What is wrong with a floor ([`FloorRefusal::fault`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FloorFault {
-    /// The floor in metres is not a positive finite length. The caller's
-    /// domain knobs (`extent`, `floor_scale`) are what it is made of.
+    /// The floor in metres is not a positive finite length. The scale the
+    /// caller hands in (`extent`, `floor_scale`) is what it is made of.
     NotALength,
     /// The floor in metres is a length, but divided by the chart speed
     /// it is not finite: the surface moves so slowly across its
@@ -473,7 +473,7 @@ impl FloorRefusal {
         let decision = match (self.fault, self.lane) {
             (FloorFault::NotALength, _) => {
                 return End::Text(
-                    "Recourse: give the domain a feature extent and floor scale whose \
+                    "Recourse: give the scale a feature extent and floor scale whose \
                      floors are positive finite lengths"
                         .into(),
                     Err(geom_core::ladder::Aborts),
@@ -491,8 +491,7 @@ impl FloorRefusal {
 /// The ℝ³ lane's floor is finer than the pair's coordinates resolve:
 /// the geometry sits too far from the origin for ε.
 pub(super) const R3_SCALE: SizedDecision = SizedDecision {
-    lever: "move the geometry nearer the origin, within the model's size range, where its \
-            coordinates resolve the tolerance",
+    lever: "move the geometry nearer the origin, where its coordinates resolve the tolerance",
     size: "scale",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
@@ -503,8 +502,8 @@ pub(super) const R3_SCALE: SizedDecision = SizedDecision {
 /// the wall moves more than the floor across the smallest step of its
 /// parameters.
 pub(super) const CHART_SCALE: SizedDecision = SizedDecision {
-    lever: "bring the spline face within the model's size range, or its parameter domain nearer \
-            zero, so its finest parameter step moves it less than the tolerance",
+    lever: "make the spline face smaller, or bring its parameter domain nearer zero, so its \
+            finest parameter step moves it less than the tolerance",
     size: "scale",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
@@ -514,8 +513,8 @@ pub(super) const CHART_SCALE: SizedDecision = SizedDecision {
 /// The chart lane's floor spans no finite parameter width: the wall is
 /// too small for the floor to be stated in its parameters.
 const CHART_TOO_SLOW: SizedDecision = SizedDecision {
-    lever: "bring the spline face within the model's size range; it is too small for a length \
-            in metres to be stated in its parameters",
+    lever: "make the spline face larger; it is too small for a length in metres to be stated in \
+            its parameters",
     size: "scale",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
@@ -540,7 +539,7 @@ impl core::fmt::Display for FloorRefusal {
         match self.fault {
             FloorFault::NotALength => write!(
                 f,
-                ", made of the domain's extent and floor scale, is not a positive finite \
+                ", made of the feature extent and the floor scale, is not a positive finite \
                  length, so the subdivision has no width to refine to"
             ),
             FloorFault::Overflows => write!(

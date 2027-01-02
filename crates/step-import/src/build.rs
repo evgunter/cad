@@ -610,6 +610,37 @@ fn escalated(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepI
     )
 }
 
+/// **The section of `pair` along edge `id`, not carried**: the build's
+/// escalation where a gate on its trace refused by its reading
+/// ([`geom_brep::SsiError::trace_gate`]) or a reading of the carried
+/// section did, a cap of the kernel's that ran out, and else a section not
+/// built.
+fn uncarried(
+    file: FileBand,
+    id: u64,
+    pair: &str,
+    refused: &geom_brep::CarryError,
+) -> StepImportError {
+    use geom_brep::{CarryError, CarryRefusal};
+    let reading = match refused {
+        CarryError::Refused(CarryRefusal::March(march)) => march.trace_gate().map(|(_, at)| at),
+        CarryError::Escalated(source) => Some(source.reading()),
+        _ => None,
+    };
+    if let Some(reading) = reading {
+        return escalated(file, id, reading);
+    }
+    match refused.ran_out() {
+        Some(out) => spent(file, id, format!("the march of the section of {pair}"), out),
+        None => unbuilt(
+            file,
+            id,
+            format!("the section of {pair} carries no component: {refused}"),
+            SECTION_LANE,
+        ),
+    }
+}
+
 /// The escalation at the run's band of a reading that edge `id`'s
 /// surfaces touch along it.
 fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
@@ -1313,7 +1344,7 @@ fn beside_a_wall(
 ) -> Result<Option<Stands>, StepImportError> {
     let trim = (spec.t0, spec.t1);
     let middle = spec.carrier.mid_point(spec.t0, spec.t1);
-    let on = |wall: &geom::NurbsSurface<f64>| wall_domain(wall, middle, extent);
+    let scale = wall_scale(extent);
     let (Curve3::Nurbs(printed), Curve3::Nurbs(section)) = (&spec.carrier, built) else {
         return Ok(None);
     };
@@ -1350,7 +1381,7 @@ fn beside_a_wall(
     let band = file.band();
     let (stated, fitted) = match (sa, sb) {
         (Surface::Nurbs(a), Surface::Nurbs(b)) => {
-            let read = geom_brep::Section::of_charted((a, chart), (b, chart), on(a), band);
+            let read = geom_brep::Section::of_charted((a, chart), (b, chart), scale, band);
             let read = read.map_err(refused)?;
             (
                 read.runs_beside(printed, middle),
@@ -1358,7 +1389,7 @@ fn beside_a_wall(
             )
         }
         (Surface::Nurbs(wall), other) | (other, Surface::Nurbs(wall)) => {
-            let read = geom_brep::ImplicitSection::of_charted(other, (wall, chart), on(wall), band);
+            let read = geom_brep::ImplicitSection::of_charted(other, (wall, chart), scale, band);
             let read = read.map_err(refused)?;
             (
                 read.runs_beside(printed, middle),
@@ -1396,18 +1427,10 @@ fn widely(band: geom_core::Band) -> geom_core::Band {
     geom_core::Band::new(band.escalate(), 2.0 * band.escalate()).unwrap_or(band)
 }
 
-/// The domain a section on `wall` is read over about `mid`: the wall's
-/// rectangle bounds the search and the slab is only checked, so it is the
-/// ball about the middle that holds the wall's net.
-fn wall_domain(
-    wall: &geom::NurbsSurface<f64>,
-    mid: Point3<f64>,
-    extent: geom_core::Lever<f64>,
-) -> geom_brep::SsiDomain {
-    let reach = wall.control().iter().map(|p| p.distance(mid));
-    geom_brep::SsiDomain {
-        center: mid,
-        half_extent: reach.fold(0.0, max_bound),
+/// The sizes a section on a wall is read at, its extent the caller's. What is
+/// searched is the wall's own rectangle.
+fn wall_scale(extent: geom_core::Lever<f64>) -> geom_brep::SsiScale {
+    geom_brep::SsiScale {
         extent: extent.length(),
         floor_scale: 1.0,
     }
@@ -1440,14 +1463,14 @@ fn round_against_wall(
         return Ok(chosen);
     }
     let mid = spec.carrier.mid_point(spec.t0, spec.t1);
-    let domain = wall_domain(wall, mid, extent.below());
+    let scale = wall_scale(extent.below());
     let read = |band| {
         let wall = (wall.as_ref(), geom_brep::ChartedNurbs::mint);
-        geom_brep::ImplicitSection::read_about(round, wall, domain, band, mid).flatten()
+        geom_brep::ImplicitSection::read_about(round, wall, scale, band, mid).flatten()
     };
-    let refused = |e: geom_brep::SsiError, at_file: bool| match e {
-        geom_brep::SsiError::Escalated { cause, .. } if at_file => ambiguous(id, &cause, file),
-        e => march_refused(file, id, what(), e),
+    let refused = |e: geom_brep::SsiError, at_file: bool| match e.trace_gate() {
+        Some((_, cause)) if at_file => ambiguous(id, &cause, file),
+        _ => march_refused(file, id, what(), &e),
     };
     if file.band() != eps_band {
         read(file.band()).map_err(|e| refused(e, true))?;
@@ -1478,15 +1501,21 @@ fn round_against_wall(
 }
 
 /// The refusal of edge `id` whose section `what` was not traced: the
-/// build's escalation, a cap reached as itself, and every other cause as
+/// build's escalation where a gate on the trace refused by its reading
+/// ([`geom_brep::SsiError::trace_gate`]), a cap reached as itself, and every other cause as
 /// the section's own lane.
-fn march_refused(file: FileBand, id: u64, what: String, e: geom_brep::SsiError) -> StepImportError {
-    match (e.ran_out(), e) {
-        (_, geom_brep::SsiError::Escalated { cause, .. }) => {
-            escalated_at(file, (BuiltEntity::Edge, id), BuildQuestion::Meeting, cause)
-        }
-        (Some(out), _) => spent(file, id, format!("the march of {what}"), out),
-        (None, e) => unbuilt(file, id, format!("{what}: {e}"), SECTION_LANE),
+fn march_refused(
+    file: FileBand,
+    id: u64,
+    what: String,
+    e: &geom_brep::SsiError,
+) -> StepImportError {
+    if let Some((_, cause)) = e.trace_gate() {
+        return escalated_at(file, (BuiltEntity::Edge, id), BuildQuestion::Meeting, cause);
+    }
+    match e.ran_out() {
+        Some(out) => spent(file, id, format!("the march of {what}"), out),
+        None => unbuilt(file, id, format!("{what}: {e}"), SECTION_LANE),
     }
 }
 
@@ -2185,27 +2214,7 @@ fn served_pair(
             return shared.tangent(eps_band);
         }
         return Err(match carried {
-            Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
-                geom_brep::SsiError::Escalated { cause, .. },
-            ))) => escalated_at(file, (BuiltEntity::Edge, id), BuildQuestion::Meeting, cause),
-            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source.reading()),
-            Err(e) => match e.ran_out() {
-                Some(out) => spent(
-                    file,
-                    id,
-                    format!("the march of the section of {}", pair_names(sa, sb)),
-                    out,
-                ),
-                None => unbuilt(
-                    file,
-                    id,
-                    format!(
-                        "the section of {} carries no component: {e}",
-                        pair_names(sa, sb)
-                    ),
-                    SECTION_LANE,
-                ),
-            },
+            Err(e) => uncarried(file, id, &pair_names(sa, sb), &e),
             Ok(carried) => {
                 // The printed middle proved past the file's band from every
                 // component: the file's statements are no description there.
@@ -5344,6 +5353,38 @@ mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
 
+    /// **A trace's width decided zero is the build's escalation**, as one
+    /// in the band is, with the tolerance as its way out, and no
+    /// construction not written.
+    #[test]
+    fn a_collapsed_arm_on_a_section_is_an_escalation() {
+        use geom_brep::{CarryError, CarryRefusal, SsiError};
+        let file = FileBand::new(1e-7, geom_core::Tol::witness()).unwrap();
+        let cause = geom_core::k_stats::decide_positive(
+            geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+            geom_core::Margin::of(5e-10),
+            geom_core::Band::new(1e-9, 1e-8).unwrap(),
+        )
+        .unwrap_err();
+        let arm = SsiError::ArmCollapsed { cause };
+        let marched = march_refused(file, 7, "its section".to_owned(), &arm);
+        let carry = CarryError::Refused(CarryRefusal::March(arm));
+        for said in [marched, uncarried(file, 7, "its cone and its ball", &carry)] {
+            assert!(
+                matches!(
+                    said,
+                    StepImportError::BuildEscalated {
+                        id: 7,
+                        question: BuildQuestion::Meeting,
+                        source,
+                        ..
+                    } if source == cause
+                ),
+                "{said:?}"
+            );
+        }
+    }
+
     /// A bend, and a ball that it crosses along the circle of radius 0.25
     /// about the origin in `z = 0`: as wide as the tube, but for `off`, where
     /// the spine leaves the origin along the ball's tangent.
@@ -6434,10 +6475,10 @@ mod tests {
             panic!("a spline wall")
         };
         let chart = geom_brep::ChartedNurbs::mint;
-        let domain = wall_domain(net, seed, geom_core::Lever::curvature_radius(1.0));
+        let scale = wall_scale(geom_core::Lever::curvature_radius(1.0));
         let branch = match other {
             Surface::Nurbs(b) => {
-                geom_brep::Section::branch_about((net, chart), (b, chart), domain, eps_band, seed)
+                geom_brep::Section::branch_about((net, chart), (b, chart), scale, eps_band, seed)
                     .unwrap()
                     .unwrap()
             }
@@ -6445,7 +6486,7 @@ mod tests {
                 let read = geom_brep::ImplicitSection::read_about(
                     other,
                     (net, chart),
-                    domain,
+                    scale,
                     eps_band,
                     seed,
                 );

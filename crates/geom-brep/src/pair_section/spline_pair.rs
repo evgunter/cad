@@ -245,7 +245,7 @@ fn section_read(
     }
     .ball();
     let reach = ball.center().distance(other.center()) + ball.radius() + other.radius();
-    let domain = super::domain_about(ball.center(), reach, 2.0 * reach);
+    let scale = super::scale_of(2.0 * reach);
     let [na, nb] = &pose.nets;
     // A row the caller hands in that is not a row on a side of each
     // chart is the caller's defect, refused naming it.
@@ -274,7 +274,7 @@ fn section_read(
         cut_corners,
         stands,
     };
-    let reading = crate::ssi::Section::of_known(na, nb, domain, band, known)
+    let reading = crate::ssi::Section::of_known(na, nb, scale, band, known)
         .map_err(super::whole_reading_refused)?
         .on_grid(grid)
         .read_all()

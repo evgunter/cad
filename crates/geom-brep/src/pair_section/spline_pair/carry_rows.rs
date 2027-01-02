@@ -209,8 +209,8 @@ fn two_branches_that_do_not_part_carry_neither() {
     let (Surface::Nurbs(a), Surface::Nurbs(b)) = (wall(1.0), sheet.surface()) else {
         unreachable!("the fixtures are splines")
     };
-    let domain = crate::pair_section::domain_about(pt(0.0, 1.0, 1.0), 8.0, 16.0);
-    let branches = Section::of(&a, &b, domain, band())
+    let scale = crate::pair_section::scale_of(16.0);
+    let branches = Section::of(&a, &b, scale, band())
         .expect("the pair poses")
         .all()
         .expect("the pair reads whole")

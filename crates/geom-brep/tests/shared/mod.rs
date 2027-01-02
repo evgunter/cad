@@ -47,8 +47,7 @@
 //!   - the helpers the review probes keep for their own derivations,
 //!     each with its reason AT the copy: `control` and `tmer` across
 //!     `iso_rectangle_door.rs` / `mesh10r1_probes.rs` /
-//!     `mesh10r2_probes.rs`, `wall_domain` across `m5_pr7_ssi.rs` /
-//!     `review_m5_pr7b_ssi.rs`, `width`/`point_width` across
+//!     `mesh10r2_probes.rs`, `width`/`point_width` across
 //!     `arc_eval_anchor.rs` / `review_arceval_r1_probes.rs`, and
 //!     `cone_dist` across `offa_r1_probes.rs` / `offset_mint.rs`. They
 //!     stay on the reason each copy states — a claim that needs its
