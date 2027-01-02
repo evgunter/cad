@@ -7177,8 +7177,8 @@ mod tests {
     /// and a carrier 5ε off it along its length each fix no root, and the
     /// vertex is free: the table proves the touch, and reads the other two
     /// in the band, which the import decides on as a graze. So does a touch
-    /// at the carrier's end, with a crossing further along. A transverse
-    /// crossing is the root.
+    /// at the carrier's end, with a crossing farther from the printed point. A
+    /// transverse crossing is the root, and is beside a touch farther off.
     ///
     /// Mutants: the spline lane's band reading left an escalation (the
     /// second and third read unsettled, and the import fails); a proved
@@ -7209,8 +7209,8 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let a = 0.1;
-        let read = |carrier: &Curve3<f64>| {
-            let printed = carrier.eval(0.5);
+        let read = |carrier: &Curve3<f64>, at: f64| {
+            let printed = carrier.eval(at);
             root_read(
                 root_on(
                     &plane,
@@ -7222,29 +7222,33 @@ mod tests {
                 || "here".to_owned(),
             )
         };
-        for (name, z) in [
-            ("a touch", &[a, -a, a][..]),
-            // t²(0.6 − t)
-            (
-                "a touch at the start, and a crossing",
-                &[0.0, 0.0, 0.2, -0.4],
-            ),
+        // t²(0.6 − t)
+        let both = &[0.0, 0.0, 0.2, -0.4][..];
+        for (name, z, at) in [
+            ("a touch", &[a, -a, a][..], 0.5),
+            ("a touch at the start, nearer than a crossing", both, 0.2),
             (
                 "two roots 10ε below a touch",
                 &[a - 10.0 * eps, -a - 10.0 * eps, a - 10.0 * eps],
+                0.5,
             ),
-            ("a carrier 5ε off the plane", &[5.0 * eps; 3]),
+            ("a carrier 5ε off the plane", &[5.0 * eps; 3], 0.5),
         ] {
-            let got = read(&spline(z));
+            let got = read(&spline(z), at);
             assert!(
                 matches!(got, RootRead::Decided),
                 "{name}: the vertex is free: {got:?}"
             );
         }
-        let got = read(&spline(&[-a, 0.0, a]));
+        let got = read(&spline(&[-a, 0.0, a]), 0.5);
         assert!(
             matches!(got, RootRead::At(p) if p.z.abs() <= eps && p.x.abs() <= eps),
             "a transverse crossing is the root: {got:?}"
+        );
+        let got = read(&spline(both), 0.5);
+        assert!(
+            matches!(got, RootRead::At(p) if p.z.abs() <= eps && (p.x - 0.2).abs() <= 10.0 * eps),
+            "a crossing nearer than a touch is the root: {got:?}"
         );
     }
 
