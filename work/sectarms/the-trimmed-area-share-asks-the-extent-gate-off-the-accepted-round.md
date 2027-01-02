@@ -2,7 +2,9 @@
 id: the-trimmed-area-share-asks-the-extent-gate-off-the-accepted-round
 kind: issue
 title: The trimmed area share's gate half is unpinned, and the gate is now asked off the accepted round
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-12-21
 ---
 
@@ -26,3 +28,9 @@ The share check asks `props_quad_face_extent` wherever `hi ≤ 3·lo` holds, whe
 The style notes are recorded too:
 - the bare `f64` comparison `hi ≤ 3·lo` (Q7) decides which enclosure the face gets;
 - the factor 3 is an unnamed literal in both the code and the test (Q2).
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+`area_settled` is gone, and both findings with it. The extent gate is asked of
+an accepted round, and where that round's area straddles the gate the area is
+refined first (`quad::Run::ask`).

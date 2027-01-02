@@ -2,11 +2,10 @@
 id: a-measured-area-has-no-width-asked-of-it
 kind: issue
 title: A measured area may be a hundred thousand times too wide, and nothing asks for less or says so
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: H
-blocked_on: [a-claim-on-a-volume-stays-open-on-an-area-that-no-round-narrows]
 ---
 
 
@@ -20,8 +19,11 @@ On an ordinary wall that is about 1.5% (6.346 ± 0.095). On the walls with steep
 weights in that row it is ±1.7e6 m² to ±1.2e12 m² for 6.35, on main and with
 the PR alike, under `Stop::Met`.
 
-The patch lanes read a face's area once a call, by a rule that no later round
-narrows (`AreaRounds::Held`), so going on does not help there.
+That width was not the steep wall's but the flat caps' beside it, whose rims
+are the wall's rational rows: the walk bought no round for them, since a flat
+face's flux about a point of its own plane is exact at once. An area is refined
+on every lane where a question waits on it since `quad/area-refines`, so what
+is left is that no question asks for it.
 
 ## Decided (Ev, PR 11412, 2026-12-26)
 
@@ -35,9 +37,9 @@ reasons are DESIGN `[tolerance.measure]`; the designers' reports are on
 - The quantity in the question's type, so that a sign or a claim on an area
   does not typecheck. An area question carries a width in m² and a budget, and
   answers with its own stop. No new refusal.
-- An area question is ranked, and stops, by the area's width. It waits on
-  `a-claim-on-a-volume-stays-open-on-an-area-that-no-round-narrows`, which
-  makes the area something that the walk refines.
+- An area question is ranked, and stops, by the area's width. The
+  walk refines an area already (`topo::props`, `Waits`); such a question waits
+  on that alone, and on all of it.
 - `SignCertificate::measure` takes the certificate by value, so it answers
   once. Asking for both quantities wants it borrowed, with its rounds kept.
 - The readers: `demos/tour` (its printed area has no width; `cutaway` checks its

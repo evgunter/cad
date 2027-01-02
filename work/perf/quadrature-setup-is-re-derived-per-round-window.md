@@ -192,3 +192,9 @@ whose weights stand still along `v` has no later window at all (`Strips`,
 `props/quad/rational.rs`). What stays is the rest of the set-up: the refined
 nets and the measure quotients on the rectangle lane's composite walls, and
 the chart's grids on the trimmed lane.
+## Since `quad/area-refines` (2026-12-26)
+
+A face's area is held between a walk's entries and read once (`FaceArea`), so
+the area pass is out of the set-up. A read that refines the area still builds
+the net's grids again, and the quotient statement of each knot-span cell that
+it touches, neither of them charged: a prepared face would hold those too.

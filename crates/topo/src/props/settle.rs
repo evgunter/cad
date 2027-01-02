@@ -99,11 +99,14 @@ impl<T: Real> Settle<T> {
 /// questions state a fixed constant instead, for what they spend refining
 /// past that reading. No budget refuses the reading.
 ///
-/// The reading is every measured face's round 0, counted in weighted cell
-/// evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s unit), so it
-/// depends on the geometry and not on how the surface is cut into faces. The
-/// rounds that a ring undecided there takes besides are spent, and are no part
-/// of the unit (`geom_brep::props::quad::RoundWindow::first_enclosure`). At a
+/// The reading is every measured face's round 0 and, of a spline face, the
+/// first reading of its area beside it, which no question is asked without:
+/// counted in weighted cell evaluations
+/// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s unit), so it depends on the
+/// geometry and not on how the surface is cut into faces. The
+/// rounds that a ring undecided there takes besides are no part of the unit
+/// (`geom_brep::props::quad::RoundWindow::first_enclosure`): they are allowed
+/// past the multiple, as the work that no budget refuses. At a
 /// door that reads the surface ([`crate::mass_properties`]) a budget of one
 /// reading reads it and refines nothing. A continuation
 /// ([`crate::SignCertificate::measure`], [`crate::AtRestBody::measure`]) is a

@@ -2,7 +2,9 @@
 id: the-trimmed-area-rule-squares-its-chord-trapezoid-in-rounded-f64
 kind: issue
 title: quad: chord_polygon_area's trapezoid-equals-rectangle step reads um, hu, slope and ell(um) in f64, so a first-order rounding term sits outside the mismatch pad
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-10-22
 priority: P3
 cost: M
@@ -49,3 +51,10 @@ Still holds. `chord_polygon_area`
 (`crates/geom-brep/src/props/quad/trimmed.rs:1291`) reads `slope` at
 `:1315`, and `hu`, `um` and `top` at `:1326`–`1328`, all in f64. The
 `mismatch` pad is at `:1387`.
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+The rule is gone. The area of the region in a cell is read from the chords by
+Green's theorem in intervals throughout (`crates/geom-brep/src/props/quad/area_blocks.rs`, `RegionPart::covered`,
+`mean_height`): a chord's height, its slope and the mean of the clamped height
+are enclosures, and no trapezoid is squared.

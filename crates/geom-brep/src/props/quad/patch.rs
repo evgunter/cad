@@ -9,21 +9,22 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
 use super::area::{
-    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_midpoint_taylor,
-    boundary_chord_perimeter_lo, cut_window, debug_assert_area_gauge,
+    PERIMETER_CHORDS_PER_SPAN, boundary_chord_perimeter_lo, cut_window, debug_assert_area_gauge,
 };
+use super::area_blocks::{AreaSource, Density, DensityGrids, FaceArea};
 use super::cells::{
     advance_block, cell_count, cell_midpoint, knot_aligned_cuts, remainder_cell_u,
     remainder_cell_v, round_cuts, span_cell_cuts,
 };
+use super::ellipse::Rule;
 use super::net::{
     Collapse, GridSlice, PatchGrid, PatchNet, PatchRect, clipped_spans, grid_slice, grid_slice_at,
-    newton_cotes_weights, norm, norm_hi, normal_partials, range_spans, widen,
+    newton_cotes_weights, range_spans, widen,
 };
-use super::rational::rational_patch;
+use super::rational::{rational_patch, rule_area};
 use super::run::{
     Accept, CellLane, CellRead, CellRounds, CellsRun, FaceCutBounds, LaneEnd, LaneRun, LaneStop,
-    RoundWindow, count_cell_rounds, drive_rounds, face_extent,
+    RoundWindow, count_cell_rounds, drive_rounds, face_extent, spend_beside,
 };
 use crate::props::PropsError;
 use crate::props::bracket::pt;
@@ -151,11 +152,8 @@ pub fn nurbs_patch_face<T: Decide>(
 /// (the `S_u·(S_u×S_uv)`-shaped triples vanish identically). Cells
 /// are cut ON the interior knots ([`knot_aligned_cuts`]), so each one
 /// lies inside a single smooth piece and the Taylor remainder is the
-/// whole error there. The area rides the
-/// shared [`area_midpoint_taylor`] rule (midpoint + Lipschitz pad on
-/// the same knot-aligned cells) — sound at every
-/// resolution and O(h), because the +V gate meters `V/A` and needs an
-/// honest denominator. A patch whose weights are not one constant
+/// whole error there. The area is read apart from the rounds, block by
+/// block ([`FaceArea`]). A patch whose weights are not one constant
 /// ([`constant_weight`](geom_core::spline::constant_weight)) routes to the rational arm ([`rational_patch`], M8-3), which certifies the same
 /// two numbers through the quotient statement.
 ///
@@ -175,9 +173,9 @@ pub fn nurbs_patch_face<T: Decide>(
 ///
 /// Over a [`RoundWindow`]: entered and left where the window says.
 ///
-/// The exact per-span arm has no rounds at all: it answers once, at
-/// its floor ([`LaneStop::Floor`]), and a window can neither start
-/// after it nor ask it for a tighter enclosure.
+/// The exact per-span arm's flux has no remainder, so its first round is at
+/// its floor ([`LaneStop::Floor`]) wherever a window starts it, and costs
+/// nothing; its area is read, and read finer, as any other's.
 ///
 /// `pub` for the same reason [`rotational_cut_face_rounds`](super::rotational::rotational_cut_face_rounds) is: its
 /// consumer is `topo`'s `props::quad_lane`, across the crate
@@ -196,17 +194,9 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
     window: RoundWindow,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    nurbs_patch::<T, _>(
-        net,
-        rect,
-        perimeter,
-        boundary_defect,
-        band,
-        |lane| match lane {
-            PatchLane::Cells(lane) => drive_rounds(lane, window, accept),
-            PatchLane::Exact { bounds, gate } => exact_face_rounds(bounds, gate, accept),
-        },
-    )
+    nurbs_patch::<T, _>(net, rect, perimeter, boundary_defect, band, |lane| {
+        drive_rounds(lane, window, accept)
+    })
 }
 
 /// **A face whose one enclosure is all its lane has**, as a lane's
@@ -234,6 +224,7 @@ fn exact_face_rounds(
         first_cost: 0,
         next_cost: 0,
         removable: 0.0,
+        area_removable: 0.0,
         held: None,
     })
 }
@@ -249,7 +240,7 @@ fn exact_face_cells(bounds: FaceCutBounds, perimeter: f64) -> CellsRun {
             next_cost: 0,
         })],
         rest: Interval::zero(),
-        area: Some(bounds.area),
+        area: Some(FaceArea::known(bounds.area)),
         perimeter,
     }
 }
@@ -329,6 +320,12 @@ impl ScrewPatch {
         )
     }
 
+    /// The face's area, which no step narrows.
+    #[must_use]
+    pub fn area(&self) -> FaceArea {
+        FaceArea::known(self.bounds.area)
+    }
+
     /// The face as one cell at its floor.
     #[must_use]
     pub fn cells(&self) -> CellsRun {
@@ -340,8 +337,9 @@ impl ScrewPatch {
 /// `rounds` asks of it ([`CellsRun`]): a walk that spends one budget
 /// over many faces refines the cells whose next round buys the most,
 /// whichever face they lie on. The exact per-span arm has no rounds: it
-/// answers as one cell at its floor. A face's first reading carries its
-/// area ([`CellRounds::read_the_area`]); its extent gate is the caller's to ask
+/// answers as one cell at its floor. A reading of every cell at one round
+/// carries the face's area, which a caller refines apart from the cells
+/// ([`nurbs_patch_face_area`]); its extent gate is the caller's to ask
 /// ([`super::run::cell_face_extent`]), where a resolution is met.
 ///
 /// # Errors
@@ -355,31 +353,56 @@ pub fn nurbs_patch_face_cells<T: Decide>(
     band: Band,
     rounds: CellRounds<'_>,
 ) -> Result<CellsRun, PropsError> {
-    nurbs_patch::<T, _>(
-        net,
-        rect,
-        perimeter,
-        boundary_defect,
-        band,
-        |lane| match lane {
-            PatchLane::Cells(lane) => {
-                let read = (lane.read)(rounds)?;
-                count_cell_rounds(read.cells.iter().flatten().count());
-                Ok(read)
-            }
-            PatchLane::Exact { bounds, .. } => Ok(exact_face_cells(bounds, perimeter)),
-        },
-    )
+    nurbs_patch::<T, _>(net, rect, perimeter, boundary_defect, band, |lane| {
+        let read = (lane.read)(rounds)?;
+        count_cell_rounds(read.cells.iter().flatten().count());
+        Ok(CellsRun {
+            area: match rounds {
+                CellRounds::Every(_) => Some((lane.area)(None)?),
+                CellRounds::Each(_) => None,
+            },
+            ..read
+        })
+    })
 }
 
-/// **A rectangle patch once set up**: its composite cells, or the exact
-/// per-span rule's one answer and the gate it passes on acceptance.
-enum PatchLane<'l> {
-    Cells(&'l CellLane<'l>),
-    Exact {
-        bounds: FaceCutBounds,
-        gate: &'l dyn Fn() -> Result<(), PropsError>,
-    },
+/// **The area of a rectangle face, read on from `held`**: its blocks
+/// `picks` read finer ([`FaceArea::open`]), or all of it afresh where the
+/// face has moved under it.
+///
+/// # Errors
+///
+/// As [`nurbs_patch_face_rounds`], for a net the area rule does not read.
+pub fn nurbs_patch_face_area(
+    net: &PatchNet<'_>,
+    rect: (f64, f64, f64, f64),
+    boundary_defect: f64,
+    held: &FaceArea,
+    picks: &[usize],
+) -> Result<FaceArea, PropsError> {
+    let rect = PatchRect::new(rect)?;
+    let rule = net.is_rational().then(|| Rule::of(net)).flatten();
+    let served = |u, v| {
+        let Some(rule) = &rule else {
+            return (None, 0);
+        };
+        let (area, reads) = rule_area(rule, net, (u, v));
+        (area, rule.work(reads))
+    };
+    if net.is_rational() {
+        net.weights_positive()?;
+    }
+    let grids = DensityGrids::of(net);
+    let source = AreaSource {
+        density: grids.density(net, rect),
+        served: rule.is_some().then_some(&served),
+        region: None,
+        pieces: 0,
+        rest: boundary_defect,
+    };
+    let area = source.refine(held, picks)?;
+    spend_beside(area.spent());
+    Ok(area)
 }
 
 /// [`nurbs_patch_face_rounds`]' setup, then `drive` over the lane it
@@ -391,16 +414,14 @@ fn nurbs_patch<T: Decide, R>(
     perimeter: f64,
     boundary_defect: f64,
     band: Band,
-    drive: impl FnOnce(PatchLane<'_>) -> Result<R, PropsError>,
+    drive: impl FnOnce(&CellLane<'_>) -> Result<R, PropsError>,
 ) -> Result<R, PropsError> {
     let rect = PatchRect::new(rect)?;
     let (u0, u1, v0, v1) = rect.corners();
     // M8-3: the rational patch is the SAME integrand over a polynomial
     // cube (`f = N/w³`), so it takes its own lane rather than refusing.
     if net.is_rational() {
-        return rational_patch::<T, _>(net, rect, perimeter, boundary_defect, band, |lane| {
-            drive(PatchLane::Cells(lane))
-        });
+        return rational_patch::<T, _>(net, rect, perimeter, boundary_defect, band, drive);
     }
     // The derivative grids, built once (mixed partials commute on
     // spline nets exactly).
@@ -479,77 +500,23 @@ fn nurbs_patch<T: Decide, R>(
         out
     };
 
-    // AREA: the shared [`area_midpoint_taylor`] rule (#313's integral
-    // half) with this lane's polynomial integrand `g = |S_u×S_v|` —
-    // the rational lane's rule at `w ≡ 1`, where the quotient pad
-    // collapses to `|∂_d (S_u×S_v)|` exactly. It replaces the plain
-    // per-cell hull rule, which was span-granular and therefore did
-    // not tighten at all: on the standard multi-arc form it returned
-    // `area.lo() == 0` and the face was refused DegenerateFace.
-    // The grids the area pass reads: `S_u`, `S_v` and their partials.
-    let area_grids = [
-        su.as_ref(),
-        sv.as_ref(),
-        suu.as_ref(),
-        suv.as_ref(),
-        svv.as_ref(),
-    ];
-    // The area pass, read only by a read of every cell
-    // ([`CellsRun::area`]): a walk refining some cells keeps the area its
-    // first reading read.
-    let area_of = || {
-        // The pads and the hull of `g`, a span rectangle each.
-        let hulls: Vec<(f64, f64, Interval)> = ends_u
-            .windows(2)
-            .flat_map(|u| {
-                let ou = Collapse::Over(cut_window(u[0], u[1]));
-                let sl = area_grids.map(|g| grid_slice(g, ou));
-                ends_v
-                    .windows(2)
-                    .map(|v| {
-                        let ov = Collapse::Over(cut_window(v[0], v[1]));
-                        let [h_su, h_sv, h_suu, h_suv, h_svv] =
-                            core::array::from_fn(|k| grid_slice_at(sl[k].as_ref(), ov));
-                        let (d_u, d_v) = normal_partials(&h_su, &h_sv, &h_suu, &h_suv, &h_svv);
-                        (norm_hi(d_u), norm_hi(d_v), norm(cross(&h_su, &h_sv)))
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        let mut column: Option<(f64, [Option<GridSlice<'_>>; 2])> = None;
-        let (mut iu, mut iv) = (0usize, 0usize);
-        area_midpoint_taylor(
+    // The area, read apart from the flux's rounds ([`AreaSource`]).
+    let source = AreaSource {
+        density: Density::polynomial(
+            net,
             rect,
-            AREA_CELLS_PER_SPAN,
-            boundary_defect,
-            (knots_u, knots_v),
-            |b| -> Result<AreaCell, PropsError> {
-                // One u collapse per column: the pass walks `u` outermost,
-                // and each column's cells `v` upward.
-                if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
-                    let m = Collapse::At(b.umid);
-                    column = Some((
-                        b.umid,
-                        [grid_slice(area_grids[0], m), grid_slice(area_grids[1], m)],
-                    ));
-                    iv = 0;
-                }
-                let Some((_, sl)) = column.as_ref() else {
-                    unreachable!("the column was just sliced")
-                };
-                let m = Collapse::At(b.vmid);
-                let [at_su, at_sv] = core::array::from_fn(|k| grid_slice_at(sl[k].as_ref(), m));
-                advance_block(&mut iu, b.u.start(), &ends_u);
-                advance_block(&mut iv, b.v.start(), &ends_v);
-                let (g_u, g_v, g_hull) = hulls[iu * nsv + iv];
-                Ok(AreaCell {
-                    g_mid: norm(cross(&at_su, &at_sv)),
-                    g_u,
-                    g_v,
-                    g_hull,
-                })
-            },
-        )
+            [
+                su.as_ref(),
+                sv.as_ref(),
+                suu.as_ref(),
+                suv.as_ref(),
+                svv.as_ref(),
+            ],
+        ),
+        served: None,
+        region: None,
+        pieces: 0,
+        rest: boundary_defect,
     };
 
     let perimeter_lo = || {
@@ -574,10 +541,26 @@ fn nurbs_patch<T: Decide, R>(
         patch_flux_exact(&s, su.as_ref(), sv.as_ref(), kv_u, kv_v, (u0, u1, v0, v1))
     {
         let flux = widen(exact, boundary_defect * p_bound);
-        let area = area_of()?;
-        return drive(PatchLane::Exact {
-            bounds: FaceCutBounds { flux, area },
-            gate: &move || gate(area),
+        // No remainder for a round to remove: one cell, at its floor.
+        let read = |_: CellRounds<'_>| {
+            Ok(CellsRun {
+                cells: vec![Some(CellRead {
+                    round: 0,
+                    flux,
+                    removable: 0.0,
+                    spent: 0,
+                    next_cost: 0,
+                })],
+                rest: Interval::zero(),
+                area: None,
+                perimeter,
+            })
+        };
+        return drive(&CellLane {
+            read: &read,
+            area: &|held| source.read_from(held),
+            cost: &|_| 0,
+            gate: &gate,
         });
     }
 
@@ -660,29 +643,26 @@ fn nurbs_patch<T: Decide, R>(
                 }
             }
         }
-        let area = if rounds.read_the_area() {
-            Some(area_of()?)
-        } else {
-            None
-        };
         Ok(CellsRun {
             cells,
             rest,
-            area,
+            area: None,
             perimeter,
         })
     };
-    drive(PatchLane::Cells(&CellLane {
+    drive(&CellLane {
         read: &read,
+        area: &|held| source.read_from(held),
         cost: &cost,
         gate: &gate,
-    }))
+    })
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::super::net::{RVec3, lines_collapsed_by};
+    use super::super::run::LaneEnd;
     use super::*;
     use crate::props::quad::test_target::{
         CALIBRATING_FACE_WORK, met, patch, raised_in_u, to_target,
@@ -822,7 +802,7 @@ mod tests {
             let face = lines_collapsed_by(|| {
                 let rounds = CellRounds::Every(0);
                 let face = nurbs_patch_face_cells::<f64>(&net, rect, 1e3, 0.0, band, rounds);
-                assert!(face.unwrap().area.unwrap().is_certified());
+                assert!(face.unwrap().area.unwrap().enclosure().is_certified());
             });
             (flux, face)
         };
@@ -833,10 +813,10 @@ mod tests {
         let (flux, face) = cost((across, along), (across, along));
         let at_nodes = across * 10 * 3 * (nv + nv + nv - 1 + along * 10 * 3);
         assert_eq!(flux, at_nodes, "the flux rule");
-        let cells = AREA_CELLS_PER_SPAN;
+        let cells = super::super::area_blocks::AREA_CELLS_PER_SPAN;
         let at_midpoints = across * cells * 3 * (nv + nv - 1 + along * cells * 2);
         // The five partials' hulls over each rectangle, and the net's own.
-        let hulls = across * 15 * (nv + along) + 3 * (across + 3 + 1);
+        let hulls = across * along * 15 * (nv + 1) + 3 * (across + 3 + 1);
         let read = at_nodes + at_midpoints;
         assert!(
             (read..=read + hulls).contains(&face),
@@ -944,7 +924,7 @@ mod tests {
                 whole.flux.width(),
                 by_cells.width(),
                 whole.area.width(),
-                cells.area.unwrap().width(),
+                cells.area.unwrap().enclosure().width(),
             ]
         };
         let defect = 1e-3;

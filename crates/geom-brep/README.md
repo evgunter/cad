@@ -1937,10 +1937,14 @@ means are such as these:
   (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`). It
   is proved again.
 
-**O6 — The area of a spline or fitted wall is as tight as a fixed grid
-makes it.** The enclosure is sound, and no tolerance drives its width.
-This is by decision (Ev): a tighter one is built when a caller needs it
-(`work/quad/purchasable-area-tightness-valve.md`).
+**O6 — The area of a spline or fitted wall is as tight as the question
+that reads it needs.** The enclosure is sound, and its first reading is a
+fixed grid's. A question whose answer waits on the area narrows it, block
+by block where its width lies, as it narrows a volume
+(`src/props/quad/area_blocks.rs`). By decision (Ev), a tighter one is built when
+a caller needs it. *Not yet:* no question asks for the
+area itself, to a width of its own
+(`work/quad/a-measured-area-has-no-width-asked-of-it.md`).
 
 ## Edge descriptions
 

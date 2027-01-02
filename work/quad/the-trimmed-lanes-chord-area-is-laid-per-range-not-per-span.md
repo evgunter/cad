@@ -41,3 +41,12 @@ the Green decomposition, not a constant.
 (2026-12-24) Banded P3: `[tolerance.measure]` asks that a reading not
 depend on how a surface is cut, but the area is a lever and a gauge here,
 so what moves is its width.
+
+## Since `quad/area-refines` (2026-12-26)
+
+The columns from the region's lowest `v` are gone. The area is read over
+blocks that each lie in one knot-span cell (`crates/geom-brep/src/props/quad/area_blocks.rs`), so a tile's blocks lie where
+the whole chart's do. What is left is the first reading's cells: a trimmed
+chart's spans share 64 cells each way between them (`AreaSource::read`), so a
+tile of one span starts with more cells to the span than the whole chart does,
+and starts narrower. Refinement goes on from either alike.

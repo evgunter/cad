@@ -233,8 +233,8 @@ use geom_core::{Band, Bounds, Decide};
 
 use super::RVec3;
 use super::run::{
-    Accept, AreaRounds, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun,
-    RoundWindow, Run, face_extent,
+    Accept, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun, RoundWindow, Run,
+    face_extent,
 };
 use super::wall::WallQ;
 use crate::props::PropsError;
@@ -2316,17 +2316,11 @@ fn entered_rounds<T: Decide>(
             flux,
             area: area.abs_enclosure(),
         };
-        let (stop, accepted) = run.ask(
-            round,
-            bounds,
-            removable + term_rem,
-            AreaRounds::Narrows,
-            accept,
-            || {
+        let (stop, accepted, bounds) =
+            run.ask(round, bounds, removable + term_rem, None, accept, |area| {
                 let perim: f64 = entries.iter().flatten().map(|e| e.length).sum();
-                face_extent::<T>(bounds.area, perim, band)
-            },
-        )?;
+                face_extent::<T>(area, perim, band)
+            })?;
         if let Some(out) = run.ringed(round, stop, accepted, bounds, || match &reading {
             Reading::Cylinder { .. } => {
                 let winds: Vec<bool> = turns.iter().map(|&[k, _]| k != 0).collect();

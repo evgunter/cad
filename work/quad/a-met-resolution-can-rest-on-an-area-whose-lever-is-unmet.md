@@ -2,7 +2,9 @@
 id: a-met-resolution-can-rest-on-an-area-whose-lever-is-unmet
 kind: issue
 title: A resolution can answer met on an area whose lever is unmet
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-12-23
 priority: P2
 cost: M
@@ -34,3 +36,11 @@ decision (that function's docs), so this is not a local fix.
 `Met` is answered only where the summed area meets the lever, or the
 meter's lever is a certified lower bound, with the pinned widths that
 move listed.
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+By the second of the two ways above, and mostly by PR 10431: the meter divides
+by three times the least area (`mean_boundary_displacement`), so a width is
+never read shorter than it is, however wide the area. What was left is that an
+area too wide kept a met width from being reported. The walk refines the area
+now where that is what the meter waits on (`topo::props`, `resolution_waits`).

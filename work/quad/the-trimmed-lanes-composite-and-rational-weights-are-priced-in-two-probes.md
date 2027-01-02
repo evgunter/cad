@@ -73,3 +73,10 @@ load 1 against the probe's 15.5–17, so the weight 24 prices that wall
 table too.
 
 (2026-12-24) Re-banded P2 to P3, as `the-rotational-lanes-projected-edge-weights-are-borrowed-not-measured` is: a weight that is off spends the budget unevenly, and every enclosure still holds.
+
+## Since `quad/area-refines` (2026-12-26)
+
+`w_trimmed_area` is gone. An area's work is priced by one rule on every spline
+lane, fitted to one probe (`w_area_cell`, `w_area_hull`,
+`props/quad/area_blocks.rs`), so the fourth probe above needs no
+re-measurement. The other three stand.

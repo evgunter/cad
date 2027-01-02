@@ -45,19 +45,22 @@ fn read(net: &PatchNet<'_>, round: usize, on_grid: bool) -> Read {
     let ((u0, u1), (v0, v1)) = (net.knots_u().domain(), net.knots_v().domain());
     let rect = PatchRect::new((u0, u1, v0, v1)).unwrap();
     let band = Band::linear(Tol::witness()).unwrap();
-    let every = |lane: &CellLane<'_>| (lane.read)(CellRounds::Every(round));
-    let run: Result<CellsRun, PropsError> = if on_grid {
+    let every = |lane: &CellLane<'_>| {
+        let run = (lane.read)(CellRounds::Every(round))?;
+        Ok((run, (lane.area)(None)?.enclosure()))
+    };
+    let run: Result<(CellsRun, Interval), PropsError> = if on_grid {
         grid_patch::<f64, _>(net, rect, 1.0, 0.0, band, every)
     } else {
         rational_patch::<f64, _>(net, rect, 1.0, 0.0, band, every)
     };
-    let run = run.unwrap();
+    let (run, area) = run.unwrap();
     Read {
         flux: run
             .cells
             .iter()
             .fold(run.rest, |sum, cell| sum + cell.unwrap().flux),
-        area: run.area.unwrap(),
+        area,
     }
 }
 

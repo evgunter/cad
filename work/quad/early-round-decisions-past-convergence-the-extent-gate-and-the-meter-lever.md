@@ -2,7 +2,9 @@
 id: early-round-decisions-past-convergence-the-extent-gate-and-the-meter-lever
 kind: issue
 title: The face-extent gate and the meter's lever guard decide at a round a later one could answer
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-10-22
 priority: P3
 cost: E
@@ -84,3 +86,11 @@ and, through the real torus lane,
 
 Item 2 (`mean_boundary_displacement`'s lever guard) is untouched and
 keeps this item open.
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+Item 2 is fixed by PR 10431: the meter refuses `DegenerateFace` only where the
+area's *upper* end is not above zero, and an area that reaches zero reads as an
+infinite width, which a walk goes on from. It now also refines the area there.
+Item 1's last case, the lanes that held their area for a call, is gone too:
+`Run::ask` refines an area that straddles the gate on every spline lane.

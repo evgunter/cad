@@ -353,6 +353,9 @@ pub(super) struct Cell {
     pub(super) flux_reads: usize,
     /// Its area, `None` where the rule declines it or was not asked.
     pub(super) area: Option<Interval>,
+    /// The readings that its area took past those of its flux, served or
+    /// declined.
+    pub(super) area_reads: usize,
 }
 
 impl Cell {
@@ -363,6 +366,7 @@ impl Cell {
             flux: None,
             flux_reads: 0,
             area: None,
+            area_reads: 0,
         }
     }
 }
@@ -425,6 +429,11 @@ impl<'r> Pieces<'r> {
         let Self { rule, frame, held } = self;
         let HeldPiece { piece, nodes, .. } = &mut held[at];
         nodes.get_or_insert_with(|| rule.nodes(frame, piece))
+    }
+
+    /// The readings taken so far, by whichever quantity.
+    fn reads(&self) -> usize {
+        self.held.iter().filter(|p| p.nodes.is_some()).count()
     }
 
     fn halves(&mut self, at: usize, axis: usize) -> [usize; 2] {
@@ -1072,7 +1081,8 @@ impl Rule {
                     .collect(),
             }
         });
-        let area = if asked.area {
+        let (area, area_reads) = if asked.area {
+            let before = pieces.reads();
             let width = self.width_of_grid(pieces.nodes(0));
             let (tiles, _) = pieces.tile(for_area, |rule, nodes, share| {
                 let read = rule.area(nodes);
@@ -1085,19 +1095,21 @@ impl Rule {
                     Err(greater(read.rest))
                 }
             });
-            tiles.map(|tiles| {
+            let area = tiles.map(|tiles| {
                 tiles
                     .into_iter()
                     .fold(Interval::zero(), |sum, (_, held)| sum + held)
-            })
+            });
+            (area, pieces.reads() - before)
         } else {
-            None
+            (None, 0)
         };
         Cell {
             frame,
             flux: flux.filter(|f| f.sum.is_certified() && f.rest.is_certified()),
             flux_reads,
             area: area.filter(|a| a.is_certified()),
+            area_reads,
         }
     }
 

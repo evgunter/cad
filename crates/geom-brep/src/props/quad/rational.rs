@@ -14,9 +14,9 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
 use super::area::{
-    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_midpoint_taylor,
-    boundary_chord_perimeter_lo, debug_assert_area_gauge,
+    PERIMETER_CHORDS_PER_SPAN, boundary_chord_perimeter_lo, debug_assert_area_gauge,
 };
+use super::area_blocks::{AreaSource, DensityGrids, FaceArea};
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, RefinedNet, SpanCell, advance_block, blocks_of, cell_count,
     cell_locator, cell_midpoint, knot_aligned_cuts, remainder_cell_u, remainder_cell_v,
@@ -102,6 +102,7 @@ impl Ladder {
         [Some(&self.a), self.au.as_ref(), self.av.as_ref()]
     }
 
+    #[cfg(test)]
     /// This ladder's and the weight ladder's slices at one u collapse:
     /// the area column, which reads the weight's derivatives.
     fn column<'g>(&'g self, w: &'g Self, u: Collapse<'_>) -> ColumnSlice<'g> {
@@ -133,6 +134,7 @@ impl ColumnSlice<'_> {
         grid_slice_at(self.w[0].as_ref(), v)[0]
     }
 
+    #[cfg(test)]
     /// The numerator of `S_u×S_v`,
     /// `w·(A_u×A_v) − w_v·(A_u×A) − w_u·(A×A_v)`, which sits over `w³`
     /// ([`rational_patch`] docs), at one v collapse of a column.
@@ -346,9 +348,10 @@ fn read_patch<T: Decide, R>(
     let ends = |k: usize| (spans.0[k / nsv], spans.1[k % nsv]);
     // The grid rules' set-up, the net's own: once a call, for every cell
     // that the rule declines, and never where it declines none.
-    let grid = OnceCell::new();
+    let formed = OnceCell::new();
     let grid = || -> Result<&Grid<'_>, PropsError> {
-        grid.get_or_init(|| Grid::of(net, rect))
+        formed
+            .get_or_init(|| Grid::of(net, rect))
             .as_ref()
             .map_err(Clone::clone)
     };
@@ -365,7 +368,8 @@ fn read_patch<T: Decide, R>(
     let stood: Vec<OnceCell<(Option<Interval>, usize)>> =
         slots().map(|_| OnceCell::new()).collect();
     let fluxes: Vec<OnceCell<Cell>> = slots().map(|_| OnceCell::new()).collect();
-    let areas: Vec<OnceCell<Option<Interval>>> = slots().map(|_| OnceCell::new()).collect();
+    let areas: Vec<OnceCell<(Option<Interval>, usize)>> =
+        slots().map(|_| OnceCell::new()).collect();
     let strip =
         |k: usize| *stood[k].get_or_init(|| strips.as_ref().map_or((None, 0), |s| s.cell(ends(k))));
     let by_rule = |k: usize, asked: Asked| {
@@ -378,7 +382,7 @@ fn read_patch<T: Decide, R>(
             let flux = strip(k).0.is_none();
             let read = by_rule(k, Asked { flux, area });
             if area {
-                let _ = areas[k].set(read.area);
+                let _ = areas[k].set((read.area, read.area_reads));
             }
             read
         })
@@ -400,26 +404,43 @@ fn read_patch<T: Decide, R>(
             }
         })
     };
-    let area_of = || -> Result<Interval, PropsError> {
-        if rule.is_none() {
-            return grid()?.area(rect, boundary_defect);
+    // The area: a cell that the rule serves by the rule, and the blocks of the
+    // rest. What the flux has read is not read again.
+    let grids = OnceCell::new();
+    let area_of = |held: Option<(&FaceArea, &[usize])>| -> Result<FaceArea, PropsError> {
+        let density = grids
+            .get_or_init(|| DensityGrids::of(net))
+            .density(net, rect);
+        let served = |su: Span, sv: Span| {
+            let Some(rule) = &rule else {
+                return (None, 0);
+            };
+            let by = |(area, reads): (Option<Interval>, usize)| (area, rule.work(reads));
+            match slots().find(|&k| ends(k) == (su, sv)) {
+                Some(k) => by(*areas[k].get_or_init(|| {
+                    let (flux, area) = (false, true);
+                    let read = by_rule(k, Asked { flux, area });
+                    (read.area, read.area_reads)
+                })),
+                None => by(rule_area(rule, net, (su, sv))),
+            }
+        };
+        let source = AreaSource {
+            density: match formed.get() {
+                Some(Ok(grid)) => density.measured_by(&grid.measure),
+                _ => density,
+            },
+            served: rule.is_some().then_some(&served),
+            region: None,
+            pieces: 0,
+            rest: boundary_defect,
+        };
+        let area = source.read_from(held)?;
+        if area.enclosure().is_certified() {
+            Ok(area)
+        } else {
+            Err(UNCERTIFIED)
         }
-        let mut sum = Interval::zero();
-        for (k, held) in areas.iter().enumerate() {
-            let own = held.get_or_init(|| {
-                let (flux, area) = (false, true);
-                by_rule(k, Asked { flux, area }).area
-            });
-            sum = sum
-                + match own {
-                    Some(own) => *own,
-                    None => {
-                        let ((a, b), (c, d)) = ends(k);
-                        grid()?.area(PatchRect::new((a, b, c, d))?, 0.0)?
-                    }
-                };
-        }
-        Ok(widen(sum, boundary_defect))
     };
     let read = |rounds: CellRounds<'_>| -> Result<CellsRun, PropsError> {
         let whole = rounds.read_the_area();
@@ -468,7 +489,7 @@ fn read_patch<T: Decide, R>(
         Ok(CellsRun {
             cells,
             rest,
-            area: if whole { Some(area_of()?) } else { None },
+            area: None,
             perimeter,
         })
     };
@@ -491,6 +512,7 @@ fn read_patch<T: Decide, R>(
     };
     drive(&CellLane {
         read: &read,
+        area: &area_of,
         cost: &|round| slots().fold(0, |sum: usize, k| sum.saturating_add(work(k, true, round))),
         gate: &gate,
     })
@@ -789,68 +811,18 @@ impl<'n> Grid<'n> {
         }
         Ok(cells)
     }
+}
 
-    /// **The area over `rect`**, a union of whole span rectangles of the
-    /// set-up's: the shared [`area_midpoint_taylor`] rule with this lane's
-    /// quotient integrand `g = |S_u×S_v|`, its hull the area element's
-    /// norm range and its pad
-    ///
-    /// ```text
-    /// G_d ⊇ sup |∂_d g| ≤ sup |∂_d(S_u×S_v)|
-    /// ```
-    ///
-    /// (`| ∂_d |c| | ≤ |∂_d c|` — the magnitude is 1-Lipschitz), both
-    /// read off the statement on the hull block holding the cell: a bound
-    /// over a superset holds on every sub-cell, and one reading per block
-    /// rather than per cell keeps the statement's restrictions off the
-    /// area grid's cell count.
-    ///
-    /// # Errors
-    ///
-    /// An area that does not certify, or a hull with no reading.
-    fn area(&self, rect: PatchRect, boundary_defect: f64) -> Result<Interval, PropsError> {
-        let (u0, u1, v0, v1) = rect.corners();
-        let on_u = blocks_of(&self.edges.0, (u0, u1));
-        let on_v = blocks_of(&self.edges.1, (v0, v1));
-        let bounds = (self.measure)
-            .area_bounds(&self.blocks.0[on_u.clone()], &self.blocks.1[on_v.clone()])?;
-        // One u collapse per area column: the pass walks `u` outermost,
-        // and each column's cells `v` upward, so the blocks advance in
-        // step.
-        let mut column: Option<(f64, ColumnSlice<'_>)> = None;
-        let (mut bu, mut bv) = (on_u.start, on_v.start);
-        let area = area_midpoint_taylor(
-            rect,
-            AREA_CELLS_PER_SPAN,
-            boundary_defect,
-            self.knots(),
-            |b| -> Result<AreaCell, PropsError> {
-                if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
-                    column = Some((b.umid, self.a.column(&self.w, Collapse::At(b.umid))));
-                    bv = on_v.start;
-                }
-                let Some((_, sl)) = column.as_ref() else {
-                    unreachable!("the column was just sliced")
-                };
-                let vm = Collapse::At(b.vmid);
-                let g_mid = norm(sl.cross_num(vm)) / sl.weight(vm).powi(3);
-                advance_block(&mut bu, b.u.start(), &self.edges.0);
-                advance_block(&mut bv, b.v.start(), &self.edges.1);
-                let (g_u, g_v, g_hull) = bounds[(bu - on_u.start) * on_v.len() + bv - on_v.start];
-                Ok(AreaCell {
-                    g_mid,
-                    g_u,
-                    g_v,
-                    g_hull,
-                })
-            },
-        )?;
-        if area.is_certified() {
-            Ok(area)
-        } else {
-            Err(UNCERTIFIED)
-        }
-    }
+/// The area of the cell `su × sv` of `net` by `rule`, `None` where it declines
+/// it, and the readings that it took.
+pub(super) fn rule_area(
+    rule: &Rule,
+    net: &PatchNet<'_>,
+    (su, sv): (Span, Span),
+) -> (Option<Interval>, usize) {
+    let (flux, area) = (false, true);
+    let read = rule.cell(net, su, sv, Asked { flux, area });
+    (read.area, read.area_reads)
 }
 
 #[cfg(test)]
@@ -1717,7 +1689,7 @@ mod tests {
     }
 
     /// **A face's area is read once in a call**, whatever its rounds, and
-    /// again only where a reading asks for it. The quarter torus, whose
+    /// not where a reading keeps the one held. The quarter torus, whose
     /// weights vary both ways, raised past the high-order rule
     /// ([`raised_in_u`]) and run through four rounds.
     #[test]
@@ -1740,11 +1712,11 @@ mod tests {
             })
             .unwrap();
         });
-        assert_eq!((rounds, read), (4, 1));
+        assert!(rounds == 4 && read > 0, "{rounds} rounds, {read} bounds");
+        // Once over four rounds reads what one round's reading reads.
         for (rounds, areas) in [
-            (CellRounds::Every(1), 1),
+            (CellRounds::Every(1), read),
             (CellRounds::Each(&[Some(1)]), 0),
-            (CellRounds::Again(&[Some(1)]), 1),
         ] {
             let mut run = None;
             let read = areas_bounded_by(|| {
@@ -1753,7 +1725,7 @@ mod tests {
                 ));
             });
             let area = run.unwrap().unwrap().area;
-            assert_eq!((read, area.is_some()), (areas, areas == 1), "{rounds:?}");
+            assert_eq!((read, area.is_some()), (areas, areas > 0), "{rounds:?}");
         }
     }
 

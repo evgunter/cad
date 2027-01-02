@@ -19,9 +19,7 @@ use super::carried::{Carried, Image, Round};
 use super::{Stretch, unbuilt, whole_mean, with_vertices};
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid, pt};
 use crate::props::quad::spheroid_rim::{Wave, integral};
-use crate::props::quad::{
-    Accept, AreaRounds, FaceCutBounds, LaneRun, RoundWindow, Run, face_extent,
-};
+use crate::props::quad::{Accept, FaceCutBounds, LaneRun, RoundWindow, Run, face_extent};
 use crate::props::taylor::SETTLED;
 use crate::props::trig::{rotate, spread_cos, spread_sin, trig_at};
 use crate::props::{LoopEdge, PropsError, loops_anchor};
@@ -283,7 +281,7 @@ pub fn spheroid_face_rounds<T: Decide>(
     let bounds = FaceCutBounds { flux, area };
 
     let round = run.first();
-    let (stop, accepted) = run.ask(round, bounds, 0.0, AreaRounds::Held, accept, || {
+    let (stop, accepted, bounds) = run.ask(round, bounds, 0.0, None, accept, |area| {
         face_extent::<T>(area, hi_or_refuse(perimeter), band)
     })?;
     run.exit(round, stop, accepted, bounds)

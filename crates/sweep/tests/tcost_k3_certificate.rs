@@ -743,6 +743,67 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
     }
 }
 
+/// **PARTS: a resolution asked in parts is the resolution asked whole.** Every
+/// body is measured to one resolution outright, and again after a sign, after
+/// each coarser resolution alone and after three in turn, all on one
+/// certificate: the same work refining in all, the same stop and the same bits.
+/// So what a walk refines next follows from the faces as they stand, and not
+/// from which question left them there or what reading them cost.
+///
+/// Red where a batch is sized by what its question has spent: the whole walk
+/// has spent its reading before its first batch, and a continuation nothing.
+#[test]
+fn a_resolution_asked_in_parts_is_the_resolution_asked_whole() {
+    use topo::test_support::asked_in_turn;
+    let tol = Tol::witness();
+    let unit = split_unit(tol.get().eps);
+    let resolution = |coarser: f64| topo::test_support::resolution(coarser * 1024.0 * unit);
+    let sign = topo::Settle::Sign {
+        name: geom_core::test_support::StandIn::Reading.erased(),
+    }
+    .within(topo::test_support::pinned_budget());
+    let prism = |s: f64, dx: f64| arc_prism_at(s * unit, dx);
+    for (label, body) in [
+        (
+            "one far finer",
+            grafted(&[prism(1.0e5, 0.0), prism(FINE, 3.0)]),
+        ),
+        (
+            "two alike",
+            grafted(&[prism(1.0e8, 0.0), prism(1.3e8, 4.0)]),
+        ),
+        ("one alone", prism(FINE, 0.0)),
+    ] {
+        let asked = |questions: &[topo::Question<f64>]| {
+            let (stop, props, refined) =
+                asked_in_turn(&body, tol, questions).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            (stop, bits(&props), refined)
+        };
+        let whole = asked(&[resolution(1.0)]);
+        let mut between = 0;
+        for first in [
+            vec![sign],
+            vec![resolution(1e4)],
+            vec![resolution(30.0)],
+            vec![resolution(4.0)],
+            vec![resolution(1.5)],
+            vec![resolution(1e3), resolution(10.0), resolution(2.0)],
+        ] {
+            let refined = asked(&first).2;
+            between += usize::from(0 < refined && refined < whole.2);
+            let mut parts = first;
+            parts.push(resolution(1.0));
+            assert_eq!(
+                asked(&parts),
+                whole,
+                "PARTS {label}: {} questions, {refined} of the work before the last",
+                parts.len()
+            );
+        }
+        assert!(between > 0, "PARTS {label}: no question stops part way");
+    }
+}
+
 /// **PLANTED** — no gate is weakened: the class that refuses a planted
 /// body is the planted one, through every tier-3 door.
 ///

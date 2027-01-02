@@ -2,7 +2,9 @@
 id: the-area-pass-never-refines-beside-a-converged-volume
 kind: issue
 title: The rational patch lane's area pass is fixed-resolution and never refines, so a face reported converged on its volume carries a percent-wide area
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-10-21
 priority: P2
 cost: M
@@ -47,3 +49,11 @@ region at more pieces while the meter's lever is unmet. What is left there
 is `trimmed-area-climb-does-not-refine-the-cells-that-carry-the-width` and
 `a-met-resolution-can-rest-on-an-area-whose-lever-is-unmet`. This row is
 the rectangle lanes' (`nurbs_patch_face_rounds`, `rational_patch_face`).
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+Every spline lane reads an area as blocks that a walk can refine one by one
+(`crates/geom-brep/src/props/quad/area_blocks.rs`, `FaceArea`). A question that waits on the area refines it, and one that
+does not leaves it as first read. The label half is ruled (PR 11412): a
+question's answer holds the one quantity that it asked for, which
+`a-measured-area-has-no-width-asked-of-it` builds.

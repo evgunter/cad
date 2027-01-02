@@ -1215,9 +1215,9 @@ fn a_pinched_oval_read_a_round_at_a_time_reads_wide_not_undecided() {
 /// the real lane.** The pinched oval's round-0 area (above) reaches
 /// below the extent band and well above it. A caller that takes every
 /// round is sent back from round 0 by the extent gate, and the lane
-/// refines to a round whose area clears the band, accepted there. The
-/// lane reads `AreaRounds::Narrows`; red with it flipped to `Held`,
-/// where round 0's straddle is the call's end.
+/// refines to a round whose area clears the band, accepted there: this
+/// lane's rounds narrow its area, so a straddle is a round to pass and
+/// not the call's end.
 #[test]
 fn a_straddling_round_zero_extent_refines_to_a_measured_face() {
     let band = Band::linear(Tol::witness()).unwrap();

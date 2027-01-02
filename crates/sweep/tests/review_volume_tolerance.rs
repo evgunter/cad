@@ -105,7 +105,9 @@ fn an_eighth_of_the_change_under_what_it_was_told_the_claim_does_not_hold() {
 }
 
 /// **Where the budget ends the sharpening, the claim restated under that
-/// same budget holds with what it was told.**
+/// same budget holds with what it was told.** The budget is the least that
+/// says the claim is undetermined, found by raising it from one reading, so
+/// it ends before the bracket is sharp whatever a reading or a round costs.
 #[test]
 fn told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget() {
     let (body, volume) = grid_bar(1e5, 5e5);
@@ -120,7 +122,7 @@ fn told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget() {
         other => panic!("undetermined: {other:?}"),
     };
     println!(
-        "bracket {:.4} of the change; told {least:e}",
+        "{budget:?}: bracket {:.4} of the change; told {least:e}",
         width / change
     );
     assert!(width > change / 8.0, "the budget ended first");

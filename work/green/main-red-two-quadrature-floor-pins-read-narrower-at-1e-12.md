@@ -28,3 +28,13 @@ digit and changes nothing in the quadrature.
 
 A third row of the file is red there too, at `CAD_TOLERANCE_EPS=1.37e-12` on main at `a1af15a715a` (2026-12-25), and reads
 wider than its pin: `probe_quarter_torus`, 2.5900780201102973e-8 against 2.47593377735e-8. It stops sound at the work wall.
+
+**2026-12-26** (`quad/area-refines`): at `CAD_TOLERANCE_EPS=1.37e-12` all three
+rows read narrower with that branch than on its main (`4570df53a`), since the
+least area that the width is divided by is greater, and are red on both.
+
+| carrier | pin | main | the branch |
+|---|---|---|---|
+| huge-cylinder | 3.298e-8 | 2.184e-8 | 2.160e-8 |
+| sphere-octant | 5.794e-8 | 1.597e-8 | 1.543e-8 |
+| quarter-torus | 2.476e-8 | 2.590e-8 | 2.529e-8 |

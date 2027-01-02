@@ -86,14 +86,14 @@ const CORPUS_EPS: f64 = 1e-9;
 // `KERNEL_QUESTION_WORK`) where no floor stops it first.
 
 /// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, 4.36e-5 m³
-/// of flux, at the least area that the area pass's 32 cells a span enclose:
-/// `[0.238, 11.5]` m².
-const HYPAR_FLOOR: f64 = 6.104_244_289_052e-5;
+/// of flux, at the least area of the first reading, `0.32` m² for a true `1.28`.
+const HYPAR_FLOOR: f64 = 4.549_499_870_713e-5;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see
 /// the row for why). Round 8's own width, 2.98e16 m³ of flux, at the least
-/// area enclosed: `[3.98e-6, 1.25e11]` m².
-const SQUARE_FLOOR: f64 = 2.493_670_766_062e21;
+/// area of the first reading, `4.5e-6` m² for a true 1. A walk refines the area
+/// where that is what it waits on, and this door reads it once.
+const SQUARE_FLOOR: f64 = 2.209_251_819_637e21;
 
 // The carriers whose weights move both ways and that meet the target at every
 // ε the repo runs have no refusal to pin: each is pinned at the width of its

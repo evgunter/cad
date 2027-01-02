@@ -44,8 +44,9 @@
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),
 //! [`cells`] (the composite's cells and the rational lane's hull
-//! blocks) and [`area`] ([`area_midpoint_taylor`](area::area_midpoint_taylor),
-//! the area rule both rectangle lanes share).
+//! blocks), [`area_blocks`] (the area of a spline face, which the
+//! rectangle lanes and the trimmed one read by one rule, block by block)
+//! and [`area`] (the rectangle lanes' area gauge).
 //!
 //! # When a lane stops
 //!
@@ -75,6 +76,7 @@
 //! a whole patch in one Newton–Cotes pass, at its floor.
 
 mod area;
+mod area_blocks;
 mod cells;
 mod cover;
 mod ellipse;
@@ -93,6 +95,7 @@ mod trimmed;
 mod wall;
 
 pub use area::boundary_chord_perimeter_lo;
+pub use area_blocks::{EndsMove, FaceArea};
 
 pub use super::trig::trig_at_limit;
 pub use cover::{FaceInCover, KeepsTo, face_in_cover, laps_home, trim_in_cover};
@@ -100,7 +103,9 @@ pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
 #[cfg(any(test, feature = "test-support"))]
 pub use patch::nurbs_patch_face;
-pub use patch::{ScrewPatch, nurbs_patch_face_cells, nurbs_patch_face_rounds};
+pub use patch::{
+    ScrewPatch, nurbs_patch_face_area, nurbs_patch_face_cells, nurbs_patch_face_rounds,
+};
 pub use rotational::{
     ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
     RegionClaimQ, RegionMemberQ, RotationalChartQ, RotationalFaceQ, SpiricWallQ, TrimEdgeQ,
@@ -113,11 +118,13 @@ pub use rotational::{LaneWork, lane_work_by};
 pub use run::rounds_run_by;
 pub use run::{
     Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldFace,
-    KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
-    mean_boundary_displacement, narrower, work_spent_by, yield_rank,
+    KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, at_floor, batch_end,
+    cell_face_extent, mean_boundary_displacement, narrower, refinable, work_spent_by, yield_rank,
 };
-pub(super) use run::{AreaRounds, EDGE_INIT_PIECES, Run, face_extent};
-pub use trimmed::{TrimChord, TrimPiece, trimmed_lane_reads, trimmed_patch_face_rounds};
+pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
+pub use trimmed::{
+    TrimChord, TrimPiece, trimmed_lane_reads, trimmed_patch_face_area, trimmed_patch_face_rounds,
+};
 
 /// Test vocabulary for the lanes' callers in this crate.
 #[cfg(test)]
