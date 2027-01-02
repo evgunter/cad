@@ -1035,10 +1035,12 @@ fn a_block_on_a_long_plate_a_few_tolerances_out_of_true_refuses() {
 
 /// **Two long bars turned about their length are a seat, however far off a
 /// ball round both would put their planes**: no point of either's face is
-/// past one tolerance of the other. The same two with 20 tolerances between
-/// them are joined.
+/// past one tolerance of the other. So the faces are one, a cut unites the
+/// two as its tool and takes what they fill, and a union that would join two
+/// pieces of its operand refuses. The same two with 20 tolerances between
+/// them are joined by either.
 #[test]
-fn a_long_bar_turned_a_few_tolerances_on_another_refuses() {
+fn a_long_bar_turned_a_few_tolerances_on_another_is_a_seat() {
     let e = tol().eps();
     let wide = (-9.0, 9.0);
     let target = finished(brick::<f64>(wide, wide, wide, tol()));
@@ -1072,16 +1074,23 @@ fn a_long_bar_turned_a_few_tolerances_on_another_refuses() {
         ]
     };
     for k in [15.0, 20.0] {
-        for (what, answer) in ops(&two(k, 0.0)) {
-            let refused = answer.map(|_| ()).unwrap_err();
-            assert!(
-                matches!(
-                    refused.kind(),
-                    BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
-                ),
-                "{what}, {k} tolerances: {refused}"
-            );
-        }
+        let [(_, cut), (_, clamped)] = ops(&two(k, 0.0));
+        let out = built("the cut", cut);
+        assert_eq!(out.solids().count(), 1, "the cut, {k} tolerances");
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+        let (got, left) = (volume(&out), 18.0_f64.powi(3) - 0.8 - 0.624);
+        assert!(
+            (got - left).abs() <= 1e-9 + 20.0 * e,
+            "the cut, {k} tolerances: {got} of {left}"
+        );
+        let refused = clamped.map(|_| ()).unwrap_err();
+        assert!(
+            matches!(
+                refused.kind(),
+                BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
+            ),
+            "the clamp, {k} tolerances: {refused}"
+        );
         for (what, answer) in ops(&two(k, 20.0)) {
             let out = built(what, answer);
             assert_eq!(out.solids().count(), 1, "{what}, {k} tolerances");

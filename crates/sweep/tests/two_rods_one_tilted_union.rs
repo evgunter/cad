@@ -83,8 +83,10 @@ enum Want {
 /// (ten zero bands, the escalate edge), the face-pair door reads the
 /// walls' tilt in band and the curve meeting the face grazes its belly in
 /// band; about y the pierce is a kind the curved lane does not read. At
-/// the least ε the bisector's side (about x) and the material's entry (about
-/// y; at `1e-6`, the bend of the edge that reads it) escalate. `None` at any
+/// the least ε the bisector's side (about x; at `1e-6` the near-tangent
+/// walls see no crossing, and how many sections they have is not certified)
+/// and the material's entry (about y; at `1e-6`, the bend of the edge that
+/// reads it) escalate. `None` at any
 /// other ε: there the row asks only for a body
 /// at the closed form or a typed refusal.
 fn pinned_at_eps(theta: f64, about: About) -> Option<Want> {
@@ -101,7 +103,8 @@ fn pinned_at_eps(theta: f64, about: About) -> Option<Want> {
         (1e-9, 1e-6, About::X) => bisector,
         (1e-9, 1e-6, About::Y) => entry,
         // The least ε the rows run at (`.config/least-eps`).
-        (eps, 1e-6 | 1e-8, About::X) if eps < 1e-11 => bisector,
+        (eps, 1e-8, About::X) if eps < 1e-11 => bisector,
+        (eps, 1e-6, About::X) if eps < 1e-11 => Want::Refuses("FallbackExtentUnsupported"),
         (eps, 1e-8, About::Y) if eps < 1e-11 => entry,
         (eps, 1e-6, About::Y) if eps < 1e-11 => {
             Want::Escalates(geom_brep::ConicBendRead::Bend.erased())
@@ -140,6 +143,9 @@ fn unions_or_refuses(theta: f64, about: About) {
                     topo::BooleanError::Escalated(diag) => Want::Escalates(diag.predicate),
                     topo::BooleanError::CurvedPierceUnsupported { .. } => {
                         Want::Refuses("CurvedPierceUnsupported")
+                    }
+                    topo::BooleanError::FallbackExtentUnsupported { .. } => {
+                        Want::Refuses("FallbackExtentUnsupported")
                     }
                     _ => Want::Refuses("another refusal"),
                 })

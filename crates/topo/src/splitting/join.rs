@@ -665,25 +665,15 @@ fn line_pairs<T: geom_brep::ScalarLanes>(
         }
     })?;
     let against = red.plane.surface();
-    match geom_brep::claim::all_points_as(
-        &region,
-        &against,
+    let (whole, known) = (
         [SplitJoinRead::FaceLine, SplitJoinRead::FaceLineFloor],
-        band,
-    ) {
+        SplitJoinRead::FaceLineClear,
+    );
+    match geom_brep::claim::all_points_unless_known_as(&region, &against, (whole, known), band) {
         Ok(geom_brep::claim::All::Zero(_)) => return Ok(Vec::new()),
         Ok(geom_brep::claim::All::Nonzero(_)) => {}
         Err(geom_brep::claim::AllRefused::InBand(diag)) => {
-            let clear = region.known().iter().find_map(|&point| {
-                geom_brep::claim::some_point_as(
-                    &region,
-                    point,
-                    &against,
-                    SplitJoinRead::FaceLineClear,
-                    band,
-                )
-                .ok()
-            });
+            let clear = geom_brep::claim::known_off_as(&region, &against, known, band).next();
             if clear.is_none() {
                 return Err(JoinError::Escalated { face, diag });
             }

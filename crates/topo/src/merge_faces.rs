@@ -1598,17 +1598,6 @@ pub(crate) const NEIGHBOUR_LEVER: &str = "merge the two faces into one \
                                tilt one to meet at a clear angle along an edge spanning \
                                clearly more than the tolerance";
 
-/// Whether two neighbouring faces meet at an angle: the margin is the
-/// normals' sine over the shared edge's extent, and a definitely positive
-/// one (a clear angle) passes.
-pub(crate) const NEIGHBOUR_BEND: SizedDecision = SizedDecision {
-    lever: NEIGHBOUR_LEVER,
-    size: "bend across their shared edge",
-    passes: SizedPass::Positive,
-    side: RefusedSide::Lever,
-    no_size: None,
-};
-
 /// Whether two neighbouring faces of one operand lie on one plane, as
 /// the maximal-faces gate reads the offset between their planes (F7):
 /// either definite sign passes, a decided zero is a pair the producing
@@ -1653,8 +1642,7 @@ impl MergeDecision {
                 // reads-at: build — both doors that ask it build
                 let built = Reading::Build;
                 match rung {
-                    PlaneRung::Parallel => NEIGHBOUR_BEND.recourse(arm, built),
-                    PlaneRung::Orientation => LeverOnly {
+                    PlaneRung::Parallel | PlaneRung::Orientation => LeverOnly {
                         lever: NEIGHBOUR_LEVER,
                     }
                     .recourse(arm, built),

@@ -1036,6 +1036,7 @@ fn node_chord(
     };
     let leave = Departure {
         dir,
+        back: None,
         datum: Datum::Germ,
     };
     let got = carried_chord_spec(&mut body, band(), face, &mut ctx, (u1, u2), leave);

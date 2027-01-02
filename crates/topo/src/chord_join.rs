@@ -747,7 +747,7 @@ pub enum JoinError {
         /// The band the headings were decided against.
         band: Band,
     },
-    /// A section chord's start could not say which way the section runs
+    /// Neither end of a section chord could say which way the section runs
     /// into the face: the plane lies within the band of tangent to the
     /// wall there, read as the sine between them times the wall's
     /// [`geom_brep::curvature_lever_arm`] (`ChordJoinRead::ArcLeaveSection`
@@ -1298,7 +1298,7 @@ impl JoinError {
             ),
             Self::SectionDepartureGrazes { band, .. } => write!(
                 f,
-                "a section chord's start reads the plane within the band of tangent to \
+                "at a section chord's end the plane reads within the band of tangent to \
                  the wall: its angle to the wall times the wall's radius of curvature \
                  ('topo::ChordJoinRead::ArcLeaveSection', band ({:e}, {:e})). Recourse: cut where the \
                  wall curves less (on a cone, farther from its apex), or tighten the \
@@ -2631,29 +2631,78 @@ pub(crate) struct Departure<T: Real> {
     /// The section's direction at the chord's start, on the value
     /// channel: a chord decides its candidate by it.
     pub(crate) dir: Vec3<T::Value>,
-    /// What `dir` measures.
+    /// The section's direction at the chord's other end, back toward its
+    /// start, which names the same arc.
+    pub(crate) back: Option<Vec3<T::Value>>,
+    /// What the two measure.
     pub(crate) datum: Datum,
+}
+
+impl<T: Real> Departure<T> {
+    /// The chord's other end, as its departure.
+    fn reversed(self) -> Option<Self> {
+        self.back.map(|dir| Self {
+            dir,
+            back: Some(self.dir),
+            datum: self.datum,
+        })
+    }
 }
 
 impl<T: Real> Leave<T> {
     /// The departure at the site of matched half `he`; a half that is
     /// neither is the caller's broken invariant.
     fn from(&self, he: HalfEdgeKey, face: FaceKey) -> Result<Departure<T>, JoinError> {
-        self.at
-            .iter()
-            .find(|(h, _)| *h == he)
-            .map(|&(_, dir)| Departure {
-                dir,
-                datum: self.datum,
-            })
-            .ok_or(JoinError::SectionInvariant {
+        let [(a, leaves_a), (b, leaves_b)] = self.at;
+        let (dir, back) = if a == he {
+            (leaves_a, leaves_b)
+        } else if b == he {
+            (leaves_b, leaves_a)
+        } else {
+            return Err(JoinError::SectionInvariant {
                 face,
                 what: "a chord starts at neither of the halves its departure datum names",
-            })
+            });
+        };
+        Ok(Departure {
+            dir,
+            back: Some(back),
+            datum: self.datum,
+        })
     }
 }
 
-/// Whether the chord `p1 → p2` takes the conic's ccw candidate: the one
+/// **Whether the chord `p1 → p2` takes the conic's ccw candidate**
+/// ([`arc_leaving_as`]), read at its start, and where the section grazes
+/// the wall there, at its other end: the arc that leaves `p1` one way comes
+/// back from `p2` the other. A plane that leans off a long wall is within
+/// the band of tangent at the end where it meets the wall's own ruling, and
+/// crosses it at the other. `p2` is `None` for a whole turn, whose two ends
+/// are one.
+///
+/// # Errors
+///
+/// [`leaves_as`]', and its graze of the start where the other end does not
+/// read clear of one.
+fn chord_runs_ccw<T: Decide>(
+    (face, band): (FaceKey, Band),
+    (conic, wall): (&SectionCurve<T>, &geom::Surface<T>),
+    (p1, p2): (Point3<T>, Option<Point3<T>>),
+    leave: Departure<T>,
+) -> Result<bool, JoinError> {
+    let start = arc_leaving_as(face, band, conic, wall, p1, leave);
+    let (Err(JoinError::SectionDepartureGrazes { .. }), Some(p2), Some(back)) =
+        (&start, p2, leave.reversed())
+    else {
+        return start;
+    };
+    match arc_leaving_as(face, band, conic, wall, p2, back) {
+        Err(JoinError::SectionDepartureGrazes { .. }) => start,
+        back => back.map(|ccw| !ccw),
+    }
+}
+
+/// Whether the chord leaving `p1` takes the conic's ccw candidate: the one
 /// whose tangent at `p1` agrees with `leave`, the section's direction of
 /// departure there ([`leaves_as`]).
 fn arc_leaving_as<T: Decide>(
@@ -3057,7 +3106,7 @@ fn dihedral_sine<T: Decide>(
 /// 2. Orient: of the conic's two arcs from `u1` to `u2`, take the one
 ///    leaving `u1` along `leave`, the section's direction of departure
 ///    there as the lane that paired the chord's ends decided it
-///    ([`Leave`], [`arc_leaving_as`]). Which arc lies in the face is the
+///    ([`Leave`], [`chord_runs_ccw`]). Which arc lies in the face is the
 ///    pairing's answer; the chord does not ask the face again. An
 ///    open conic has one arc between two points, and reads no `leave`:
 ///    a chord on it from a vertex to itself or to a copy of its site is
@@ -3277,9 +3326,9 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     let p1 = body.resolve_vertex_point(u1, Proven);
     let (in_plane, ends, (carrier, t_start, t_end)) = match section {
         ChordSection::Closed(conic) => {
-            let ccw = arc_leaving_as(face, band, &conic, &wall, p1, leave)?;
-            let (in_plane, ends) = (conic.in_plane(), section_end_reading(&conic));
             let far = far_end(body, face, (u1, u2))?;
+            let ccw = chord_runs_ccw((face, band), (&conic, &wall), (p1, far), leave)?;
+            let (in_plane, ends) = (conic.in_plane(), section_end_reading(&conic));
             (in_plane, ends, chord_arc(conic, face, p1, far, ccw)?)
         }
         ChordSection::Open(section) => {
@@ -3749,7 +3798,7 @@ pub(crate) struct WallSection<T: Real> {
 /// divided face IS the germ plane, and the section conic comes from the
 /// C5 table against the partner wall (by value, from the other
 /// operand). The arc is the one the germ's direction names
-/// ([`arc_leaving_as`]), the same datum the wall side's chord reads, so
+/// ([`chord_runs_ccw`]), the same datum the wall side's chord reads, so
 /// both operands' chords of one polygon side are one geometric arc —
 /// which is what keeps the zip's seams antiparallel-congruent.
 #[allow(clippy::too_many_arguments)]
@@ -3845,10 +3894,10 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
         )?,
     };
     let p1 = body.resolve_vertex_point(u1, Proven);
-    let ccw = arc_leaving_as(face, band, &conic, wall, p1, leave)?;
+    let far = far_end(body, face, (u1, u2))?;
+    let ccw = chord_runs_ccw((face, band), (&conic, wall), (p1, far), leave)?;
     let ends = section_end_reading(&conic);
-    let (carrier, t_start, t_end) =
-        chord_arc(conic, face, p1, far_end(body, face, (u1, u2))?, ccw)?;
+    let (carrier, t_start, t_end) = chord_arc(conic, face, p1, far, ccw)?;
     // The aux WALL surface in this body (honest full copy of the
     // mate's wall; minted once per germ wall face, caller-cached).
     let wall_aux = match *partner_key {
@@ -9289,6 +9338,7 @@ mod tests {
         };
         let leave = Departure {
             dir: Vec3::unit_z(),
+            back: None,
             datum: Datum::Germ,
         };
         let got = chord_spec(
@@ -9559,6 +9609,7 @@ mod tests {
     fn spec_leaving(leave: Vec3<f64>) -> Result<Option<EdgeCurveSpec<f64>>, JoinError> {
         let leave = super::Departure {
             dir: leave,
+            back: None,
             datum: super::Datum::Section,
         };
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -10760,6 +10811,7 @@ mod torn_hop_rows {
         let u2 = body.half_edge_end(he).unwrap();
         let leave = Departure {
             dir: Vec3::unit_x(),
+            back: None,
             datum: Datum::Germ,
         };
         let spec = |b: &mut Body<f64>| {
