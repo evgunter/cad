@@ -2206,8 +2206,10 @@ mod line_cone_rows {
                             Ok(Ok(CircleRoots::Certified(found))) => {
                                 let (count, thetas) = (found.count(), found.roots());
                                 certified += 1;
-                                let got: Vec<f64> =
+                                let mut got: Vec<f64> =
                                     thetas[..count].iter().copied().filter(inside).collect();
+                                // The door answers them unordered.
+                                got.sort_by(f64::total_cmp);
                                 assert_eq!(
                                     got.len(),
                                     truth.len(),

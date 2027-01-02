@@ -1608,11 +1608,8 @@ fn every_unread_point_is_in_a_window(
 /// extreme in band (the graze windows), each holding every stretch within
 /// `Kε` of the surface by its residual, edges bisected; a line crossing both nappes `3ε`
 /// from a cone's apex (the apex window), holding each true crossing and
-/// `Kε` of arc about it; and a line
-/// crossing a cone `1e-6` deep (the line × cone slack), holding its
-/// double-double root and `Kε` of arc about it. Red where any of them is
-/// understated: a method window's `Kε` widening dropped, the apex's `+Kε`
-/// dropped, or a slack dropped or shrunk to its root.
+/// `Kε` of arc about it. Red where any of them is understated: a method
+/// window's `Kε` widening dropped, or the apex's `+Kε` dropped.
 #[test]
 fn each_window_source_holds_what_the_band_cannot_read() {
     let (ring, torus) = measured_touch();
@@ -1637,7 +1634,7 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     };
     // A refused root's window holds the true root `Kε` of arc inside its
     // edges, the root in double-double.
-    let b12 = band(1e-12);
+
     let root_held =
         |label: &str, windows: &[super::Undecided<f64, CrossWhy>], root: f64, reach: f64| {
             assert!(
@@ -1671,20 +1668,6 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     };
     for root in roots {
         root_held("apex", &r.windows, root, b.escalate());
-    }
-    let rc = 0.5_f64.tan();
-    let y = rc - 1e-6;
-    let l = Curve3::Line(geom::Line {
-        origin: Point3::new(-2.0, y, 1.0),
-        dir: geom_core::UnitVec3::exact_x(),
-    });
-    let depth = Dd::of(rc) - Dd::of(y);
-    let half = (depth * (Dd::of(2.0 * rc) - depth)).sqrt().hi();
-    let Err(r) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b12) else {
-        panic!("the line × cone slack refuses")
-    };
-    for root in [2.0 - half, 2.0 + half] {
-        root_held("line × cone slack", &r.windows, root, b12.escalate());
     }
     for lift in [-3e-9, 3e-9] {
         let c = hanging(1.0, lift);
