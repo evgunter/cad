@@ -1054,6 +1054,35 @@ fn a_circle_standing_off_its_carrier_far_out_holds_its_closed_form() {
     );
 }
 
+/// **A sphere's chart term keeps its pad** too: the face of
+/// [`a_circle_standing_off_its_carrier_far_out_holds_its_closed_form`]
+/// keeps every bit of the enclosures that it had before a torus face read its
+/// strip (`[geom-brep.face-anchored.strip]`).
+#[test]
+fn a_spheres_face_off_its_circle_reads_as_it_did_before_the_toruss_strip() {
+    let ball = Ball::tilted(Point3::new(1e3, -1e3, 5e2), 1.3);
+    let image = SphereEdge {
+        env: Some(ball.r * 1e-5 * (1.0 + 1e-9)),
+        ..tilted(ball, (1.0, 0.2), 0.5 + 1e-5, false)
+    };
+    let face = sphere_face(ball, true, &[vec![image]], Point3::origin(), Name::Own).unwrap();
+    let got = rotational_cut_face_rounds::<f64>(
+        &face,
+        Band::linear_at(Tol::witness(), 1e-9).unwrap(),
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        &mut to_target(1e-9),
+    )
+    .unwrap()
+    .bounds;
+    assert_eq!(
+        [got.flux, got.area].map(|x| [x.lo(), x.hi()]),
+        [
+            [1166.9561015320662, 1167.728264876412],
+            [19.93712870858887, 19.937302395655927]
+        ]
+    );
+}
+
 /// Holds its closed forms under both names, or refuses typed, never a
 /// wrong enclosure; whether it held under both.
 fn holds_or_refuses(

@@ -8277,11 +8277,18 @@ fn torus_loop<T: Decide>(
                 let (one, curved, versine) = along(sums, du, ends.ways());
 
                 let w = circle.centre - center;
-                let normal = pick(-circle.normal.dot(axis), circle.normal, -circle.normal);
                 let aside = w - axis * w.dot(axis);
+                let normal = pick(-circle.normal.dot(axis), circle.normal, -circle.normal);
+                // What its normal leans by: read as the difference it is, so
+                // that a rim's rounding is its own lean's and not a unit
+                // vector's, which a short rim on a large torus levers.
+                let lean = normal - axis;
+                let chord = circle.arms.1 - circle.arms.0;
                 // `∫p·ê du`: how far its centre's offset `p` carries it out
-                // from the axis, along its own `ê`, over its turn.
-                let swung = axis.dot(aside.cross(circle.arms.1 - circle.arms.0));
+                // from the axis, along its own `ê`, over its turn; and
+                // `∫(z − z_c) du`, how far its lean lifts it.
+                let swung = axis.dot(aside.cross(chord));
+                let lifted = circle.radius * chord.dot(lean.cross(axis));
                 let feet = RimFeet::of(
                     axis,
                     normal,
@@ -8293,10 +8300,10 @@ fn torus_loop<T: Decide>(
                 let wide = (x1.powi(2) + y1.powi(2)).sqrt();
                 let (cos_v, sin_v) = (x1 / wide, y1 / wide);
                 let off = stand + (*reach * (x + x1) + *rise * (y + y1)) / (wide + tube);
-                let lifted = feet.lifted();
                 let outward = swung + off * cos_v * du;
                 let upward = lifted + off * sin_v * du;
-                let tipped = lifted_past_cos(axis, e, circle, &feet, rim.du);
+                let (front, ahead) = lifted_past_cos(axis, e, lean, circle, rim.du);
+                let tipped = front.select_le_zero(lifted - feet.lifted_cos(axis, e), ahead);
                 let swept = tipped + off * sin_v * versine;
                 let (out, rise) = (minor * sums.out, minor * sums.rise);
                 let here = rho + out;
@@ -8344,29 +8351,27 @@ fn torus_loop<T: Decide>(
     }
 }
 
-/// **`∫(z − z_c)·(1 − cos U) du` of a torus rim**, `z − z_c` what its tip
-/// lifts it by and `U` its azimuth from the unit `e` across `axis`: with `m`
-/// its normal, `z − z_c = −ρ·(m·e·cos U + m·(k × e)·sin U)`, whose primitives
-/// both vanish to the third order in `U`. Where the rim's ends stand on `e`'s
-/// side of the axis and it turns under a half it is read by those, so that
-/// the tip a unit normal's own rounding gives a short rim on a large torus is
-/// weighed by how little the rim sweeps. Elsewhere, where nothing cancels, it
-/// is what [`RimFeet`] reads, `∫(z − z_c) du − ∫(z − z_c)·cos U du`.
+/// **`∫(z − z_c)·(1 − cos U) du` of a torus rim that turns short of a half
+/// before the unit `e`**, `z − z_c` what its tip lifts it by and `U` its
+/// azimuth from `e` across `axis`, after what is positive where it does: both
+/// its ends stand on `e`'s side and it turns under a half. With `lean` its
+/// unit normal less the axis,
+/// `z − z_c = −ρ·(lean·e·cos U + lean·(k × e)·sin U)`, whose primitives both
+/// vanish to the third order in `U`. So a short rim's tip is weighed by how
+/// little the rim sweeps. Elsewhere nothing cancels between the two integrals
+/// that it is the difference of ([`RimFeet::lifted_cos`]).
 fn lifted_past_cos<T: Decide>(
     axis: Vec3<T>,
     e: Vec3<T>,
+    lean: Vec3<T>,
     circle: &StoredRim<T>,
-    feet: &RimFeet<T>,
     du: T,
-) -> T {
+) -> (T, T) {
     let (half, quarter) = (T::from_f64(0.5), T::from_f64(0.25));
     let (c0, s0) = turn_arms(axis, e, circle.arms.0);
     let (c1, s1) = turn_arms(axis, e, circle.arms.1);
     let front = c0.min(c1).min(T::pi() - du.abs());
-    let (along, across) = (
-        circle.normal.dot(e) / circle.normal.dot(axis),
-        circle.normal.dot(axis.cross(e)) / circle.normal.dot(axis),
-    );
+    let (along, across) = (lean.dot(e), lean.dot(axis.cross(e)));
     let swept = |c: T, s: T| {
         // atan2: turn — an end arm's angle from `e`, atan2(cross, dot)
         let u = s.atan2(c);
@@ -8374,9 +8379,7 @@ fn lifted_past_cos<T: Decide>(
         let squares = (u + u).less_sin() * quarter - u.less_sin();
         along * squares + across * vers.powi(2) * half
     };
-    let ahead = circle.radius * (swept(c0, s0) - swept(c1, s1));
-    let past = feet.lifted() - feet.lifted_cos(axis, e);
-    front.select_le_zero(past, ahead)
+    (front, circle.radius * (swept(c0, s0) - swept(c1, s1)))
 }
 
 /// **The corners a torus rim turns between** ([`torus_loop`]): the

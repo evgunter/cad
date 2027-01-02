@@ -159,6 +159,29 @@ fn without_the_chart_term_pad_an_off_surface_carrier_escapes() {
     );
 }
 
+/// **A cylinder's chart term keeps its pad**: the strip that a torus face
+/// reads (`[geom-brep.face-anchored.strip]`) takes the pad off the torus's
+/// alone, and a cylinder's enclosures keep every bit that they had before.
+#[test]
+fn a_cylinders_face_off_its_wall_reads_as_it_did_before_the_toruss_strip() {
+    let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+    let (face, _) = off_surface_face(1e-6, 1e3);
+    let got = met(rotational_cut_face_rounds::<f64>(
+        &face,
+        band,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        &mut to_pad(&face, 1e-11),
+    ))
+    .unwrap();
+    assert_eq!(
+        [got.flux, got.area].map(|x| [x.lo(), x.hi()]),
+        [
+            [0.9942288328915311, 1.0077711681082482],
+            [0.9999955666662301, 1.0000044333335492]
+        ]
+    );
+}
+
 /// The rim `v = vc` over `us` as a rational quadratic on the cylinder of
 /// radius `r·(1 + delta)` about the same axis: a carrier `r·delta` off
 /// the wall everywhere, whose radial projection is the exact rim.
