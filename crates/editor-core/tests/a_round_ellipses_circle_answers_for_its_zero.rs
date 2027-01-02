@@ -139,7 +139,7 @@ fn beside_a_block(lp: LoopProgram<Formula>, spread: f64) -> (ProfileDoc, [VarId;
     let edge = SitedRef::new(stood, fixture::ename(block, edge));
     let gap = MeasurePrimitive::Gap { outer: 0, inner: 1 };
     let (doc, gap) = fixture::measure_node(&doc, gap, vec![wall, edge]);
-    let cap = |end| SitedRef::new(solid, fixture::fname(solid, RoleSeg::Cap(end)));
+    let cap = |end| fixture::cap_ref(&doc, solid, end);
     let caps = vec![cap(CapEnd::Start), cap(CapEnd::End)];
     let tall = MeasurePrimitive::Distance { a: 0, b: 1 };
     let (doc, tall) = fixture::measure_node(&doc, tall, caps);

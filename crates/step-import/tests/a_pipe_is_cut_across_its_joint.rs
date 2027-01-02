@@ -475,7 +475,8 @@ fn a_joint_splits_anywhere_along_it() {
 /// **A square bar swept straight and round a bend is itself again** when it
 /// is cut lengthwise and united with what was cut out: the joints across its
 /// flats, smooth rows of a plane and a cylinder, are cut by the first and
-/// whole after the second. Each reads as a tangent joint of its loop.
+/// whole after the second. The end it leaves the bend by crosses the two
+/// cylinders in rows as well, which are corners. Each reads as a tangent joint of its loop.
 #[test]
 fn a_square_bar_cut_and_united_is_the_bar_again() {
     let square = [(-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)];
@@ -517,7 +518,9 @@ fn a_square_bar_cut_and_united_is_the_bar_again() {
             .filter(|joint| rows.contains(&joint.between))
             .map(|joint| joint.kind)
             .collect();
-        assert_eq!(joints, [topo::LoopJointKind::Tangent; 4], "{order}");
+        let of = |kind| joints.iter().filter(|&&k| k == kind).count();
+        let kinds = [topo::LoopJointKind::Tangent, topo::LoopJointKind::Corner].map(of);
+        assert_eq!(kinds, [4, 4], "{order}: {joints:?}");
     }
 }
 

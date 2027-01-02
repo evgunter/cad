@@ -106,8 +106,9 @@ pub enum CarriedAs<'a> {
     Member(&'a super::role::MemberAt),
     /// Shortened where a blend band's trimline cut it.
     Cut,
-    /// Copied by the node that marks it.
-    Copy,
+    /// A part's, on the copy of the instance that marks it: the name
+    /// under the mark is in the part's ids.
+    OfPart,
 }
 
 /// Read the outermost segment's verdict — the whole classification,
@@ -127,7 +128,7 @@ pub fn origin(seg: &RoleSeg) -> SegOrigin<'_> {
         RoleSeg::OnToolVertex { of } => SegOrigin::Carried(of, CarriedAs::ToolCopy),
         RoleSeg::Member { of, at } => SegOrigin::Carried(of, CarriedAs::Member(at)),
         RoleSeg::BandCut(of) => SegOrigin::Carried(of, CarriedAs::Cut),
-        RoleSeg::Copy(of) => SegOrigin::Carried(of, CarriedAs::Copy),
+        RoleSeg::OfPart(of) => SegOrigin::Carried(of, CarriedAs::OfPart),
 
         // Minted here. The names these carry are the entities the op
         // worked AGAINST — a blend's source edge, a seam's two
@@ -159,6 +160,9 @@ pub fn origin(seg: &RoleSeg) -> SegOrigin<'_> {
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
         | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimStrip(_)
+        | RoleSeg::RimCrossing { .. }
+        | RoleSeg::WallEnd(_)
         // A closed edge's conventional vertex cites that edge, an
         // entity of this node's own body, and is none of it.
         | RoleSeg::ConventionalVertex(_) => SegOrigin::Minted,
@@ -228,7 +232,7 @@ mod tests {
         StableName {
             kind: EntityKind::Face,
             node: EXTRUDE,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
         }
     }
 

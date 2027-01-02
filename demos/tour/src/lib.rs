@@ -83,6 +83,7 @@ pub mod scalar;
 pub mod skinned;
 pub mod snowman;
 pub mod soapdish;
+pub mod springs;
 mod svg;
 pub mod teapot;
 #[cfg(feature = "budget")]
@@ -1075,6 +1076,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!("\n-- a quarter of the torus-walled vessel, hollowed (a spiric in its wall) --");
     visit(&torusvessel::quarter_stop(tol));
+
+    println!("\n-- two square-wire springs (one wire swept along a helix, and along a screw) --");
+    visit(&springs::stop(tol));
 }
 
 /// The certified cells: the plate's tolerance study (M10-6 §6), the
@@ -1095,7 +1099,10 @@ fn certified_cells(tol: Tol) {
 pub fn cli() {
     // The tour is an entry point: it mints the run's tolerance witness
     // once, here, and hands it to every scene it walks.
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let outdir = std::env::args().nth(1).expect(
         "usage: demo-tour <outdir> | demo-tour gallery [dir] | \
                  demo-tour certified | demo-tour die-corpus <file> | \

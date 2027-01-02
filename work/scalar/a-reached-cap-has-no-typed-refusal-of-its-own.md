@@ -6,7 +6,8 @@ status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: H
-blocked_on: [work-is-counted-in-one-unit-where-it-is-done, which-searches-does-no-question-hold]
+blocked_on: [work-is-counted-in-one-unit-where-it-is-done, whether-a-boxs-drive-and-a-range-search-are-one-question-each]
+refs: [which-searches-does-no-question-hold]
 ---
 
 
@@ -1002,3 +1003,22 @@ What is built, in this order:
 5. The gate: no search outside a question.
 
 The size is today's means, and Ev expects that it may have to be raised.
+
+### What the trace gives the units (2026-12-28)
+
+`which-searches-does-no-question-hold` (PR 11996) has the tables. For whoever puts the cap in:
+
+- **Where a question opens.** A section at the door that a caller asks, and not at each march
+  (`Banked::closed_loops` and `march_seeds` go over up to 200,000 seeds). An edge's certificate
+  (`LocusCertificate::of_spline_edge`), with `climb_tube` and `touch_enclosure` in it. An edge's wedge,
+  with its contact cover. The sign of the volume at each solid, and not at `walk_set`. Never at
+  `validate_composed` or `structural_via`.
+- **A blend reads a try that ran out as one that does not build**, and goes on (`answered`,
+  `sweep/src/blend/build.rs`). Step 4 has to reach it.
+- **The size.** At the default ε the dearest answer of the kernel's own is a quarter of the cap. At the
+  least ε, 1.37e-12, two that answer are past it: a wall's fit at 4.71 billion, and the kiss body's
+  embedding at 7.07. A fit costs about √10 more for each decade of ε. *Kept at 4 billion:* sized for
+  the least ε with the same room, it would be some 28 billion, and every hopeless question at every ε
+  would take 12 minutes to say so. A caller at such an ε states a factor of 2, which the refusal
+  offers. Looked at again when the cap goes in, with the sections of finely fitted walls, which
+  are not measured. Those runs must be at 1.37e-12: below it the kernel falls back to 1e-9 in silence.

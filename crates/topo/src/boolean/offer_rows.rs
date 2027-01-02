@@ -1477,7 +1477,7 @@ fn germ_facing(lean: f64) -> Result<(), BooleanError> {
         b_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
         dir,
         branch: geom_brep::SectionPick::Only,
-        foot: None,
+        place: None,
     };
     let (p1, p2) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     let g1 = germ(Vec3::new(lean, 1.0, 0.0).normalize());
@@ -2158,6 +2158,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::NonFiniteSectorChord
         | BooleanErrorKind::UnderflowedSectorChord
         | BooleanErrorKind::TangencyUnsupported
+        | BooleanErrorKind::TouchEndsBesideEdge
         | BooleanErrorKind::RimCuspArmUnbuilt
         | BooleanErrorKind::RimOverlapArmUnbuilt
         | BooleanErrorKind::HeldPierceUnbuilt
@@ -2220,7 +2221,8 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::RecordedEdgeUngluedFace
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
-        | BooleanErrorKind::LineWedges
+        | BooleanErrorKind::FaceCutApart
+        | BooleanErrorKind::CoincidentWedges
         // Its lever names no size: the class's gap is the input's.
         | BooleanErrorKind::ClassUnheld => Vec::new(),
     }

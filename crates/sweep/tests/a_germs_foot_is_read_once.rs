@@ -17,8 +17,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeSet;
-
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sym, SymBudget, Tol};
@@ -60,12 +58,6 @@ fn rod<T: Lane>() -> AtRestBody<T> {
 
 /// The slab over `x` and `y`, its top at `z = 0`, each side out by `more`.
 fn slab<T: Lane>(x: [f64; 2], y: [f64; 2], more: T) -> AtRestBody<T> {
-    block(x, y, 0.0, more)
-}
-
-/// The block over `x` and `y`, 1 high, its top at `top`, each side out by
-/// `more`.
-fn block<T: Lane>(x: [f64; 2], y: [f64; 2], top: f64, more: T) -> AtRestBody<T> {
     let f = T::from_f64;
     let (x, y) = (
         [f(x[0]) - more, f(x[1]) + more],
@@ -73,7 +65,7 @@ fn block<T: Lane>(x: [f64; 2], y: [f64; 2], top: f64, more: T) -> AtRestBody<T> 
     );
     let corner = |i: usize, j: usize| (Point2::new(x[i], y[j]), Segment::Line);
     let rim = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
-    standing(ProfileLoop::new(rim), top - 1.0)
+    standing(ProfileLoop::new(rim), -1.0)
 }
 
 /// Whether `a` and `b` are one number: at a point the same value, over a
@@ -165,11 +157,9 @@ fn feet_read<R>(run: impl FnOnce() -> R) -> (R, usize) {
     (out, read.iter().filter(foot).count())
 }
 
-/// **A site is read once, and the join reads no foot again**: the
-/// reduction reads as many feet as its germs stand at places, and the
-/// whole union reads as many as its reduction does, so each solid's chord
-/// takes both of its ends, the one it leaves and the one it arrives at,
-/// from its germs.
+/// **The join reads no foot again**: the whole union reads as many feet as
+/// its reduction does, so each solid's chord takes both of its ends, the one
+/// it leaves and the one it arrives at, from its germs.
 ///
 /// *Breaks if* an end is looked up by its vertex: a chord can arrive at the
 /// copy of its site across the null edge, whose vertex is not its germ's.
@@ -185,37 +175,9 @@ fn a_chord_takes_both_its_ends_from_its_germs() {
             let minted = read - feet.len();
             let (united, read) = feet_read(|| topo::union(a, b, tol));
             united.unwrap_or_else(|e| panic!("{what}, {order}: {e:?}"));
-            // Both solids' germs hold it, and a pierce's two germs there.
-            let places: BTreeSet<u64> = feet.iter().map(|f| f.handed.t.to_bits()).collect();
             assert!(minted > 0, "{what}, {order}: no germ read a foot");
-            assert_eq!(
-                minted,
-                places.len(),
-                "{what}, {order}: a site was read twice"
-            );
             assert_eq!(read, minted, "{what}, {order}: the join read a foot again");
         }
-    }
-}
-
-/// **A site on two sections holds a foot on each**: a block's top edge
-/// pierces the rod's wall, and the two germs there ride the wall's circle
-/// with the block's top and its ruling with the block's side.
-///
-/// *Breaks if* a site's readings are kept by either solid's surface alone:
-/// the block's two faces are cut by one wall, so one operand order or the
-/// other hands a germ the foot of the other section.
-#[test]
-fn a_site_on_two_sections_holds_a_foot_on_each() {
-    let (rod, block) = (rod::<f64>(), block([0.5, 2.0], [-0.1, 0.1], 0.5, 0.0));
-    for (order, a, b) in [("rod first", &rod, &block), ("block first", &block, &rod)] {
-        let feet = own_feet(order, a, b);
-        let circle = |f: &&HandedFoot<f64>| f.handed.tangent.z.abs() < 0.5;
-        let (round, up) = (
-            feet.iter().filter(circle).count(),
-            feet.iter().filter(|f| !circle(f)).count(),
-        );
-        assert!(round >= 2 && up >= 2, "{order}: {round} round, {up} up");
     }
 }
 

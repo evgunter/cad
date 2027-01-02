@@ -33,7 +33,7 @@ scripted comparison of its constructors against the enum finds 37 of
 `ZipCorrespondence`, `Merge`, `ResultInvalid`,
 `ResultVolumeImplausible`, `VolumeUnmeasured`, `VolumeCorrupt`,
 `VolumeUndecided`, `UnrepresentableResult`, `GraftRecertify`,
-`Pieces`, `Revert`, `LineWedges`. Its `PointInSolidError` rows (through
+`Pieces`, `Revert`, `CoincidentWedges`. Its `PointInSolidError` rows (through
 `BooleanError::Containment`) skip `InsideOut`, which the chains
 census's `separation_reasons` (`crates/editor-core/tests/refusal_concision_chains.rs:6247`) now renders.
 

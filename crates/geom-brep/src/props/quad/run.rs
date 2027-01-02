@@ -390,7 +390,8 @@ pub fn rounds_run_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
 /// [`FLOOR_SHARE`] of the width, [`LaneStop::Wall`] when the next round
 /// would take the call's rounds past its budget, and
 /// [`LaneStop::Refinable`] otherwise. `cost` states a round's work
-/// without running it, so the call answers what the round after its last
+/// without running the round (a lane whose work depends on how it cuts its
+/// cells reads them at round 0 first, once a call), so the call answers what the round after its last
 /// one costs ([`LaneRun::next_cost`]), and a caller resuming the face
 /// admits that round against its own budget.
 pub(in crate::props) struct Run<'c> {
@@ -1189,7 +1190,7 @@ mod tests {
         let rows: [(&str, Cost<'_>, usize); 13] = [
             (
                 "rational composite",
-                &|r| rational::round_cost(unit, bare, r),
+                &|r| rational::grid_cost(((0.0, 1.0), (0.0, 1.0)), bare, r),
                 7,
             ),
             (

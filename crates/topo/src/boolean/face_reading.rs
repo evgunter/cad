@@ -29,7 +29,10 @@
 //!   touch treatment. A touch at an end
 //!   of the span is the end vertex's at its point, but its arc's stretch
 //!   inside the span is the span's: that stretch is read as an inside
-//!   touch's arc is, and only then is the meeting the vertex's. A touch the
+//!   touch's arc is, and only then is the meeting the vertex's. On a closed
+//!   carrier the arc is read on each copy of it a turn either way, so at a
+//!   whole turn's seam, where it runs on past one end into the other, both
+//!   of its sides are read, whichever copy the pose named. A touch the
 //!   face may hold carries its point to the lane's touch treatment: on a
 //!   plane it is split there (the graze net), on a curved face it is the
 //!   typed frontier.
@@ -322,17 +325,43 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                     "a touch's arc is ascending: {arc:?}"
                 );
                 let (a, b) = span.params();
-                let inside = (arc.0.max(a.min(b)), arc.1.min(a.max(b)));
-                // question-mark: which — a touch's arc inside the span: which meeting the face
-                // holds first is the event.
-                // One that does not certify is not certified empty.
-                if matches!(
-                    certified_hi(inside.0).partial_cmp(&certified_hi(inside.1)),
-                    None | Some(core::cmp::Ordering::Less)
-                ) && !window_off_face(y, face, surface, span, inside, band)?
-                {
+                // On a closed carrier the arc a turn either way is the same
+                // points, so each copy's part inside the span is read: at the
+                // seam of a whole turn the arc runs on past one end into the
+                // other, and both of its sides are the span's, whichever
+                // copy the pose named the touch on and wherever the closed
+                // curve starts. On a conic the touch is within half a turn
+                // of the span's middle (`geom_brep::curve_face::Touch::at`),
+                // so on a span of a turn or less these three copies reach
+                // every part of the span the arc holds. On another closed
+                // carrier (a spiric oval, a periodic spline) the pose makes
+                // no such claim, and a copy that misses the span reads
+                // nothing, as the one copy did before.
+                let turn = span
+                    .carrier()
+                    .period()
+                    .map(geom_core::period::Period::length);
+                let copies = turn.map_or(vec![T::zero()], |p| vec![T::zero() - p, T::zero(), p]);
+                let mut held = false;
+                for by in copies {
+                    let inside = ((arc.0 + by).max(a.min(b)), (arc.1 + by).min(a.max(b)));
+                    // question-mark: which — a touch's arc inside the span: which meeting the
+                    // face holds first is the event.
+                    // One that does not certify is not certified empty.
+                    if matches!(
+                        certified_hi(inside.0).partial_cmp(&certified_hi(inside.1)),
+                        None | Some(core::cmp::Ordering::Less)
+                    ) && !window_off_face(y, face, surface, span, inside, band)?
+                    {
+                        held = true;
+                        break;
+                    }
+                }
+                if held {
                     out.push(FaceMeeting::TouchOnFace(None));
-                    break;
+                    // Not the last: a span that starts at a spline's touch
+                    // may cross further on.
+                    continue;
                 }
                 out.push(FaceMeeting::End);
             }
@@ -341,15 +370,18 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 // meeting the face holds first is the event.
                 if !window_off_face(y, face, surface, span, arc, band)? {
                     match store(&m.place) {
-                        // A touch is the pose's closed form: it has no
-                        // other candidate.
+                        // The pose's touch is a closed form, with no other
+                        // candidate; a spline's is closed on adjacent
+                        // parameters, and every point of its arc is within
+                        // the band.
                         Ok(at) => {
                             let (t, p, _) = at.into_parts();
                             out.push(FaceMeeting::TouchOnFace(Some((t, p))));
                         }
                         Err(why) => return Ok(FaceCrossings::Unstored(why)),
                     }
-                    break;
+                    // Not the last: where it stands off the face, a crossing
+                    // after it is the event.
                 }
             }
             (OnSpan::Inside, MeetingKind::Cross) => {
@@ -800,7 +832,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
 /// A meeting at an end of the span is not in the list: the end has it.
 ///
 /// The list needs no entry for an edge the span runs along
-/// (`curve_pair::Meetings::shared`). The two are then within the zero of
+/// (`curve_pair::Meetings::as_one`). The two are then within the zero of
 /// each other wherever they lie beside each other, so the crossing's
 /// point is on the edge, where [`trim_side`] has already answered, or past
 /// an end of the edge, whose vertex the span meets on the way.
@@ -1411,13 +1443,13 @@ pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
 
 /// **Whether a cluster of `span` holds no point of `face`**: by its ball
 /// (`foot`, `radius`) where every boundary member of the face is decided
-/// clear of it ([`ball_off_face`]), and otherwise by the stretch reading
+/// clear of it ([`ball_against_face`]), and otherwise by the stretch reading
 /// over the cluster ([`super::carrier_touch::Walk::read_run`]), which
 /// reads the face's side of the run at its meetings with the boundary.
 ///
 /// # Errors
 ///
-/// [`ball_off_face`]'s and the stretch reading's.
+/// [`ball_against_face`]'s and the stretch reading's.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
 // carrying the bound to call Walk and the edge prune
 pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
@@ -1429,7 +1461,8 @@ pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     match ball_clear_of_boundary(y, face, foot, radius, rho, band) {
-        Ok(true) => ball_off_face(y, face, foot, radius, rho, band),
+        Ok(true) => ball_against_face(y, face, foot, radius, rho, band)
+            .map(|held| held == BallHolds::Nothing),
         // An unread or held run may hold a point of the face, and the
         // caller's own why stands.
         Ok(false) => Ok(super::carrier_touch::Walk::read_run(
@@ -1444,31 +1477,43 @@ pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
     }
 }
 
-/// Whether the ball of `radius` about `foot`, on the carrier, holds no
-/// point of `face` (module docs).
+/// What a ball about a point of a face's carrier holds of the face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BallHolds {
+    /// No point of it.
+    Nothing,
+    /// Its centre, strictly inside the trim.
+    ItsCentre,
+    /// Not said: the boundary reaches the ball, or the centre is not placed.
+    Unsaid,
+}
+
+/// What the ball of `radius` about `foot`, on the carrier, holds of `face`
+/// (module docs).
 ///
 /// The face's boundary is read against the ball before the foot is
-/// placed, by the plane's door on a plane and the curved one elsewhere. The ball's radius is at least `escalate`, so a vertex or
-/// edge the placement could not tell from the foot lies inside it and
-/// answers `false`; the placement is asked only of a foot every member
-/// stands clear of.
+/// placed, by the plane's door on a plane and the curved one elsewhere. The
+/// ball's radius is at least `escalate`, so a vertex or edge the placement
+/// could not tell from the foot lies inside it and leaves it unsaid; the
+/// placement is asked only of a foot every member stands clear of.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
 // carrying the bound to call Walk and the edge prune
-pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
+pub(super) fn ball_against_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     foot: Point3<T>,
     radius: T,
     rho: MedialDistance<T>,
     band: Band,
-) -> Result<bool, BooleanError> {
+) -> Result<BallHolds, BooleanError> {
     if !ball_clear_of_boundary(y, face, foot, radius, rho, band)? {
-        return Ok(false);
+        return Ok(BallHolds::Unsaid);
     }
     // OffCarrier → not clear (the foot is on the carrier by construction).
     let foot = crate::held::Held::constructed(foot, "the foot of the ball on the face's carrier");
     match crate::contain::placement_on_carrier(y, face, foot, band).map(|(at, _, _)| at) {
-        Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(true),
+        Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(BallHolds::Nothing),
+        Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(BallHolds::ItsCentre),
         Ok(_)
         | Err(
             ContainError::EmptyLoop(_)
@@ -1476,7 +1521,7 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
             | ContainError::Curved(_)
             | ContainError::RayExhausted(_)
             | ContainError::Uncrossable(_),
-        ) => Ok(false),
+        ) => Ok(BallHolds::Unsaid),
         // The foot is placed only where every boundary edge's whole
         // carrier (a segment, a circle, an ellipse's annulus) stands
         // clear of a ball of at least `escalate` about it, so the
