@@ -4403,7 +4403,8 @@ class Threaded:
         Those after the first two read the cut body, so a die or a tap that
         is moved off its place, or does not reach, fails one. How deep a tap
         went is read off the tap where it was placed, since a hole through
-        a body keeps no face where the tap stopped."""
+        a body keeps no face where the tap stopped. It says where the tap
+        stands, and nothing of the cut body."""
     def __repr__(self) -> str: ...
 
 class VarDecl:

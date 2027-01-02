@@ -479,6 +479,7 @@ fn centre(face: Operand, axis: Operand) -> Operand {
 /// The others read the cut body, and fail by name where the tool did not cut
 /// what was asked. How deep a tap went is read off the tap where it was
 /// placed, since a hole through a body keeps no face where the tap stopped.
+/// It says where the tap stands, and nothing of the cut body.
 ///
 /// The length and the fit are each read in several places, so each is a
 /// variable: one that is a variable's own read is read as it is, and any

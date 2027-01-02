@@ -2491,7 +2491,8 @@ size, how long the thread is, its clearance on the diameter and whether it is
 in a hole. It writes
 ordinary nodes over formulas of those, and assertions. Two say that the bar
 or the hole has a diameter that the size can be cut in. The others read the
-cut body, and fail where the thread asked for is not on it.
+cut body, and fail where the thread asked for is not on it. The last, for a
+hole, reads where the tap stands, and not the cut body.
 
 ```python
 from pncad import *

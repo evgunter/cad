@@ -10266,6 +10266,10 @@ mod a_thread_is_cut_from_its_size {
     #[test]
     fn a_holes_thread_climbs_to_the_right_from_either_face() {
         if coarse() {
+            test_utils::vacuity::stood_down(
+                "a tapped hole",
+                "which way a hole's thread climbs, or where it runs: its cut is refused at this tolerance",
+            );
             return;
         }
         for cap in [CapEnd::End, CapEnd::Start] {
@@ -10312,6 +10316,10 @@ mod a_thread_is_cut_from_its_size {
     #[test]
     fn a_blind_holes_thread_stops_at_its_length() {
         if coarse() {
+            test_utils::vacuity::stood_down(
+                "a tapped hole",
+                "where the thread of a blind hole stops: its cut is refused at this tolerance",
+            );
             return;
         }
         let (doc, cut) = blind();
