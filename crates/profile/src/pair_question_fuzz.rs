@@ -78,7 +78,7 @@ fn read<T: geom::StoresFoot>(
     band: Band,
 ) -> (String, Recorded) {
     let bracket = Bracket::open();
-    let got = judge_pair(loops, i, j, band);
+    let got = judge_pair(&crate::meeting::Lowered::of(loops), [i, j], band);
     (format!("{got:?}"), bracket.finish())
 }
 
