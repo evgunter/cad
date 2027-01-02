@@ -248,8 +248,7 @@ fn a_region_that_cuts_the_loop_carries_cut_components() {
     }
     let carried = section.carry(Some(SsiLane::marched()), band()).unwrap();
     assert_eq!(carried.components().len(), arcs.len(), "one branch per arc");
-    // Each branch ends where its arc leaves the region, not past it on
-    // the march domain's cube.
+    // Each branch ends where its arc leaves the region.
     for c in carried.components() {
         for t in [c.span().0, c.span().1] {
             let off = (c.carrier().eval(t) - region.center()).norm() - region.radius();
@@ -272,6 +271,37 @@ fn a_region_that_cuts_the_loop_carries_cut_components() {
             .map(|c| c.shape)
             .collect::<Vec<_>>()
     );
+}
+
+/// **A region that cuts the loop carries wherever its sphere falls**
+/// (C3: a branch ends where it crosses the region). The ball's radius is
+/// placed in steps of a sixtieth of a millimetre about 0.6 m, at the
+/// positions where at ε 1e-6 a state of the march lands in the band
+/// beside the sphere. The march's steps are no size of the geometry, so
+/// none may refuse: each position lists two arcs and carries both, their
+/// ends on the sphere. A march that decides its end at the landed state
+/// is undecided at every one of them at that ε.
+#[test]
+fn a_region_carries_wherever_a_step_lands_beside_its_sphere() {
+    let (a, b) = (drum(), placed(Vec3::unit_x(), 0.7, (0.1, 0.35, 0.2)));
+    for k in [59, 105, 234, 310, 384, 456, 531, 562] {
+        let r = 0.6 + 5.0e-3 * (f64::from(k) - 300.0) / 300.0;
+        let section = built(&a, &b, ExtentBall::fixture(Point3::origin(), r));
+        let carried = section
+            .carry(Some(SsiLane::marched()), band())
+            .unwrap_or_else(|e| panic!("radius {r}: {e:?}"));
+        assert_eq!(carried.components().len(), 2, "radius {r}: two arcs");
+        for c in carried.components() {
+            for t in [c.span().0, c.span().1] {
+                let off = (c.carrier().eval(t) - Point3::origin()).norm() - r;
+                assert!(
+                    off.abs() <= c.pad + 10.0 * band().zero(),
+                    "radius {r}: an end on the sphere: {off:e} (pad {:e})",
+                    c.pad
+                );
+            }
+        }
+    }
 }
 
 /// **The survey's p4, equal radii on meeting axes**: two nodes in closed
