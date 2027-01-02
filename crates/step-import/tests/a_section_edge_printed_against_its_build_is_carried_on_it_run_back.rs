@@ -19,7 +19,10 @@
 
 use geom::Curve3;
 use geom_core::Tol;
-use step_import::{ImportOptions, StepImport, import_step};
+use step_import::{
+    ImportOptions, InterpretationReading, InterpretationRefusal, StepImport, StepImportError,
+    import_step,
+};
 
 use crate::common::step_text::{Text, refs};
 
@@ -51,25 +54,56 @@ fn section(a: f64) -> ([f64; 3], [f64; 3]) {
     )
 }
 
+/// How a wedge's arc is printed: [`section_spline`]'s own arc by default.
+#[derive(Clone, Copy, Default)]
+struct Printed {
+    /// The spans the spline runs on past the arc at each end. Past an end,
+    /// the first knot in from the spline's own is of full multiplicity: a
+    /// crease by structure, off the edge.
+    past: usize,
+    /// How far the whole spline is slid along the section (mm), which at one
+    /// span past sets a crease that far from each end of the arc.
+    slide: f64,
+    /// A corner halfway, at a crease this far off the section (mm).
+    corner: Option<f64>,
+}
+
 /// The section from azimuth `from` to `to` as a C¹ cubic through its
-/// own points and tangents.
-fn section_spline(t: &mut Text, from: f64, to: f64) -> usize {
+/// own points and tangents, printed as `printed` says.
+fn section_spline(t: &mut Text, (from, to): (f64, f64), printed: Printed) -> usize {
+    let Printed {
+        past,
+        slide,
+        corner,
+    } = printed;
     #[allow(clippy::cast_precision_loss)]
     let h = (to - from) / SPANS as f64;
+    let from = from + slide / section(from).1.map(|d| d * d).iter().sum::<f64>().sqrt();
     #[allow(clippy::cast_precision_loss)]
-    let at = |k: usize| section(from + h * k as f64);
+    let at = |k: usize| section(from + h * (k as f64 - past as f64));
+    let spans = SPANS + 2 * past;
+    let halfway = |k: usize| corner.is_some() && 2 * k == spans;
+    let crease = |k: usize| past > 0 && (k == 1 || k + 1 == spans) || halfway(k);
     let step =
         |(p, d): ([f64; 3], [f64; 3]), s: f64| [0, 1, 2].map(|i| d[i].mul_add(s * h / 3.0, p[i]));
     let mut net = vec![at(0).0];
-    for k in 0..SPANS {
+    for k in 0..spans {
+        if crease(k) {
+            let [x, y, z] = at(k).0;
+            net.push([x, y, z + corner.filter(|_| halfway(k)).unwrap_or(0.0)]);
+        }
         net.extend([step(at(k), 1.0), step(at(k + 1), -1.0)]);
     }
-    net.push(at(SPANS).0);
+    net.push(at(spans).0);
     let net: Vec<usize> = net.into_iter().map(|p| t.point(p)).collect();
-    let mults: Vec<&str> = (0..=SPANS)
-        .map(|k| if k == 0 || k == SPANS { "4" } else { "2" })
+    let mults: Vec<&str> = (0..=spans)
+        .map(|k| match k {
+            _ if k == 0 || k == spans => "4",
+            _ if crease(k) => "3",
+            _ => "2",
+        })
         .collect();
-    let knots: Vec<String> = (0..=SPANS).map(|k| format!("{k}.")).collect();
+    let knots: Vec<String> = (0..=spans).map(|k| format!("{k}.")).collect();
     t.add(format!(
         "B_SPLINE_CURVE_WITH_KNOTS('',3,({}),.UNSPECIFIED.,.F.,.F.,({}),({}),.UNSPECIFIED.)",
         refs(&net),
@@ -80,13 +114,14 @@ fn section_spline(t: &mut Text, from: f64, to: f64) -> usize {
 
 /// The wedge between the planes `x = x(TO)` and `y = y(FROM)`, from the
 /// drum's wall out to `z = TOP`, or, `inside`, down to `z = 0`; its
-/// section arc printed against the peg's azimuth where `against`.
+/// section arc printed against the peg's azimuth where `against`, and
+/// otherwise as `printed` says.
 ///
 /// Both are the same six vertices and nine edges up to where the flat
 /// end lies. The wedge inside sees each face's boundary from the other
 /// side, so its loops are turned round, its struts run down, and its two
 /// horizontal faces look the other way.
-fn wedge(inside: bool, against: bool) -> String {
+fn wedge(inside: bool, against: bool, printed: Printed) -> String {
     let mut t = Text::default();
     let (x, z) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let (mx, my, mz) = ([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]);
@@ -113,10 +148,10 @@ fn wedge(inside: bool, against: bool) -> String {
         t.edge(low[i], high[i], line)
     });
     let arc = if against {
-        let spline = section_spline(&mut t, TO, FROM);
+        let spline = section_spline(&mut t, (TO, FROM), printed);
         t.edge(low[1], low[0], spline)
     } else {
-        let spline = section_spline(&mut t, FROM, TO);
+        let spline = section_spline(&mut t, (FROM, TO), printed);
         t.edge(low[0], low[1], spline)
     };
     // The drum's own circle and ruling on the two side planes.
@@ -223,8 +258,22 @@ fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
 /// and the wedge's volume both times, and its arc on a carrier that
 /// stands on the edge's own start and end vertices, run back outside the
 /// drum and as it was marched inside it.
+/// Pinned red at the least ε since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
 #[test]
 fn a_section_edge_imports_in_either_sense() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_section_edge_imports_in_either_sense",
+        &[
+            "outside the drum, the arc printed along the azimuth: volume",
+            "mm³ over",
+        ],
+        a_section_edge_imports_in_either_sense_row,
+    );
+}
+
+fn a_section_edge_imports_in_either_sense_row() {
     for (inside, against) in [(false, false), (false, true), (true, false), (true, true)] {
         let what = format!(
             "{} the drum, the arc printed {} the azimuth",
@@ -232,7 +281,7 @@ fn a_section_edge_imports_in_either_sense() {
             if against { "against" } else { "along" }
         );
         let want = volume_mm3(inside);
-        let body = imported(&what, &wedge(inside, against), want);
+        let body = imported(&what, &wedge(inside, against, Printed::default()), want);
 
         let splines: Vec<_> = body
             .edges()
@@ -269,5 +318,115 @@ fn a_section_edge_imports_in_either_sense() {
             step_export::step_string(&body, &step_export::StepOptions::default(), Tol::witness())
                 .unwrap_or_else(|e| panic!("{what}: the export: {e:?}"));
         imported(&format!("{what}, exported"), &text, want);
+    }
+}
+
+/// **An edge covers the part of its curve that its vertices stand on**:
+/// the arc printed on a spline that runs two spans past it at each end,
+/// with a crease knot out there. The crease is off the edge, so it splits
+/// nothing: the wedge keeps the file's census and its volume.
+/// Pinned red at the least ε since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
+#[test]
+fn a_section_edge_inside_its_printed_spline_imports() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_section_edge_inside_its_printed_spline_imports",
+        &[
+            "inside false, against false, stated past its ends: volume",
+            "mm³ over",
+        ],
+        a_section_edge_inside_its_printed_spline_imports_row,
+    );
+}
+
+fn a_section_edge_inside_its_printed_spline_imports_row() {
+    for (inside, against) in [(false, false), (true, true)] {
+        let what = format!("inside {inside}, against {against}, stated past its ends");
+        let printed = Printed {
+            past: 2,
+            ..Printed::default()
+        };
+        let _ = imported(&what, &wedge(inside, against, printed), volume_mm3(inside));
+    }
+}
+
+/// **A crease of a printed arc splits no edge between two analytic faces**,
+/// however near a vertex it stands: the arc is carried on the faces' own
+/// section, which has no crease. A cut there would leave a sliver as short as
+/// the crease is near, from a tenth of the file's uncertainty to a thousand
+/// of it, and the band at its vertex would read it.
+/// Pinned red at the least ε since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
+#[test]
+fn a_crease_beside_a_section_edges_end_splits_nothing() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_crease_beside_a_section_edges_end_splits_nothing",
+        &[
+            "inside false, against false, creases 0.000001 mm off: volume",
+            "mm³ over",
+        ],
+        a_crease_beside_a_section_edges_end_splits_nothing_row,
+    );
+}
+
+fn a_crease_beside_a_section_edges_end_splits_nothing_row() {
+    for (inside, against) in [(false, false), (true, true)] {
+        for slide in [1e-6, 1e-4, 5e-4, 1e-2, -1e-4, -3e-4] {
+            let what = format!("inside {inside}, against {against}, creases {slide} mm off");
+            let printed = Printed {
+                past: 1,
+                slide,
+                ..Printed::default()
+            };
+            let text = wedge(inside, against, printed);
+            let _ = imported(&what, &text, volume_mm3(inside));
+        }
+    }
+}
+
+/// **A corner of the printed arc is a miss of the section**: the edge is
+/// carried on a section that has none, so an arc whose crease stands off it by
+/// more than the file's uncertainty refuses by that distance, and one whose
+/// crease stands within it imports whole.
+/// Pinned red at the least ε since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
+#[test]
+fn a_printed_corner_off_the_section_refuses_as_a_miss() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_printed_corner_off_the_section_refuses_as_a_miss",
+        &["inside false, against false: volume", "mm³ over"],
+        a_printed_corner_off_the_section_refuses_as_a_miss_row,
+    );
+}
+
+fn a_printed_corner_off_the_section_refuses_as_a_miss_row() {
+    for (inside, against) in [(false, false), (true, true)] {
+        let cornered = |off: f64| {
+            let printed = Printed {
+                corner: Some(off),
+                ..Printed::default()
+            };
+            wedge(inside, against, printed)
+        };
+        let what = format!("inside {inside}, against {against}");
+        let _ = imported(&what, &cornered(1e-6), volume_mm3(inside));
+        match import_step(cornered(0.1), &ImportOptions::default(), Tol::witness()) {
+            Err(StepImportError::Interpretation {
+                refusal:
+                    InterpretationRefusal::EvidenceMiss {
+                        reading: InterpretationReading::EdgeOnDescription,
+                        miss,
+                        ..
+                    },
+                ..
+            }) => assert!(
+                (1e-5..=1e-4).contains(&miss),
+                "{what}: a corner 1e-4 m up the drum stands {miss} m off the section"
+            ),
+            other => panic!("{what}: a corner refuses as a miss: {other:?}"),
+        }
     }
 }

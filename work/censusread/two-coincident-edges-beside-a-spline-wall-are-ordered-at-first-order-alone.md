@@ -8,7 +8,7 @@ priority: P2
 cost: M
 ---
 
-`census::beside` orders two sheets that leave a line along one ray by how
+`census::sheet_beside` orders two sheets that leave a line along one ray by how
 their surfaces bend apart (`geom_brep::tangent_jet`), and reads nothing
 beside a spline face (`RayPair::Unread`): the jet reads an implicit form,
 which a spline face has none of. What follows depends on the edge:

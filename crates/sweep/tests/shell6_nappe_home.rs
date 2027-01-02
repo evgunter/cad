@@ -100,15 +100,10 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
         .volume;
         for (door, d) in [("per-chart", small), ("axial", T)] {
             let want = geom_brep::offset_surface(&old, nappe.turn(-d), band()).expect("the mint");
-            let Surface::Cone {
-                frame: carrier_frame,
-                slope: hb,
-                ..
-            } = &want
-            else {
+            let Surface::Cone(cone) = &want else {
                 panic!("a cone's offset is a cone");
             };
-            let b = carrier_frame.origin();
+            let b = cone.apex();
             let mut work = body.clone();
             let moves = moves_by(charts(&work), -d);
             let outcome = if door == "per-chart" {
@@ -128,23 +123,18 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
-            let Surface::Cone {
-                frame: carrier_frame,
-                slope: ha,
-                ..
-            } = cone_of(&work, cone_faces(&work)[0])
-            else {
+            let Surface::Cone(held_cone) = cone_of(&work, cone_faces(&work)[0]) else {
                 panic!("a cone's offset is a cone");
             };
-            let a = carrier_frame.origin();
+            let a = cone.apex();
             assert_eq!(
                 (a.x.to_bits(), a.y.to_bits(), a.z.to_bits()),
                 (b.x.to_bits(), b.y.to_bits(), b.z.to_bits()),
                 "{what}: the {door} door's minted apex must be the home's turn, bitwise"
             );
             assert_eq!(
-                ha.get().to_bits(),
-                hb.get().to_bits(),
+                held_cone.slope().get().to_bits(),
+                cone.slope().get().to_bits(),
                 "{what}: {door}: half-angle carried"
             );
             assert_eq!(
@@ -168,10 +158,10 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             // above is a claim about the nappe and not about a
             // difference too small to see.
             let wrong = geom_brep::offset_surface(&old, nappe.turn(d), band()).expect("the mint");
-            let Surface::Cone { frame, .. } = wrong else {
+            let Surface::Cone(cone) = wrong else {
                 panic!("a cone's offset is a cone");
             };
-            let w = frame.origin();
+            let w = cone.apex();
             let separation = (b - w).norm();
             assert!(
                 separation > tol.eps(),
@@ -236,15 +226,28 @@ fn the_per_chart_doors_reach_is_not_the_rim_tolerance() {
 /// nappe's row that is load-bearing: with the turn dropped, the shifted
 /// window on that nappe runs AWAY from the apex for every inward `d`
 /// and the gate can never fire.
+///
+/// The reach is the same wherever the cone is held: at its apex, and at a
+/// circle 0.02 and 0.5 up its axis. Red where the window is read as `v`,
+/// which a held circle moves toward the apex on the opening nappe and away
+/// from it on the mirror.
 #[test]
 fn the_apex_window_gate_fires_on_both_nappes_at_the_same_reach() {
     let over = 0.04;
     let under = 0.03;
-    for (what, body) in [
+    for (what, held, body) in [
         ("narrowing upward", mirror_frustum()),
         ("widening upward", opening_frustum()),
-    ] {
+    ]
+    .into_iter()
+    .flat_map(|(what, body)| [0.0, 0.02, 0.5].map(|held| (what, held, body.clone())))
+    {
         let faces = cone_faces(&body);
+        let mut body = body;
+        if held > 0.0 {
+            topo::test_support::hold_cones_at(&mut body, held, Tol::witness());
+        }
+        let what = format!("{what}, held {held} up");
         for (d, expect_window) in [(-over, true), (-under, false), (over, false)] {
             let mut work = body.clone();
             let got = topo::replace_faces_offset(
@@ -259,7 +262,7 @@ fn the_apex_window_gate_fires_on_both_nappes_at_the_same_reach() {
                     Err(ReplaceFaceError::ApexWindow {
                         v_min,
                         v_max,
-                        shift,
+                        slide,
                         ..
                     }),
                     true,
@@ -272,9 +275,9 @@ fn the_apex_window_gate_fires_on_both_nappes_at_the_same_reach() {
                     let near = if *v_min > 0.0 { *v_min } else { *v_max };
                     let sense = if *v_min > 0.0 { 1.0 } else { -1.0 };
                     assert!(
-                        (near + shift) * sense <= 0.0,
+                        (near + slide) * sense <= 0.0,
                         "{what} d={d}: the shifted near end must reach the apex \
-                         (v [{v_min}, {v_max}], shift {shift})"
+                         (v [{v_min}, {v_max}], slide {slide})"
                     );
                 }
                 (Ok(_), false) => {}
@@ -442,22 +445,16 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
         ("widening upward", opening_frustum(), Nappe::Opening),
     ] {
         let face = cone_faces(&body)[0];
-        let Surface::Cone { frame, slope, .. } = cone_of(&body, face) else {
+        let Surface::Cone(cone) = cone_of(&body, face) else {
             panic!("a frustum's wall is a cone");
         };
-        let (apex, axis) = (frame.origin(), frame.axis());
+        let slope = cone.slope();
+        let (apex, axis) = (cone.apex(), cone.axis());
         let nappe = topo::face_nappe(&body, face, band()).expect("nappe");
         assert_eq!(nappe, want);
         let (sin_a, cos_a) = slope.sin_cos();
         for d_face in [-T, T] {
-            let action = ConeOffset::new(
-                geom::Line {
-                    origin: apex,
-                    dir: geom::stated_direction(axis),
-                },
-                slope,
-                nappe.turn(d_face),
-            );
+            let action = ConeOffset::new(cone, nappe.turn(d_face));
             for p in corners(&body, face) {
                 let w = p - apex;
                 let s = if w.dot(axis) < 0.0 { -1.0 } else { 1.0 };

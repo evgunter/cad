@@ -137,7 +137,7 @@ row's *Owed* 1, with a plane and a cylinder wall.
 
 `census::line_wedges` reads a cusp's and a slit's own two sheets, and a
 sheet of one edge along a bound of the other's, one order down
-(`census::beside`). So the two coincident knife edges pass tier 3′ on
+(`census::sheet_beside`). So the two coincident knife edges pass tier 3′ on
 their edge–edge record, and the seam form (each wall its own edge on the
 line) is refused, at rest and at the Boolean's result gate: the poses of
 the 2026-12-07 section refuse `LineWedges { fault: Overlap }` where they
@@ -199,3 +199,23 @@ It is held to:
   watertight and hold their closed-form volume. A stage that reads the ring
   as a hole with area is what gets fixed, not the ring.
 - Each refusal that is left has a *Not yet* in the README and a row.
+
+## 2026-12-28 — a slab less a plate and a rod that rests on it (SECTARMS)
+
+Everyday operands reach this form: the slab that a plate and a rod against
+its side pass through, less the two. The slab keeps two crescents, one either
+side of the touch line. Plate `(−2..2)² × 0..1`, rod of radius 0.5 about
+`(0, 2.5)`, slab `x −1..1, y 1..3.5, z 0.3..0.6`, level and tilted by 0.1, at
+ε 1e-9:
+
+- slab ∖ (plate + rod) refuses `ToolSeatUnread` on the tool's face–face
+  record;
+- (slab ∖ plate) ∖ rod and (slab ∖ rod) ∖ plate refuse
+  `CarryRefused { row: Found, refusal: Unread }` on the two walls.
+
+Two rods that touch, and a rod between two walls, refuse the same two ways.
+A box less the finished union (plate, rod and slab in one, folded in either
+order) refuses `CarryRefused` as well, where the box takes in the touch line
+beside the slab. The union less the box, their common part and their union
+build (`a_cut_after_reads_the_vertex`,
+`crates/sweep/tests/two_cycles_of_a_face_that_touch_are_one.rs`).

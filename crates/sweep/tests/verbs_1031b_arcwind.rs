@@ -78,7 +78,7 @@ fn teapot_cup(tol: Tol) -> Body<f64> {
     let body = teapot_pot(tol);
     let chart = plane_chart_at(&body, TOP);
     assert_eq!(chart.len(), 1, "a full revolve builds its cap whole");
-    topo::shell_open(
+    crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         1.0 / 128.0,
         &chart,

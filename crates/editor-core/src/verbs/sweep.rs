@@ -4,10 +4,11 @@
 //! # What is shared, and what is not
 //!
 //! `Node::Extrude` and `Node::Revolve` share their OPERAND and their
-//! shape downstream of the run: one validated profile in, one solid
-//! out, a birth record whose emitter mints a full table in canonical
-//! profile numbering, and the same per-edge parameter flow. Everything
-//! upstream of the run differs, and it differs in DOCUMENT semantics
+//! shape downstream of the run: one validated profile in, one body
+//! out with a solid for each of its regions, a birth record whose
+//! emitter mints a full table in canonical profile numbering, and the
+//! same per-edge parameter flow. Everything upstream of the run
+//! differs, and it differs in DOCUMENT semantics
 //! rather than in literals: an extrude reads its translation, while a revolve
 //! resolves an axis node, checks that
 //! the axis and the profile are written against the same frame, and
@@ -98,9 +99,10 @@ fn read_revolve<T: topo::AtRestPolicy + Decide>(
 }
 
 /// The extrude's correspondence type: the sweep's translation in the
-/// profile's coordinates, built into an [`Extrude`] along the profile's
+/// profile's coordinates and whether it leans by none
+/// (`crate::eval::slots::runs_along_its_normal`), built into an [`Extrude`] along the profile's
 /// normal, run to an [`Extruded`].
-pub(crate) type ExtrudeVerb<T> = ProfileVerb<T, Vec3<T>, Extrude<T>, Extruded<T>>;
+pub(crate) type ExtrudeVerb<T> = ProfileVerb<T, (Vec3<T>, bool), Extrude<T>, Extruded<T>>;
 
 /// The revolve's correspondence type: an axis and a classified
 /// revolution, built into a [`Revolve`], run to a [`Revolved`].
@@ -114,9 +116,9 @@ pub(crate) type RevolveVerb<T> =
 /// monomorphized and inlined.
 pub(crate) fn extrude<T: DoorScalar>() -> ExtrudeVerb<T> {
     ProfileVerb {
-        build: |by| Extrude {
+        build: |(by, straight)| Extrude {
             distance: by.z,
-            slide: Vec2::new(by.x, by.y),
+            slide: (!straight).then(|| Vec2::new(by.x, by.y)),
         },
         run: Extrude::run_profile,
         read: read_extrude,

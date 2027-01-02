@@ -13,7 +13,7 @@ Found by `oneround/box-region` (PR 7225), measured.
 
 `topo::cover::face_cover`'s spline arm is the carrier's cover, its whole control net (`Surface::Nurbs | Surface::Approx => carrier`), and `cover::face_cover_unproven` reads the same. Since PR 7225 the session box reads every face's region by its cover (`topo::session_box`), and a body whose cover alone reaches past the box refuses as the limit `ValidationError::SessionBoxUnshown`.
 
-**Measured.** Across the workspace's fast set at ε = 1e-9, 1e-6 and 1e-12 and its slow set at ε = 1e-9, one fixture outside that PR's own rows is refused this way: the exhausting arc prism of `crates/sweep/tests/tcost_k3_certificate.rs` (`EXHAUSTING`), lofted between two arc sections, at ε = 1e-9. It is scaled to reach 900 m (`FAR_END`, its bulge's crest), and its walls' net reaches 1272.8 m, `√2` times as far: a rational arc's middle control point stands at the corner of its tangents. Its rows now stand the prism where its net fits the box, and the limit is a row of its own (`the_exhausting_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit`).
+**Measured.** Across the workspace's fast set at ε = 1e-9, 1e-6 and 1e-12 and its slow set at ε = 1e-9, one fixture outside that PR's own rows is refused this way: the exhausting arc prism of `crates/sweep/tests/tcost_k3_certificate.rs` (`EXHAUSTING`), lofted between two arc sections, at ε = 1e-9. It is scaled to reach 900 m (`FAR_END`, its bulge's crest), and its walls' net reaches 1272.8 m, `√2` times as far: a rational arc's middle control point stands at the corner of its tangents. Its rows now stand the prism where its net fits the box, and the limit is a row of its own (`the_arc_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit`).
 
 **The shape of a fix** (precision, not soundness): a spline face's cover bounded by the part of its net the face's trim spans (the net clipped to the face's parameter window, or refined there), or met with its boundary's hull where the face is a ruled loft. A tighter cover admits such a body. It does not by itself refuse a spline body past the box as past it: no point of a spline face's interior is read (`work/boxes/a-spline-face-has-no-inside-read.md`).
 
@@ -31,3 +31,12 @@ one patch, and the arms above meet a second cover in through `and_proven`, so a
 clipped net could enter the same way. `bounded_chart_window` does not give the
 rectangle: `ChartChannels::of` answers `None` off a sphere, torus, spindle or
 cylinder, per its doc.
+
+## Read 2026-12-28
+
+A Boolean has a reading of its own of the part of a spline wall that a face
+covers (`crates/topo/src/census/spline_apart.rs`: the net restricted to a window
+that holds the region). It answers only whether two faces stand apart, and it
+refuses a face whose window it does not show. The cover needs a net for every
+face, so it was not changed. The rank stays **P2**: what is left is the session
+box's refusal of a body that lies inside it, and no wrong answer.
