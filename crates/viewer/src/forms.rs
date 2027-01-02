@@ -288,7 +288,7 @@ mod tests {
         let plane = crate::sketch::profile_plane();
         let drawn = crate::sketch::preview(plane, &[steps], Tol::witness(), 1.0e-5)
             .expect("the path draws");
-        let points = &drawn.loops[0].points;
+        let points = &drawn.loops[0].as_ref().expect("drawn").points;
         let next = points.iter().cycle().skip(1);
         (points.iter().zip(next))
             .map(|(a, b)| a[0] * b[1] - b[0] * a[1])

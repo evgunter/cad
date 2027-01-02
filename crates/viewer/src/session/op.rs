@@ -879,6 +879,23 @@ pub enum SessionOp {
         /// for a new one (`DocEdit::SetProgram`'s `ids`).
         ids: Vec<Vec<Option<StepId>>>,
     },
+    /// **Take the loop of its face that an edge is on into a profile**
+    /// drawn on that face: the outline, or the hole, as one more loop
+    /// after those the profile holds, whose steps are kept as they are.
+    /// What a click on an edge of the sketched face performs while the
+    /// profile is selected ([`crate::session::DocSession::takes_loop_at`]).
+    ///
+    /// Which loop it is, and whether the profile holds it, is the
+    /// document's answer over the committed program
+    /// (`pncad::document::loop_at_edge`), so a loop taken twice is
+    /// refused ([`super::FaceLoopRefused::Held`]) however fast the
+    /// second click follows the first.
+    TakeFaceLoop {
+        /// The profile that takes the loop.
+        profile: RecipeNodeId,
+        /// The edge clicked.
+        edge: super::EdgeSelection,
+    },
     /// Insert one extrude of an existing profile node — what the
     /// extrude button commits. It lands unplaced, drawn in its own
     /// space. A `profile` that is not a
@@ -1978,6 +1995,7 @@ impl SessionOp {
             | Self::CancelFreeMove
             | Self::NewDocument { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
@@ -2071,6 +2089,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2332,6 +2351,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2496,6 +2516,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2620,6 +2641,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2945,6 +2967,26 @@ pub struct OpOutcome {
     /// **A handed-over file's name the document could not take**
     /// ([`SessionOp::OpenHanded`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
+    /// **The loop of its face that a profile was given**
+    /// ([`SessionOp::TakeFaceLoop`]): the click is on the body, and the
+    /// profile it writes is elsewhere.
+    pub added: Option<LoopAdded>,
+}
+
+/// **A loop of a face added to a profile on it**, said as other done things
+/// are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoopAdded {
+    /// The profile, as a label names it.
+    pub profile: String,
+    /// Which of the face's loops.
+    pub of: pncad::document::FaceLoopKind,
+}
+
+impl core::fmt::Display for LoopAdded {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "added {} to {}", self.of, self.profile)
+    }
 }
 
 /// **The file a save wrote**, said as other done things are.

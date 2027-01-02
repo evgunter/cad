@@ -896,6 +896,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
         | SessionOp::EditSteps { .. }
+        | SessionOp::TakeFaceLoop { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
@@ -1666,6 +1667,7 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         layout,
         history,
         unnamed,
+        added,
     } = outcome;
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
@@ -1684,6 +1686,10 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
             unnamed
                 .iter()
                 .map(|unnamed| Message::new(Subject::Document, unnamed.to_string(), Retold::Never)),
+        )
+        .chain(
+            (added.iter())
+                .map(|added| Message::new(Subject::Document, added.to_string(), Retold::Never)),
         )
 }
 

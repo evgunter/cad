@@ -769,9 +769,11 @@ door refuses it.
 **A reference that picks out a hole by one of its edges asks which hole, and
 not which edge.** It resolves while something is left of the edge and all of
 it lies in one hole of the face: in one stretch or several, or as part of a
-longer edge that it was joined into. It refuses where nothing is left, where
-the stretches lie in different loops, and where the table cannot say what
-became of every stretch (N4).
+longer edge that it was joined into. A tie answers it too, where every place
+of it is in that one hole: so the two halves of a closed circle's rim, which
+have one name, pick out their hole. It refuses where nothing is left, where
+the places or stretches are not all in that one hole, and where the table
+cannot say what became of every stretch (N4).
 
 **`Vanished` says why, as far as the evidence goes.** Every node records
 its verdicts, each as a *choice* (another sign would build or name

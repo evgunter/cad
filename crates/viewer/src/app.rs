@@ -2578,9 +2578,11 @@ impl ViewerApp {
             return;
         }
         // **An undo pressed as a field is left takes back what the field
-        // wrote**: leaving it is the person's change before the press, so
-        // it is made first, wherever the frame drew the two.
-        if let Some(undo) = ops.iter().position(|op| matches!(op, SessionOp::Undo))
+        // wrote, and a loop taken is added to it**: leaving it is the
+        // person's change before the press, so it is made first, wherever
+        // the frame drew the two.
+        if let Some(undo) = (ops.iter())
+            .position(|op| matches!(op, SessionOp::Undo | SessionOp::TakeFaceLoop { .. }))
             && let Some(edit) = (ops.iter())
                 .position(|op| matches!(op, SessionOp::EditSteps { .. }))
                 .filter(|&edit| undo < edit)
@@ -4106,19 +4108,23 @@ impl eframe::App for ViewerApp {
             .drafts
             .door_loops(self.session.doc(), self.session.tol());
         let (tol, delta) = (self.session.tol(), self.delta.get());
-        let (edit_preview, edit_built) = held
-            .as_ref()
-            .filter(|_| self.profile_drawn.edit)
-            .zip(
-                self.drafts
-                    .steps_edit
-                    .as_ref()
-                    .and_then(|edit| self.edited_plane(edit.node, &display)),
-            )
-            .map(|(held, plane)| sketch::drawn((plane, held.read), &held.loops, tol, delta))
-            .map_or((None, None), |(preview, built)| {
-                (Some(preview), Some(built))
-            });
+        let (edit_preview, edit_built) =
+            held.as_ref()
+                .filter(|_| self.profile_drawn.edit)
+                .zip(
+                    self.drafts.steps_edit.as_ref().and_then(|edit| {
+                        Some((edit.node, self.edited_plane(edit.node, &display)?))
+                    }),
+                )
+                .map(|(held, (node, plane))| {
+                    let ran = self.session.landed_pair();
+                    let of_face = |step| sketch::face_loop_drawing(ran?, (node, step), delta);
+                    let of = (plane, held.read);
+                    sketch::drawn_beside_face_loops(of, &held.loops, of_face, (tol, delta))
+                })
+                .map_or((None, None), |(preview, built)| {
+                    (Some(preview), Some(built))
+                });
         // A traced path runs onto the trace at evaluation, which no
         // replay here can draw: the profile-on-a-face form shows the trace.
         let landed = self.session.evaluation_arc().cloned();
@@ -24783,7 +24789,12 @@ mod properties_pane_tests {
                 .traced_preview(&display)
                 .expect("the trace is drawn");
             assert!(!preview.loops.is_empty(), "the trace draws points");
-            for tick in preview.loops.iter().map(|lp| lp.drawn_on(&preview.plane)) {
+            for tick in preview
+                .loops
+                .iter()
+                .flatten()
+                .map(|lp| lp.drawn_on(&preview.plane))
+            {
                 let [a, b] = tick[..] else {
                     panic!("a tick is one leg: {tick:?}")
                 };
@@ -26908,7 +26919,7 @@ mod properties_pane_tests {
                     .door_loops(driven.app.session.doc(), driven.app.session.tol())
                     .expect("the edit door's loops");
                 assert!(
-                    matches!(held.loops[0][0], Step::Start(p) if p.x == moved.x),
+                    matches!(held.steps()[0][0], Step::Start(p) if p.x == moved.x),
                     "what the viewport previews is the moved anchor"
                 );
                 assert!(
@@ -29368,7 +29379,7 @@ mod properties_pane_tests {
             .drafts
             .door_loops(driven.app.session.doc(), tol)
             .expect("the editor maps the face's profile")
-            .loops;
+            .steps();
         let display = driven.app.display_view();
         let plane = driven
             .app
@@ -29377,7 +29388,7 @@ mod properties_pane_tests {
         let drawn = crate::sketch::preview(plane, &loops, tol, 1.0e-6).expect("draws");
         let legs = crate::sketch::leg_steps(&loops, tol);
         let mut bad = Vec::new();
-        for (index, (lp, owners)) in drawn.loops.iter().zip(&legs).enumerate() {
+        for (index, (lp, owners)) in drawn.loops.iter().flatten().zip(&legs).enumerate() {
             let owners = owners.as_ref().expect("mapped");
             println!("face loop {index}: {:?} owners {owners:?}", loops[index]);
             for (leg, &owner) in owners.iter().enumerate() {
@@ -29500,7 +29511,7 @@ mod properties_pane_tests {
                 1.0e-5,
             )
             .expect("draws");
-            let lp = &drawn.loops[0];
+            let lp = drawn.loops[0].as_ref().expect("drawn");
             let owners = crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0]
                 .clone()
                 .expect("mapped");
@@ -29797,7 +29808,7 @@ mod properties_pane_tests {
             ]);
             driven.quiet();
             assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
-            let lp = &drawn.loops[0];
+            let lp = drawn.loops[0].as_ref().expect("drawn");
             let Some(owners) =
                 crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0].clone()
             else {

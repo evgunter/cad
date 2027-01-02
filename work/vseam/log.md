@@ -575,3 +575,10 @@ row's last section says what moved.
 - 2026-12-26 — **From FACELOOP, a crossing on this program's ground:** `faceloop/face-loops` lets a profile drawn on a face hold that face's outline or one of its holes (`LoopEntry::OfFace(FaceLoop)`, `crates/editor-core/src/face_loop.rs`). The profile editor shows such an entry as one row, with no handles on its sides. `a-click-on-an-edge-of-the-sketched-face-writes-its-loop` is open: the form that it writes is there. (FACELOOP U2)
 - 2026-12-26 — **Held for one short batch of easy rows** (EMBEDSMOOTH orchestrator, at Ev's word in chat): `layer3-recipenodeid-aliases-across-rewinds`, `ratification-claims-in-session-docs-name-no-ruling`. Each lane is on a branch `embedsmooth/quick-*`, and the program goes back to `ready` when they have landed.
 - 2026-12-26 — **Handed back** (EMBEDSMOOTH orchestrator): the short batch has landed, and the program is `ready` again. Closed: `layer3-recipenodeid-aliases-across-rewinds`, `ratification-claims-in-session-docs-name-no-ruling`.
+
+## 2026-12-26: a note from FACELOOP
+
+The face-loop click (`a-click-on-an-edge-of-the-sketched-face-writes-its-loop`)
+has moved to `work/faceloop/`, and FACELOOP's lane builds it on
+`faceloop/face-click`. It edits `session/op.rs`, `session.rs` and the profile
+editor's edge clicks.

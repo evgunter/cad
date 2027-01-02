@@ -15,10 +15,12 @@ unit's body is its spec.
    read, its lowering at each lane, its typed refusals, and the names
    of the walls it sweeps (step id plus source edge).
 
-Off this slate, open since U2: the click, on VSEAM
-(`a-click-on-an-edge-of-the-sketched-face-writes-its-loop`, M), and the
-Python spelling, on PYDOOR (`a-faces-loop-has-no-python-spelling`,
-P2, E). The parent row is parked on the click.
+3. **U3** `a-click-on-an-edge-of-the-sketched-face-writes-its-loop` (M,
+   closed): a click on an edge of the face that a profile is drawn on adds
+   the edge's loop to the profile.
+
+Off this slate, open since U2: the Python spelling, on PYDOOR
+(`a-faces-loop-has-no-python-spelling`, P2, E). The parent row closed with U3.
 
 ## What runs beside it
 
@@ -42,13 +44,10 @@ P2, E). The parent row is parked on the click.
 
 U2's row ("The design") answers what was asked here of the static doors, the
 hole's read, the arc after a smooth joint, the keyed rim, and `Through` an
-edge of the outline. One is left:
-
-1. **Click order** (U3): validation reads which loops bound a region off
-   containment (`nest`, `crates/profile/src/structure.rs`), so the click
-   should need no rule of its own. By reading; U3 checks it.
+edge of the outline. The click's order needs no rule: validation reads which
+loops bound a region off containment (`nest`,
+`crates/profile/src/structure.rs`).
 
 ## Exit shape
 
-U1 and U2 merged, and the click on VSEAM. The parent row closes with
-the last of them. No exit criteria are set, so no walk is owed.
+U1, U2 and U3 merged. The parent row closes with the last of them. No exit criteria are set, so no walk is owed.

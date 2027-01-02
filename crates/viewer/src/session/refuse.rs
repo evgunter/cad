@@ -15,9 +15,9 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, Node, Operand, ParseError,
-    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode, SpokenVar,
-    VarId, VarKind, VarName, say,
+    Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, FaceLoopKind,
+    LoopAtEdgeError, Node, Operand, ParseError, ProfileProgram, RecipeNodeId, Said, Sentence,
+    SlotId, SlotKind, Speaker, SpokenNode, SpokenVar, VarId, VarKind, VarName, say,
 };
 use std::path::{Path, PathBuf};
 
@@ -1000,6 +1000,36 @@ pub enum Refusal {
         /// The assertion that says it.
         assertion: SpokenNode,
     },
+    /// A profile took no loop of its face through an edge
+    /// ([`super::SessionOp::TakeFaceLoop`]).
+    FaceLoop {
+        /// The profile.
+        profile: SpokenNode,
+        /// Why.
+        why: FaceLoopRefused,
+    },
+}
+
+/// **Why a profile takes no loop of its face through an edge**
+/// ([`Refusal::FaceLoop`]).
+#[derive(Debug, Clone)]
+pub enum FaceLoopRefused {
+    /// It holds the loop: a second entry of it would be drawn over the
+    /// first.
+    Held {
+        /// The profile's loop that holds it.
+        loop_: u32,
+        /// Which of the face's loops it is.
+        of: FaceLoopKind,
+    },
+    /// The edge is on no loop of the face the profile is drawn on, or the
+    /// profile is drawn on no face.
+    NotOnTheFace,
+    /// No run has a result for the body the edge was picked on.
+    NotWorkedOut,
+    /// The face or the edge does not read, or the edge picks out no one
+    /// loop.
+    Unread(LoopAtEdgeError),
 }
 
 impl Refusal {
@@ -1137,6 +1167,10 @@ impl Refusal {
             Self::NoValue { node } => Self::NoValue { node: again(node) },
             Self::ClaimHeld { assertion } => Self::ClaimHeld {
                 assertion: again(assertion),
+            },
+            Self::FaceLoop { profile, why } => Self::FaceLoop {
+                profile: again(profile),
+                why,
             },
             Self::StrandedPick { copy, pick } => Self::StrandedPick {
                 copy: again(copy),
@@ -1286,7 +1320,8 @@ impl Refusal {
             | Self::CopiesAnEarlierBody { .. }
             | Self::NotBroughtIn { .. }
             | Self::NoValue { .. }
-            | Self::ClaimHeld { .. } => None,
+            | Self::ClaimHeld { .. }
+            | Self::FaceLoop { .. } => None,
         }
     }
 
@@ -1361,6 +1396,7 @@ impl Refusal {
             | Self::NotBroughtIn { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. }
+            | Self::FaceLoop { .. }
             | Self::Io(_) => 1,
             // The ONE arm whose rank is a per-payload decision: the
             // three gesture-order faults rank with their document
@@ -2322,6 +2358,37 @@ impl Refusal {
             Self::ClaimHeld { assertion } => {
                 say!(out, node(assertion), " says this already")
             }
+            Self::FaceLoop { profile, why } => match why {
+                FaceLoopRefused::Held { loop_, of } => say!(
+                    out,
+                    node(profile),
+                    format_args!(
+                        " holds {} already, as loop {loop_}; nothing was added",
+                        match of {
+                            FaceLoopKind::Outline => "the outline of its face",
+                            FaceLoopKind::Hole => "this hole of its face",
+                        }
+                    )
+                ),
+                FaceLoopRefused::NotOnTheFace => say!(
+                    out,
+                    "this edge is on no loop of the face that ",
+                    node(profile),
+                    " is drawn on; click an edge of that face"
+                ),
+                FaceLoopRefused::NotWorkedOut => say!(
+                    out,
+                    "the body this edge is on has not been worked out, so ",
+                    node(profile),
+                    " takes no loop of it yet"
+                ),
+                FaceLoopRefused::Unread(error) => say!(
+                    out,
+                    node(profile),
+                    " takes no loop through this edge: ",
+                    Said(error, by)
+                ),
+            },
         };
     }
 }

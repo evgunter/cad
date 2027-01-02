@@ -239,6 +239,9 @@ struct Left {
 /// **All that is left of one edge** ([`NameTable::all_left_of`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LeftOf {
+    /// Each edge that has its name: one, each place of a tie, or none where
+    /// every edge that holds some of it has another name.
+    pub(crate) named: Vec<EntityRef>,
     /// Each edge that is it, or holds a stretch of it.
     pub(crate) edges: Vec<EntityRef>,
     /// Whether some stretch has no record, so that `edges` are not all.
@@ -969,20 +972,15 @@ impl NameTable {
     }
 
     /// **All that is left of the edge `name`, whole or shortened** (N5's
-    /// read of a hole by one of its edges): the row it names and every edge
-    /// that holds a stretch of it. `None` for a name that is a tie, and
-    /// where nothing is left of it that a record says.
+    /// read of a hole by one of its edges): the row it names, each place of
+    /// it where it is a tie, and every edge that holds a stretch of it.
+    /// `None` where nothing is left of it that a record says.
     pub(crate) fn all_left_of(&self, name: &StableName) -> Option<LeftOf> {
-        let mut edges: BTreeSet<EntityRef> = self.stretches_of(name).copied().collect();
-        match self.lookup(name) {
-            Some(Entry::Unique(whole)) => {
-                edges.insert(*whole);
-            }
-            Some(Entry::Tied(_)) => return None,
-            None => {}
-        }
+        let named = self.lookup(name).map_or(&[][..], Entry::entities).to_vec();
+        let edges: BTreeSet<EntityRef> = (self.stretches_of(name).chain(&named)).copied().collect();
         let unfollowed = self.left.get(name).is_some_and(|left| left.unfollowed);
         (unfollowed || !edges.is_empty()).then(|| LeftOf {
+            named,
             edges: edges.into_iter().collect(),
             unfollowed,
         })

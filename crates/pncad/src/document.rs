@@ -714,12 +714,15 @@ pub use topo::{OpenFaces, Opening, OpeningMode};
 // `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
 // the step-edges door reads its records through. A profile drawn on a
 // face may hold that face's outline or a hole of it (`FaceLoop`), and
-// says why it cannot (`FaceLoopRefusal`, `FaceLoopFault`).
+// says why it cannot (`FaceLoopRefusal`, `FaceLoopFault`); which of them
+// an edge lies on, and whether the profile holds it, is `loop_at_edge`'s
+// to say (`LoopAtEdge`, `LoopAtEdgeError`).
+pub use editor_core::eval::loop_at_edge;
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, FaceLoop, FaceLoopFault, FaceLoopKind, FaceLoopRefusal, LoopEntry,
-    LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
-    ProgramDirection, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
-    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
-    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    resolve_loops, resolve_written_loops,
+    CanonicalSegment, DrawnOn, FaceLoop, FaceLoopFault, FaceLoopKind, FaceLoopRefusal, LoopAtEdge,
+    LoopAtEdgeError, LoopEntry, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramResolveFault, ProgramStep,
+    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, StepArg,
+    StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense, TraceStepFault,
+    WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };

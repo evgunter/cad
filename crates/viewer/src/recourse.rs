@@ -1227,7 +1227,8 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::CopiesAnEarlierBody { .. }
         | Refusal::NotBroughtIn { .. }
         | Refusal::NoValue { .. }
-        | Refusal::ClaimHeld { .. } => Offers::default(),
+        | Refusal::ClaimHeld { .. }
+        | Refusal::FaceLoop { .. } => Offers::default(),
     }
 }
 

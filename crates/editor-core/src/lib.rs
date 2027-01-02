@@ -275,7 +275,7 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
-pub use face_loop::{FaceLoopFault, FaceLoopKind, FaceLoopRefusal};
+pub use face_loop::{FaceLoopFault, FaceLoopKind, FaceLoopRefusal, LoopAtEdge, LoopAtEdgeError};
 pub use opening::ShellOpen;
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,

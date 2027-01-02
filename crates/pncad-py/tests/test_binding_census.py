@@ -3398,6 +3398,11 @@ NOT_BOUND = {
     # (`work/pydoor/a-faces-loop-has-no-python-spelling.md`).
     "FaceLoop": f"{GAP}: B-FACE-LOOP the outline or a hole of the face a profile is drawn on",
     "FaceLoopKind": f"{GAP}: B-FACE-LOOP which of the two a refusal is about",
+    # Which of them an edge is on, which the viewer's click reads and the
+    # Python spelling may.
+    "loop_at_edge": f"{GAP}: B-FACE-LOOP the loop of the face an edge is on",
+    "LoopAtEdge": f"{GAP}: B-FACE-LOOP its answer",
+    "LoopAtEdgeError": f"{GAP}: B-FACE-LOOP why it could not be read",
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
     # which instance a mate head names, and which pattern copy of it.

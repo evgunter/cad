@@ -3107,7 +3107,7 @@ fn status_of(
         Standing::Unevaluated => RowStatus::Unevaluated,
         Standing::Ok => RowStatus::Ok,
         Standing::Unfinished(None) => RowStatus::Unfinished {
-            line: Sentence::from(crate::sketch::NO_LOOPS.to_owned()),
+            line: Sentence::from(crate::sketch::no_loops(doc, id).to_owned()),
         },
         Standing::Unfinished(Some(error)) => RowStatus::Unfinished {
             line: error.failure(doc, Speaker::of(doc)).headline,

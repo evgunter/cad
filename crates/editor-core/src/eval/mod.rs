@@ -4126,17 +4126,28 @@ impl crate::spoken::Say for NodeErrorKind {
                 var,
                 reference,
                 error,
-            } => match by.selection_reference(*slot, *var, *reference, error.name()) {
-                Some(at) => say!(
-                    f,
-                    crate::spoken::Said(&crate::resolve::AboutReference(error, at), by)
-                ),
-                None => say!(
-                    f,
-                    "a selected name failed to resolve: ",
-                    crate::spoken::Said(error.as_ref(), by)
-                ),
-            },
+            } => {
+                match by.selection_reference(*slot, *var, *reference, error.name()) {
+                    Some(at) => say!(
+                        f,
+                        crate::spoken::Said(&crate::resolve::AboutReference(error, at), by)
+                    ),
+                    None => say!(
+                        f,
+                        "a selected name failed to resolve: ",
+                        crate::spoken::Said(error.as_ref(), by)
+                    ),
+                }?;
+                // The edge only says which hole, so another may say it.
+                match slot {
+                    crate::OperandSlot::HoleEdge(loop_) => write!(
+                        f,
+                        "; or remove loop {loop_}, the hole that this edge was to pick out, and \
+                         take the hole by an edge that it has now"
+                    ),
+                    _ => Ok(()),
+                }
+            }
             Self::ToleranceConflict {
                 document_eps,
                 process_eps,
@@ -6065,6 +6076,50 @@ pub fn traced_faces<T: EvalScalar + crate::mate::SolveScalar>(
     tol: Tol,
 ) -> Result<Vec<crate::trace::TracedFace<T>>, NodeErrorKind> {
     traced_faces_in(doc, ev, program, None, tol)
+}
+
+/// **Which loop of the face `program` is drawn on `edge` lies on**, read
+/// against an evaluation as the profile's own resolution reads a loop of
+/// that face ([`wire::face_loop`]), and whether `program` holds it already.
+/// `edge` is an `Edge` read, and `program` need not be a node of `doc`, as
+/// for [`traced_faces`].
+///
+/// # Errors
+///
+/// [`LoopAtEdgeError`](crate::LoopAtEdgeError).
+pub fn loop_at_edge<T: EvalScalar>(
+    doc: &crate::ProfileDoc,
+    ev: &Evaluation<T>,
+    program: &ProfileProgram,
+    edge: &crate::Operand,
+) -> Result<crate::LoopAtEdge<crate::Operand>, crate::LoopAtEdgeError> {
+    use crate::{FaceLoop, LoopAtEdge, LoopAtEdgeError};
+    let mut scratch = doc.clone();
+    let probe = crate::Node::Profile(ProfileProgram {
+        loops: vec![FaceLoop::Hole { edge: edge.clone() }.into()],
+        ids: Vec::new(),
+        on: None,
+    });
+    let lowered = crate::edit::lower_node_into(&mut scratch, &probe)
+        .map_err(|e| LoopAtEdgeError::Lower(Box::new(e)))?;
+    let crate::Node::Profile(ProfileProgram { loops, .. }) = lowered else {
+        unreachable!("a profile lowers to a profile")
+    };
+    let [crate::LoopEntry::OfFace(FaceLoop::Hole { edge: at })] = loops.as_slice() else {
+        unreachable!("a hole lowers to a hole")
+    };
+    let env = probe_env(&scratch, ev);
+    let view = wire::View::of_evaluation(ev);
+    let seats = wire::Seats::Whole(&view);
+    let found = wire::face_loop::loop_at_edge(&scratch, &seats, program, *at, &env)?;
+    Ok(match found {
+        LoopAtEdge::NotOnTheFace => LoopAtEdge::NotOnTheFace,
+        LoopAtEdge::Held { loop_, of } => LoopAtEdge::Held { loop_, of },
+        LoopAtEdge::Free(FaceLoop::Outline) => LoopAtEdge::Free(FaceLoop::Outline),
+        LoopAtEdge::Free(FaceLoop::Hole { .. }) => {
+            LoopAtEdge::Free(FaceLoop::Hole { edge: edge.clone() })
+        }
+    })
 }
 
 /// **The faces the profile node `profile` traces, read through the frame

@@ -6,7 +6,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
+use pncad::document::{Doc, Formula, ProfileProgram, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
 use pncad::profile::{ArcData, DirectedTarget, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
@@ -18,7 +18,7 @@ use crate::frame;
 use crate::pane::properties::slot_showing;
 use crate::props::{self, Notation, SlotRow, SlotValue};
 use crate::session::{DocSession, SessionOp};
-use crate::sketch::{self, PreviewError, ProfilePreview, ReadAs};
+use crate::sketch::{self, HeldStep, PreviewError, ProfilePreview, ReadAs};
 use crate::theme::Theme;
 use crate::tools::FormKind;
 use crate::widgets::{
@@ -661,7 +661,14 @@ pub(crate) fn edit_door_ui(
             ),
             None => (
                 preview.map_or(Place::Loops, preview_place),
-                StepsSaid::of(preview, told),
+                match preview {
+                    Some(preview) => StepsSaid::of(preview, told, sketch::no_loops(landed, node)),
+                    // No run has said where the profile is drawn.
+                    None if sketch::drawn_plane(landed, session.evaluation(), node).is_none() => {
+                        StepsSaid::before_a_run(edit, landed)
+                    }
+                    None => StepsSaid::Quiet,
+                },
             ),
         }
     };
@@ -1149,29 +1156,42 @@ enum StepsSaid {
 }
 
 impl StepsSaid {
-    /// What `preview` says, told in `notation`.
+    /// What `preview` says, told in `notation`, and `no_loops` where it has
+    /// none ([`sketch::no_loops`]).
     ///
     /// The sentence and its tone are the value's, both read off one
     /// partition of it ([`ProfilePreview::hold`] for a drawn preview,
     /// [`PreviewError`] for a refusal).
-    fn of(preview: Option<&Result<ProfilePreview, PreviewError>>, notation: Notation) -> Self {
+    fn of(
+        preview: &Result<ProfilePreview, PreviewError>,
+        notation: Notation,
+        no_loops: &str,
+    ) -> Self {
         match preview {
-            None => Self::Quiet,
-            Some(Ok(drawn)) => match drawn.hold() {
+            Ok(drawn) => match drawn.hold() {
                 Some(hold) => Self::ByThePreview(hold.told_in(notation).to_string(), hold.tone()),
                 None => Self::Drawn(match &drawn.loops[..] {
-                    [] => sketch::NO_LOOPS.to_owned(),
-                    [path] if matches!(path.end, sketch::LoopEnd::Open) => format!(
+                    [] => no_loops.to_owned(),
+                    [Some(path)] if matches!(path.end, sketch::LoopEnd::Open) => format!(
                         "{} leg(s), drawn in the viewport",
                         path.vertices.len().saturating_sub(1)
                     ),
-                    loops => format!("{} loop(s), drawn in the viewport", loops.len()),
+                    loops => loops_drawn(loops),
                 }),
             },
-            Some(Err(error)) => {
-                Self::ByThePreview(error.told_in(notation).to_string(), error.tone())
-            }
+            Err(error) => Self::ByThePreview(error.told_in(notation).to_string(), error.tone()),
         }
+    }
+
+    /// What is said of the loops `edit` holds while no run has said where
+    /// the profile is drawn, so that it has no preview.
+    fn before_a_run(edit: &StepsEdit, doc: &Doc<ProfileProgram>) -> Self {
+        if edit.loops().is_empty() {
+            return Self::Drawn(sketch::no_loops(doc, edit.node).to_owned());
+        }
+        let of_face = |rows: &[HeldStep]| matches!(rows, [row] if row.is_of_face());
+        let undrawn = (edit.loops().iter().enumerate()).filter(|(_, rows)| of_face(rows));
+        undrawn_said(undrawn.map(|(index, _)| index)).map_or(Self::Quiet, Self::Drawn)
     }
 
     /// The words, drawn, and brought into view where `show`.
@@ -1250,7 +1270,7 @@ fn remember_drawn(
         let loops: Remembered = keys
             .iter()
             .zip(&drawn.loops)
-            .filter_map(|(key, each)| Some(((*key)?, each.points.clone())))
+            .filter_map(|(key, each)| Some(((*key)?, each.as_ref()?.points.clone())))
             .collect();
         ui.data_mut(|data| data.insert_temp(drawn_id(node), loops));
     }
@@ -1272,6 +1292,7 @@ fn placed_among(
         return preview
             .loops
             .iter()
+            .flatten()
             .map(|each| each.points.clone())
             .collect();
     }
@@ -1311,7 +1332,7 @@ fn drawn_alone(
         .map(|step| step.as_ref().ok().copied())
         .collect::<Option<_>>()?;
     let drawn = sketch::preview(sketch::profile_plane(), &[steps], tol, PLACING_CHORD).ok()?;
-    let points = drawn.loops.into_iter().next()?.points;
+    let points = drawn.loops.into_iter().next()??.points;
     (points.len() >= 3).then_some(points)
 }
 
@@ -1366,7 +1387,7 @@ fn unclosed(preview: Option<&Result<ProfilePreview, PreviewError>>, index: usize
         Some(Ok(drawn)) => drawn
             .loops
             .get(index)
-            .is_some_and(|each| each.end.is_unfinished()),
+            .is_some_and(|each| each.as_ref().is_some_and(|each| each.end.is_unfinished())),
         Some(Err(PreviewError::Transition {
             loop_, verb: None, ..
         })) => *loop_ == index,
@@ -1425,10 +1446,35 @@ fn drawn_extent(preview: Option<&Result<ProfilePreview, PreviewError>>) -> Optio
         drawn
             .loops
             .iter()
+            .flatten()
             .flat_map(|each| each.points.iter().map(|&at| [at, at])),
     )
     .filter(|[lo, hi]| hi[0] > lo[0] && hi[1] > lo[1])
 }
+
+/// **What the editor says of the loops its preview draws**: how many,
+/// and each loop of the face that is not among them, which is read off
+/// the body.
+fn loops_drawn(loops: &[Option<sketch::PreviewLoop>]) -> String {
+    let drawn = loops.iter().flatten().count();
+    let said = format!("{drawn} loop(s), drawn in the viewport");
+    let undrawn = (loops.iter().enumerate()).filter(|(_, each)| each.is_none());
+    match undrawn_said(undrawn.map(|(index, _)| index)) {
+        Some(undrawn) => format!("{said}; {undrawn}"),
+        None => said,
+    }
+}
+
+/// What the editor says of the loops of the face at `places`, which are not
+/// drawn; `None` for none.
+fn undrawn_said(places: impl Iterator<Item = usize>) -> Option<String> {
+    let names: Vec<String> = places.map(loop_name).collect();
+    (!names.is_empty()).then(|| format!("{} {FACE_UNDRAWN}", crate::nodes::listed(&names)))
+}
+
+/// What the editor says of a loop of the face that no landed run drew.
+pub(crate) const FACE_UNDRAWN: &str = "is read off the body, and is drawn once the profile is \
+    worked out";
 
 /// What the edit door says while a held step lowers against the pen.
 pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace, which only an evaluation lowers: the \
@@ -1492,7 +1538,7 @@ pub(crate) fn preview_verdict(
     (theme, notation): (Theme, Notation),
     preview: &Result<ProfilePreview, PreviewError>,
 ) {
-    StepsSaid::of(Some(preview), notation).ui(ui, &theme, None, false);
+    StepsSaid::of(preview, notation, sketch::NO_LOOPS).ui(ui, &theme, None, false);
     if matches!(preview_place(preview), Place::Loop(_)) {
         way_on_ui(ui, &theme, Some(preview), (ReadAs::Loops, false));
     }
@@ -2834,7 +2880,7 @@ mod tests {
     };
     use crate::props::Notation;
     use crate::sketch::{self, LoopEnd, PreviewError, PreviewHold, ProfilePreview};
-    use crate::test_support::{self, inserted, line_to, try_inserted, two_legs};
+    use crate::test_support::{self, inserted, len, line_to, try_inserted, two_legs};
     use crate::theme::Theme;
 
     /// **Drawing the editor never rewrites a document value.** A
@@ -3513,6 +3559,8 @@ mod tests {
             panic!("the steps before the refused one draw: {cut:?}")
         };
         let refused = cut_short.loops[0]
+            .as_ref()
+            .expect("drawn")
             .end
             .refusal()
             .expect("the loop carries its refusal");
@@ -3587,7 +3635,10 @@ mod tests {
             let Ok(prefix) = &preview else {
                 panic!("{state:?}: the legs before the tip draw: {preview:?}")
             };
-            let (points, legs_alone) = (&prefix.loops[0].points, &open.loops[0].points);
+            let (points, legs_alone) = (
+                &prefix.loops[0].as_ref().expect("drawn").points,
+                &open.loops[0].as_ref().expect("drawn").points,
+            );
             match anchor {
                 None => assert_eq!(points, legs_alone, "{state:?}: the legs, and only those"),
                 Some(anchor) => {
@@ -3599,8 +3650,12 @@ mod tests {
                     );
                 }
             }
-            let LoopEnd::Unfinished(Some(cut)) = &prefix.loops[0].end else {
-                panic!("{state:?}: cut at its tip: {:?}", prefix.loops[0].end)
+            let LoopEnd::Unfinished(Some(cut)) = &prefix.loops[0].as_ref().expect("drawn").end
+            else {
+                panic!(
+                    "{state:?}: cut at its tip: {:?}",
+                    prefix.loops[0].as_ref().expect("drawn").end
+                )
             };
             assert!(!cut.closes, "{state:?}");
             // The refusal is the end-of-program transition at the tip,
@@ -3652,6 +3707,121 @@ mod tests {
                 "{:?}",
                 fixture.steps
             );
+        }
+    }
+
+    /// **The loops drawn beside a loop of the face are previewed**, and
+    /// the face's own is said to be read off the body until a run has
+    /// drawn it. Two circles apart, which no face's outline need refuse,
+    /// are not refused; two that cross are, by their written places.
+    #[test]
+    fn loops_beside_a_loop_of_the_face_are_previewed() {
+        use crate::sketch::{LoopShape, PreviewLoop, ReadAs};
+        let circle = |x: f64| {
+            let centre = Point2::new(x, 0.0);
+            LoopShape::Steps(vec![Step::Circle {
+                centre,
+                radius: 0.01,
+            }])
+        };
+        // Any step: what a run drew is given here.
+        let (session, node) = square_session();
+        let Some(Node::Profile(program)) = session.committed_doc().node(node) else {
+            panic!("a profile")
+        };
+        let step = program.ids[0][0];
+        let beside = |face: Option<PreviewLoop>, apart: f64| {
+            let of = (SketchPlane::xy(), ReadAs::Loops);
+            let loops = [LoopShape::OfFace(Some(step)), circle(0.0), circle(apart)];
+            let as_run = |at| face.clone().filter(|_| at == step);
+            sketch::drawn_beside_face_loops(of, &loops, as_run, (Tol::witness(), CHORD)).0
+        };
+        let unread = beside(None, 0.05);
+        let drawn_loops = &unread.as_ref().expect("the circles draw").loops;
+        let undrawn: Vec<bool> = drawn_loops.iter().map(Option::is_none).collect();
+        assert_eq!(undrawn, [true, false, false]);
+        let (painted, voices) = drawn(&unread);
+        let said = format!(
+            "2 loop(s), drawn in the viewport; loop 0 {}",
+            super::FACE_UNDRAWN
+        );
+        assert_eq!(find(&painted, &said).ink, Some(voices.weak));
+
+        let square = vec![[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [-0.1, 0.1]];
+        let outline = PreviewLoop::unmapped(square.clone(), vec![0, 1, 2, 3], LoopEnd::Closed);
+        let read = beside(Some(outline), 0.05);
+        let drawn_loops = &read.as_ref().expect("all three draw").loops;
+        assert_eq!(drawn_loops[0].as_ref().expect("drawn").points, square);
+        find(&drawn(&read).0, "3 loop(s), drawn in the viewport");
+
+        let crossing = beside(None, 0.015).expect("the circles draw").invalid;
+        let crossing = crossing.expect("they cross").to_string();
+        assert!(
+            crossing.contains("loop 1") && crossing.contains("loop 2"),
+            "{crossing}"
+        );
+
+        // A chain refused at its replay, and one refused as it lowers.
+        for radius in [-0.01, f64::MAX] {
+            let centre = Point2::origin();
+            let wrong = LoopShape::Steps(vec![Step::Circle { centre, radius }]);
+            let loops = [LoopShape::OfFace(None), circle(0.0), wrong];
+            let of = (SketchPlane::xy(), ReadAs::Loops);
+            let tol = (Tol::witness(), CHORD);
+            let refused = sketch::drawn_beside_face_loops(of, &loops, |_| None, tol).0;
+            let refused = refused.expect_err("no circle").to_string();
+            assert!(refused.contains("loop 2"), "{radius}: {refused}");
+        }
+    }
+
+    /// **Before any run has said where a profile on a face is drawn**, the
+    /// editor says what it holds: that its loop of the face is not read yet,
+    /// or, of an empty one, how a loop is added. A run that has it draws it,
+    /// and neither is said.
+    #[test]
+    fn a_loop_of_the_face_is_said_before_any_run_draws_it() {
+        use pncad::document::{
+            BodyRead, CancelToken, EvalOptions, FaceLoop, OnFace, Operand, draw_on_face,
+        };
+        let tol = Tol::witness();
+        let (session, square) = square_session();
+        let solid = Node::Extrude {
+            profile: square.into(),
+            distance: len(0.01),
+            slide: pncad::document::straight(),
+        };
+        let (doc, solid) = inserted(session.committed_doc(), solid, tol);
+        let mut session = crate::session::DocSession::inline(doc.clone(), tol);
+        session.pump();
+        let ev = session.evaluation().expect("landed");
+        let face = pncad::select::all_faces(ev, solid).remove(0);
+        let outline = super::FACE_UNDRAWN;
+        for (held, said) in [
+            (vec![FaceLoop::Outline.into()], outline),
+            (Vec::new(), sketch::NO_LOOPS_ON_A_FACE),
+        ] {
+            let drawn = draw_on_face(
+                &doc,
+                BodyRead::plain(Operand::output(solid, 0)),
+                face.clone(),
+                held,
+                OnFace::nearest(),
+                &EvalOptions::default(),
+                &CancelToken::new(),
+                tol,
+            )
+            .expect("drawn on the face");
+            let mut session = crate::session::DocSession::inline(drawn.doc, tol);
+            let mut says = || {
+                let (painted, _) =
+                    click_door_in(&session, &mut Drafts::default(), drawn.profile, &[]);
+                session.pump();
+                painted
+            };
+            let before = says();
+            assert!(before.contains(said), "{before}");
+            let after = says();
+            assert!(!after.contains(said), "{after}");
         }
     }
 
@@ -4080,7 +4250,7 @@ mod tests {
                 .expect("held");
             sketch::preview(
                 sketch::profile_plane(),
-                &edit.shapes(session.doc(), tol).expect("drawn"),
+                &edit.shapes(session.doc(), tol).expect("drawn").steps(),
                 tol,
                 1e-4,
             )
@@ -4632,6 +4802,7 @@ mod tests {
         let steps = edit
             .shapes(session.committed_doc(), tol)
             .expect("every step has a view")
+            .steps()
             .remove(2);
         let state = sketch::tip_state_at(&steps, 1, tol);
         let picked = super::reverb(
@@ -5325,7 +5496,7 @@ mod tests {
         let held = drafts
             .door_loops(session.doc(), session.tol())
             .expect("the edit door holds loops");
-        match held.loops[0][2] {
+        match held.steps()[0][2] {
             Step::LineTo(Target::Point(corner)) => corner.x,
             other => panic!("the far corner is a point leg: {other:?}"),
         }
@@ -5515,7 +5686,10 @@ mod tests {
             .expect("held");
         let preview = sketch::preview(
             sketch::profile_plane(),
-            &edit.shapes(session.doc(), Tol::witness()).expect("drawn"),
+            &edit
+                .shapes(session.doc(), Tol::witness())
+                .expect("drawn")
+                .steps(),
             Tol::witness(),
             1e-4,
         );
@@ -5837,7 +6011,7 @@ mod tests {
         };
         match sketch::preview(SketchPlane::xy(), &[steps.to_vec()], tol, 1.0e-4) {
             Err(error) => at(&error),
-            Ok(drawn) => match &drawn.loops[0].end {
+            Ok(drawn) => match &drawn.loops[0].as_ref().expect("drawn").end {
                 LoopEnd::Closed | LoopEnd::Open | LoopEnd::Unfinished(None) => Some(len),
                 LoopEnd::Unfinished(Some(cut)) | LoopEnd::Refused(cut) => at(&cut.refusal),
             },
@@ -6039,8 +6213,12 @@ mod tests {
         assert_eq!(shown_prefix(&steps(&lists[1]), tol), Some(5));
         eprintln!(
             "a trailing fillet too big for the close previews as {:?}",
-            sketch::preview(SketchPlane::xy(), &[steps(&lists[1])], tol, 1.0e-4)
-                .map(|drawn| drawn.loops[0].end.clone())
+            sketch::preview(SketchPlane::xy(), &[steps(&lists[1])], tol, 1.0e-4).map(|drawn| drawn
+                .loops[0]
+                .as_ref()
+                .expect("drawn")
+                .end
+                .clone())
         );
         // A crossing is no refusal of the replay: the bow-tie builds every
         // step, and only validation, which the preview reports as

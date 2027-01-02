@@ -934,9 +934,12 @@ fn a_paths_outline_is_its_legs_and_no_line_back() {
     );
     let preview = preview.expect("it draws");
     assert!(preview.hold().is_none(), "a whole path holds nothing");
-    assert_eq!(preview.loops[0].points, legs.points);
     assert_eq!(
-        preview.loops[0].legs(),
+        preview.loops[0].as_ref().expect("drawn").points,
+        legs.points
+    );
+    assert_eq!(
+        preview.loops[0].as_ref().expect("drawn").legs(),
         Some(&[1, 3, 5][..]),
         "each leg is the step that drew it"
     );

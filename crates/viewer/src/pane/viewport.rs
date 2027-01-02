@@ -415,7 +415,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
 /// **One drawn preview's loops, placed on its plane and appended to a
 /// lane** ([`push_loop`]) — its geometry, which a fit frames.
 fn push_preview(lane: &mut marks::LegLane, drawn: &sketch::ProfilePreview) {
-    for polyline in &drawn.loops {
+    for polyline in drawn.loops.iter().flatten() {
         push_loop(lane, &drawn.plane, polyline);
     }
 }
@@ -452,7 +452,7 @@ fn push_step_marks(
     lit: &[pncad::geom_core::Point3<f64>],
 ) {
     let plane = drawn.plane;
-    for polyline in &drawn.loops {
+    for polyline in drawn.loops.iter().flatten() {
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
             sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
@@ -3000,11 +3000,25 @@ impl ViewerBehavior<'_> {
                     && let Ok(Some(pick)) =
                         index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
                     && pick.node == node
-                    && let Some(polyline) = drawn.loops.get(pick.loop_)
+                    && let Some(Some(polyline)) = drawn.loops.get(pick.loop_)
                     && let Some(step) = sketch::step_of_segment(polyline, pick.segment)
                 {
                     self.drafts.step_focus = Some((pick.loop_, step));
                     ui.ctx().request_repaint();
+                }
+                // **While a profile on a face is selected, a click on an
+                // edge of that face takes the edge's loop into it**, and
+                // selects nothing. An edge of any other face is selected.
+                // select-pick: admitted — reads the viewport's own pick of an edge
+                if let Ok(SessionOp::Select(crate::session::Selection::Edge(edge))) = &op
+                    && self.tools.open_kind().is_none()
+                    && let &crate::session::Selection::Node(profile) = self.session.selection()
+                    && self.session.takes_loop_at(profile, edge)
+                {
+                    op = Ok(SessionOp::TakeFaceLoop {
+                        profile,
+                        edge: edge.clone(),
+                    });
                 }
                 match op {
                     // A hover that changes nothing is not queued: an
@@ -3338,7 +3352,7 @@ impl ViewerBehavior<'_> {
     fn edited_drawing(
         &self,
         node: pncad::document::RecipeNodeId,
-    ) -> Option<(&sketch::ProfilePreview, Vec<Vec<pncad::profile::Step<f64>>>)> {
+    ) -> Option<(&sketch::ProfilePreview, Vec<sketch::LoopShape>)> {
         if self.drafts.steps_edit.as_ref().map(|edit| edit.node) != Some(node)
             || !self.profile_was_drawn.edit
         {
@@ -3404,7 +3418,10 @@ impl ViewerBehavior<'_> {
         // Each label, its loop's name first: whether it names its loop,
         // whether it says the lit step, where it points, and its words.
         let mut labels: Vec<(bool, bool, egui::Pos2, String)> = Vec::new();
-        for (index, (polyline, steps)) in drawn.loops.iter().zip(&loops).enumerate() {
+        for (index, (polyline, shape)) in drawn.loops.iter().zip(&loops).enumerate() {
+            let (Some(polyline), sketch::LoopShape::Steps(steps)) = (polyline, shape) else {
+                continue;
+            };
             let Some(owners) = polyline.legs() else {
                 continue;
             };
@@ -3761,7 +3778,7 @@ impl ViewerBehavior<'_> {
             for (at, polyline) in drawn.iter().enumerate() {
                 // With no answer about it, no line is on offer.
                 let taken = (lines.as_ref())
-                    .is_ok_and(|lines| lines.get(at).is_some_and(|line| line.refused.is_none()));
+                    .is_ok_and(|lines| lines.get(at).is_some_and(|line| line.free().is_some()));
                 match (taken, crate::axispick::is_axis(at, drawn.len())) {
                     (true, _) if hovered == Some(at) => push_points(&mut lit, polyline),
                     (true, _) => push_points(&mut offered, polyline),
@@ -3787,8 +3804,8 @@ impl ViewerBehavior<'_> {
             (Some(waits), _) => Some(crate::axispick::AxisEvent::Waits(waits)),
             (None, None) => Some(tool.missed()),
             (None, Some(line)) => line
-                .refused
-                .is_some()
+                .free()
+                .is_none()
                 .then(|| crate::axispick::AxisEvent::Refused(line.said(doc, profile))),
         });
         if let Some(missed) = missed {
@@ -3796,8 +3813,12 @@ impl ViewerBehavior<'_> {
                 &crate::tools::ToolNotice::Axis(missed),
                 Some((doc, evaluation)),
             ));
-        } else if let Some(line) = clicked.flatten().and_then(line) {
-            self.axis_clicked(&line.line);
+        } else if let Some(line) = clicked
+            .flatten()
+            .and_then(line)
+            .and_then(crate::axispick::Candidate::free)
+        {
+            self.axis_clicked(line);
         }
         Some(PickLines {
             offered: offered.into_segments(),
@@ -5727,7 +5748,12 @@ mod tests {
         push_step_marks(&mut steps, &drawn, Some(a_view()), &[]);
         let extent = drawn_extent(&[], &no_outline, &loops).expect("the chain draws");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for [x, y] in drawn.loops.iter().flat_map(|l| l.points.iter().copied()) {
+        for [x, y] in drawn
+            .loops
+            .iter()
+            .flatten()
+            .flat_map(|l| l.points.iter().copied())
+        {
             lo = [lo[0].min(x), lo[1].min(y)];
             hi = [hi[0].max(x), hi[1].max(y)];
         }
@@ -5825,7 +5851,12 @@ mod tests {
             })
             .expect("the fit framed an extent");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for [x, y] in drawn.loops.iter().flat_map(|l| l.points.iter().copied()) {
+        for [x, y] in drawn
+            .loops
+            .iter()
+            .flatten()
+            .flat_map(|l| l.points.iter().copied())
+        {
             lo = [lo[0].min(x), lo[1].min(y)];
             hi = [hi[0].max(x), hi[1].max(y)];
         }
@@ -5989,7 +6020,12 @@ mod tests {
         let picked = sketch::fresh_step_at(Verb::ArcFilletArc, Some(TipState::DirectedPoint));
         let drawn = chain(vec![picked, Step::LineTo(Target::Start)]);
         assert!(
-            drawn.loops[0].end.refusal().is_some(),
+            drawn.loops[0]
+                .as_ref()
+                .expect("drawn")
+                .end
+                .refusal()
+                .is_some(),
             "a fixture whose picked step refuses: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6024,7 +6060,7 @@ mod tests {
     fn an_unfinished_chains_tip_is_painted_going_on() {
         let drawn = chain(Vec::new());
         assert!(
-            drawn.loops[0].end.is_unfinished(),
+            drawn.loops[0].as_ref().expect("drawn").end.is_unfinished(),
             "a fixture that is merely unfinished: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6506,7 +6542,7 @@ mod tests {
             let drawn = chain(way_in);
             assert!(
                 matches!(
-                    drawn.loops[0].end.unfinished_refusal(),
+                    drawn.loops[0].as_ref().expect("drawn").end.unfinished_refusal(),
                     Some(sketch::PreviewError::Transition { state: at, verb: None, .. }) if *at == state
                 ),
                 "{state:?}: a fixture whose tip is unclosable: {drawn:?}"
@@ -6548,7 +6584,7 @@ mod tests {
             Step::Turn(0.5),
         ]);
         assert!(
-            matches!(&drawn.loops[0].end, sketch::LoopEnd::Unfinished(Some(cut)) if cut.closes),
+            matches!(&drawn.loops[0].as_ref().expect("drawn").end, sketch::LoopEnd::Unfinished(Some(cut)) if cut.closes),
             "a fixture whose drawn prefix closes: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6577,7 +6613,12 @@ mod tests {
             Step::LineTo(Target::Point(Point2::new(0.005, 0.005))),
         ]);
         assert!(
-            drawn.loops[0].end.refusal().is_some(),
+            drawn.loops[0]
+                .as_ref()
+                .expect("drawn")
+                .end
+                .refusal()
+                .is_some(),
             "a fixture whose last step refuses: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6660,7 +6701,7 @@ mod tests {
         for (mut steps, tip) in cases {
             steps.push(ill_typed());
             let drawn = path(steps.clone());
-            let only = &drawn.loops[0];
+            let only = drawn.loops[0].as_ref().expect("drawn");
             assert!(only.end.refusal().is_some(), "{steps:?}");
             let at = only
                 .vertices
@@ -6742,7 +6783,7 @@ mod tests {
                     .expect("finite");
             }
             let held = drafts.door_loops(&doc, tol).expect("held");
-            let preview = sketch::preview(placement, &held.loops, tol, chord);
+            let preview = sketch::preview(placement, &held.steps(), tol, chord);
             let previews = ProfileDoors {
                 create: None,
                 edit: Some(preview.clone()),
@@ -6802,7 +6843,7 @@ mod tests {
         steps.push(fused(Some(TipState::DirectedPoint)));
         let (preview, committed, drawn) = frame_with(steps);
         assert!(
-            matches!(&preview, Ok(p) if p.loops[0].end.refusal().is_some()),
+            matches!(&preview, Ok(p) if p.loops[0].as_ref().expect("drawn").end.refusal().is_some()),
             "a fixture refused at step 3 with two legs before it: {preview:?}"
         );
         assert!(

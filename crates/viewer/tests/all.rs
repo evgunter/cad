@@ -133,6 +133,8 @@ mod edit_maintenance;
 mod error_display;
 #[path = "eval_seam.rs"]
 mod eval_seam;
+#[path = "face_loop_click.rs"]
+mod face_loop_click;
 #[path = "face_offset.rs"]
 mod face_offset;
 #[path = "finer_mate.rs"]

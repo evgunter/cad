@@ -26,8 +26,8 @@ It is a read of body topology from a profile, done in editor-core's
 evaluation, naming and persistence, with one read in `topo`. That is a
 different mechanism and different ground, so the seam is here.
 
-U1 and U2 have landed; what is left is the viewer's click (on VSEAM) and
-the Python spelling (on PYDOOR). Charter and order:
+U1, U2 and U3 are built; what is left is the Python spelling (on PYDOOR).
+Charter and order:
 `work/faceloop/plan.md`; narrative in `work/faceloop/log.md`.
 
 ## Ratified ground (cited, not re-litigated)

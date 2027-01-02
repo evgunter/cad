@@ -23,3 +23,8 @@ SELFREF's reads of a piece's centre, start and heading want the same change,
 so make it once, with SELFREF. Whether a side is straight is known only with
 the body: without one the answer is "read at evaluation", and an arc is
 refused there.
+
+The viewer says so where it is met: **Revolve…** on a profile that holds a
+face's loop draws each side of that loop as no axis, with the reason
+(`Candidate::OfFace`, `crates/viewer/src/axispick.rs`), and offers the lines that
+steps drew and the profile's own axes. This row takes that refusal out.

@@ -4244,6 +4244,15 @@ impl ViewerBehavior<'_> {
             .revolve()
             .map_or_else(|| profile.clone(), |revolve| nodes::name_of(doc, revolve));
         let lines = self.session.axis_lines(tool.profile(), tool.revolve());
+        let itself = match tool.revolve() {
+            Some(_) => profile.as_str(),
+            None => "it",
+        };
+        let of_the_face = matches!(
+            doc.node(tool.profile()),
+            Some(Node::Profile(program))
+                if program.loops.iter().all(|entry| entry.of_face().is_some())
+        );
         super::hold::block(ui, "axis prompt", |ui| {
             let prompt = match &lines {
                 Err(NoLines::NoValue) => {
@@ -4252,17 +4261,18 @@ impl ViewerBehavior<'_> {
                 Err(NoLines::Unfinished(needs)) => {
                     format!("{profile} has no lines to pick yet — {needs}")
                 }
-                Ok(lines) if lines.iter().all(|line| line.refused.is_some()) => format!(
+                Ok(lines) if lines.iter().all(|line| line.free().is_none()) => format!(
                     "{profile} can turn about none of its lines, and a line's hover says why: \
                      turn it about a new line, or draw it to one side of its x or y axis"
                 ),
+                // A side of a face's loop is no line that an axis can name.
+                Ok(_) | Err(NoLines::Waits(_)) if of_the_face => format!(
+                    "click the line {turned} turns about: the x or y axis of {itself}. Its \
+                     sides are the face's, and none of them can be picked"
+                ),
                 Ok(_) | Err(NoLines::Waits(_)) => format!(
-                    "click the line {turned} turns about: a straight side of {}, or its x or y \
-                     axis",
-                    match tool.revolve() {
-                        Some(_) => profile.as_str(),
-                        None => "it",
-                    },
+                    "click the line {turned} turns about: a straight side of {itself}, or its x \
+                     or y axis"
                 ),
             };
             crate::widgets::message(ui, ToolKind::RevolveAxis.says(&prompt));

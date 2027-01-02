@@ -76,11 +76,11 @@ fn a_line_chain_previews_and_authors_the_same_square() {
     // Four corners and no subdivision: a straight leg has no sag to
     // answer for, so the flattener adds nothing between its ends.
     assert!(
-        drawn.loops[0].end.closes(),
+        drawn.loops[0].as_ref().expect("drawn").end.closes(),
         "the square's chain closes on its own"
     );
     assert_eq!(
-        drawn.loops[0].points,
+        drawn.loops[0].as_ref().expect("drawn").points,
         vec![[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]],
     );
 
@@ -133,7 +133,7 @@ fn an_arc_leg_flattens_onto_its_own_carrier() {
         CHORD,
     )
     .expect("the half disc closes");
-    let points = &drawn.loops[0].points;
+    let points = &drawn.loops[0].as_ref().expect("drawn").points;
     assert!(
         points.len() > 8,
         "a half circle is subdivided, not chorded: {} points",
@@ -247,7 +247,10 @@ fn an_arc_by_its_end_off_a_leg_is_told_to_continue_smoothly() {
         let (_, ev) = session.landed_pair().expect("landed");
         ev.node_error(profile).map(|e| e.kind.to_string())
     };
-    let ended = |steps: &[Step<f64>]| shown(steps).expect("the leg draws").loops[0].end.clone();
+    let ended = |steps: &[Step<f64>]| {
+        let drawn = shown(steps).expect("the leg draws");
+        drawn.loops[0].as_ref().expect("drawn").end.clone()
+    };
     let LoopEnd::Refused(cut) = ended(&chain(None)) else {
         panic!("no direction is bound")
     };
@@ -301,14 +304,17 @@ fn an_unclosed_chain_draws_its_authored_legs_and_is_held_unfinished() {
     .expect("an unfinished chain still draws what it has");
     assert_eq!(drawn.loops.len(), 1);
     assert!(
-        matches!(drawn.loops[0].end, LoopEnd::Unfinished(Some(_))),
+        matches!(
+            drawn.loops[0].as_ref().expect("drawn").end,
+            LoopEnd::Unfinished(Some(_))
+        ),
         "the chain has no closing verb, and the preview says so",
     );
     assert!(drawn.has_unfinished_chain());
     // The authored vertices, and ONLY those: the polyline is the legs
     // the person wrote.
     assert_eq!(
-        drawn.loops[0].points,
+        drawn.loops[0].as_ref().expect("drawn").points,
         vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
     );
     // An unfinished chain is not a profile, so there is no validation
@@ -580,7 +586,7 @@ fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
     let drawn = preview(SketchPlane::xy(), std::slice::from_ref(&steps), tol, CHORD)
         .expect("the declared seam previews");
     assert!(drawn.invalid.is_none(), "{:?}", drawn.invalid);
-    assert!(drawn.loops[0].end.closes());
+    assert!(drawn.loops[0].as_ref().expect("drawn").end.closes());
 
     // The same seam UNDECLARED is the refusal whose sentence names the
     // declaration — the one a person using this form now can act on —
@@ -591,6 +597,8 @@ fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
     let cut = preview(SketchPlane::xy(), &[undeclared], tol, CHORD)
         .expect("the steps before an undeclared seam still draw");
     let refusal = cut.loops[0]
+        .as_ref()
+        .expect("drawn")
         .end
         .refusal()
         .expect("an undeclared tangent seam is refused");
@@ -602,9 +610,11 @@ fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
         "{refusal}",
     );
     let before: Vec<[f64; 2]> = cut.loops[0]
+        .as_ref()
+        .expect("drawn")
         .vertices
         .iter()
-        .map(|&at| cut.loops[0].points[at])
+        .map(|&at| cut.loops[0].as_ref().expect("drawn").points[at])
         .collect();
     // Through the continuation: the drawn tip is where the refused
     // close leaves from.
@@ -1062,7 +1072,7 @@ fn a_leg_whose_separation_overflows_gets_no_heading() {
         CHORD,
     )
     .expect("a loop of finite vertices draws");
-    let polyline = &drawn.loops[0];
+    let polyline = drawn.loops[0].as_ref().expect("drawn");
     let points = &polyline.points;
     assert_eq!(points.len(), 3, "{points:?}");
     assert_eq!(

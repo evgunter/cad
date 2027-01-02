@@ -262,6 +262,38 @@ number that would cover a label is left out, but the lit step's never is.
   the written one. Such a profile is drawn by its evaluation, so it has
   no step numbers, and clicking its segments opens no row.
 
+**A profile on a face takes that face's own loops by a click on their
+edges.** **New profile on a face…**, a flat face and **New profile on a
+face** make a profile with nothing in it. While a profile on a face is
+selected and no tool is open, a click on an edge of that face adds the
+loop the edge is on: the face's outline, or the hole through the edge. The
+editor says so while the profile is empty, and the status line says which
+loop was added. So an elbow on the end of a pipe is the outer rim, the
+bore's rim and **Revolve…**, with no number typed.
+
+- The profile holds the loop as the face has it, so it follows the body.
+  The loops may be clicked in any order. The far end of what is swept from
+  them lends its own in turn.
+- **A loop is held once.** A click on any edge of a loop that the profile
+  holds writes nothing, and says which of its loops holds it.
+- **A hole is held by the edge that was clicked.** Where that edge is gone,
+  the entry holds nothing: the profile refuses, and says to remove the entry.
+  A click on the hole then adds it again, beside the dead entry, which the
+  person removes.
+- An edge that the face shares with another face is an edge of the face.
+  An edge that is not on the face is selected, as anywhere else, and so is
+  a face or a profile's outline. To select an edge of the face itself,
+  deselect the profile first.
+- An edge of the face that picks out no one loop of it writes nothing, and
+  says why. One is a rim that a cut left in pieces on two faces.
+- A loop with a side on a curve that no profile step draws is added as any
+  other is, and the profile's badge says which curve it cannot draw.
+- The profile editor previews the loops that steps draw, and beside them
+  the face's loop as the last run drew it. Until a run has drawn it, the
+  editor says that it is read off the body.
+- This is no trace: a face to trace is chosen in the form, where a click
+  near a rim takes the face and never the edge.
+
 **A path is written in the same steps, by the same editor, and ends
 open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which

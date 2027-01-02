@@ -363,3 +363,4 @@ The local disk has 8 GB free and two lane targets are live, so these lanes run a
 - 2026-12-06 — (OFFER orchestrator) **OFFER is handed back (`ready`).** Its one P1 is done (PR 8504), and the sitting rule ends there. The tail is P2–P4 (`STATUS.md` ranks it). It includes four +design rows, which need designers.
   - Branches from the 2026-11-23 sitting are still unused: `offer/pane-lines-are-sentences`, `offer/the-wheel-is-in-the-binding-table` and `offer/read-by-says-the-product-and-definitions`.
   - New this sitting: `the-box-walls-are-a-second-signed-axis` (P4).
+- 2026-12-26 — **From FACELOOP, a crossing on this program's ground:** `faceloop/face-click` adds `Refusal::FaceLoop`, a click on an edge of the sketched face that adds no loop, said with no offer: a loop that is held already has nothing to press. (FACELOOP U3)

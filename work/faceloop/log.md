@@ -77,6 +77,29 @@ stacked on the entry type's PR 11564. The click (VSEAM) and the Python
 spelling (PYDOOR) are open. Filed: moving a profile that holds a hole to
 another body (here), and the corners that a mirror swaps (REFS). (U2's lane)
 
+## 2026-12-26: the entry type is on main, U2 is in review, U3 is dispatched
+
+- PR 11564 merged (`0672550d799`): a profile's list holds `LoopEntry`. It
+  touched some 330 files, so main went past it three times in an hour. It
+  landed on a compile and focused tests, with clippy and the Python suite run
+  on main after it (clean).
+- U2 is PR 11597, in dual review (letter H, tier decided when it was specified).
+- U3, the viewer's click
+  (`a-click-on-an-edge-of-the-sketched-face-writes-its-loop`), is moved here
+  from VSEAM, which nobody holds, and is dispatched stacked on U2: it reads the
+  stored form, and U2's review is more likely to move names and refusals.
+  Single style review, letter M. The Python spelling stays with PYDOOR, which
+  has an orchestrator.
+
+## 2026-12-26 — U3 built
+
+A click on an edge of the face that a selected profile is drawn on adds that
+edge's loop to the profile (PR 11672, stacked on U2's PR 11597). It adds one
+read to the document layer, `loop_at_edge`. Two faults were found on the way
+and fixed: Revolve had no axis to offer for a profile that holds a face's loop,
+and the profile editor previewed nothing of one. The parent row closes with it.
+(U3's lane)
+
 ## 2026-12-26 — U2's reviews
 
 Two reviews of PR 11597. A closed circle on a face was swept by no sweep, and
@@ -86,6 +109,13 @@ side walls of a box with its uprights and top rim filleted (here, P1). Noted
 on their rows: a union takes a shortened hole's edge (REFS), and `keep_grid`
 cannot keep a face's loop's id (PYDOOR). (U2's lane)
 
+## 2027-01-02 — U3's review
+
+One review of PR 11672, approve with fixes: no major finding, four minor, all
+taken with its notes. Beside it, an elbow on a turned pipe lent its far end to
+nobody: each rim there is two halves under one name, and a hole's edge that
+was a tie refused. A tie whose places are all in one loop now picks it out
+(`names/README.md`, N5), in the stored form and in the click. (U3's lane)
 ## 2027-01-02 — U2's reviews answered, and what comes next
 
 Both reviews of PR 11597 said approve with fixes. Each finding is fixed there

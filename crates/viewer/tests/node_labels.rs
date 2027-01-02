@@ -470,6 +470,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::CancelFreeMove
         | SessionOp::NewDocument { .. }
         | SessionOp::EditSteps { .. }
+        | SessionOp::TakeFaceLoop { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }

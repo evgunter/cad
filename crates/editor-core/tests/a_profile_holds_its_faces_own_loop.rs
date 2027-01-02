@@ -730,6 +730,73 @@ fn side_at(ev: &Evaluation<f64>, node: RecipeNodeId, ring: &[StableName], y: f64
         .unwrap()
 }
 
+/// **An edge says which loop of the face a profile may take by it, and
+/// whether the profile holds that loop** (`editor_core::eval::loop_at_edge`):
+/// a loop is held by whichever of its edges, and as the face has it now,
+/// where the edge that holds it has been cut since. An edge of another
+/// face, or of another body, is none of the face's.
+#[test]
+fn an_edge_answers_the_loop_it_is_on_and_whether_it_is_held() {
+    use editor_core::{LoopAtEdge, eval::loop_at_edge};
+    let at = |doc: &ProfileDoc, profile: RecipeNodeId, body, edge: &StableName| {
+        let Some(Node::Profile(program)) = doc.node(profile) else {
+            panic!("a profile")
+        };
+        let edge = Operand::select(Operand::output(body, 0), vec![edge.clone()]);
+        let found = loop_at_edge(doc, &run(doc), program, &edge).unwrap();
+        if let LoopAtEdge::Free(FaceLoop::Hole { edge: by }) = &found {
+            assert_eq!(*by, edge, "a hole is held by the edge asked");
+        }
+        found
+    };
+    let held = |loop_, of| LoopAtEdge::Held { loop_, of };
+    let Piped {
+        doc,
+        pipe,
+        bore,
+        profile: both,
+    } = piped();
+    let cap = end_cap(&doc, pipe);
+    let rims = loops(&run(&doc), pipe, &cap);
+    let outer = &rims[0].1;
+    assert_eq!((outer.len(), bore.len()), (2, 2), "each rim is two arcs");
+    let (doc, empty) = draw(&doc, pipe, &cap, Vec::new()).unwrap();
+    for edge in outer {
+        assert_eq!(
+            at(&doc, empty, pipe, edge),
+            LoopAtEdge::Free(FaceLoop::Outline)
+        );
+        assert_eq!(at(&doc, both, pipe, edge), held(0, FaceLoopKind::Outline));
+    }
+    for edge in &bore {
+        assert!(matches!(
+            at(&doc, empty, pipe, edge),
+            LoopAtEdge::Free(FaceLoop::Hole { .. })
+        ));
+        assert_eq!(at(&doc, both, pipe, edge), held(1, FaceLoopKind::Hole));
+    }
+    let start = self::cap(&doc, pipe, CapEnd::Start);
+    for (_, rim) in loops(&run(&doc), pipe, &start) {
+        assert_eq!(at(&doc, empty, pipe, &rim[0]), LoopAtEdge::NotOnTheFace);
+    }
+
+    // A keyway leaves neither arc of the bore its name, and the hole they
+    // held is the one its new edges are on.
+    let (doc, keyed) = cut(doc, pipe, pipe, slot((0.0, 0.55), (0.3, 0.5)));
+    let taken = vec![hole(keyed, &bore[0]), OUTLINE];
+    let (doc, profile) = draw(&doc, keyed, &cap, taken).unwrap();
+    let now = loops(&run(&doc), keyed, &cap)[1].1.clone();
+    assert!(now.len() > 2 && !now.contains(&bore[0]), "{now:?}");
+    for edge in &now {
+        assert_eq!(
+            at(&doc, profile, keyed, edge),
+            held(0, FaceLoopKind::Hole),
+            "{edge:?}"
+        );
+        assert_eq!(at(&doc, empty, keyed, edge), LoopAtEdge::NotOnTheFace);
+    }
+}
+
 /// **Outside an evaluation there is no body to read**: the program resolved
 /// alone refuses, naming the loop, as a step that reads a trace does.
 #[test]

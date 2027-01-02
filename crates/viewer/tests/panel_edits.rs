@@ -796,6 +796,7 @@ test_utils::f6_variants! {
         NotBroughtIn,
         NoValue,
         ClaimHeld,
+        FaceLoop,
     ];
 }
 
