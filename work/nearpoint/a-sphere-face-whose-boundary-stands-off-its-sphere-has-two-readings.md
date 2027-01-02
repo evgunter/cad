@@ -56,7 +56,7 @@ readings of the solid angle part by more than 2e-12 sr, and by less than
 reading is unsound there. Both forms read their own real to rounding, at
 `f64` and at `Interval`
 (`geom-brep/tests/a_sphere_face_reads_no_datum_at_a_lever.rs`,
-`a_face_off_its_sphere_reads_the_form_its_size_picks`).
+`a_face_off_its_sphere_reads_its_strip_whichever_form_reads_it`).
 
 **Its enclosure holds neither reading of the README's.** A cap of a unit sphere
 whose plane is at 0.3 and whose rim is raised `5e-10` has its area at

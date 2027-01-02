@@ -1568,8 +1568,8 @@ span, and each vertex's one stored point.
   (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`), the
   cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`),
   the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
-  and the sphere, and so a spheroid, whose face is read on its sphere
-  (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
+  and a spheroid
+  (`work/nearpoint/a-spheroid-face-holds-its-strip-and-does-not-read-it.md`).
   A spheroid's enclosures hold this real all the same: they are widened
   by the most that the strip can move it (`props/curved/spheroid/carried.rs`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the

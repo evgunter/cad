@@ -10,27 +10,23 @@ of its traversal's vertices), the face's anchor (`lever` and `offset`,
 `a = lever + offset` read exactly), and the code's `f64` and interval
 readings.
 
-It states the real that each of the kernel's two forms reads from the
-STORED values (`props::curved::sphere_face`), and picks the form as the
-kernel does, by where the boundary reaches from the anchor and never by
-the code's answer. With `w = a - c`, `e = w/|w|` and `N` the direction from
-`c`, a region near its anchor reads
+It states the real that a face off its sphere is
+(`[geom-brep.face-anchored.strip]`), from the STORED values: the sphere
+inside its boundary's feet, which are where the boundary's rays from the
+centre `c` meet it, and the strip of segments from each foot to its boundary
+point. A strip along those rays has no flux about `c`, so with `w = a - c`
+and `A` the stored boundary's vector area
 
-    shape = R^3 K - (|w| - R) A.e,     area = R^2 K + A.e,
-    K = int (1 - e.N) dOmega,
+    area = R^2 Omega,     shape = (sign) R area - w.A,
 
-over the region that the boundary's rays bound on the sphere, `A` the
-stored boundary's vector area; any other reads `shape = R area - w.A` with
-`area` by Gauss-Bonnet. The two are one real on a boundary that lies on
-the sphere. Off it they are two, and since each is stated here as the
-kernel defines it, this oracle says whether a form is read right and
-cannot say which form a face ought to read.
+`Omega` the solid angle of the rays' region and `sign` the sense bit's. The
+strip is integrated too, as the surface it is, and its flux about the anchor
+met with what this leaves for it.
 
-`K` and every solid angle are taken off the boundary by quadrature, as
-integrals of `u.(N x dN)` over `1 + u.N`, a form with no singularity but
-at `-u`, about whichever axis `u` the boundary keeps farthest from it: the
-kernel's closed forms are not used, and `K` is met by the solid angle less
-the vector area of the rays' boundary, about two axes.
+Every solid angle is taken off the boundary by quadrature, as the
+integral of `u.(N x dN)` over `1 + u.N`, a form with no singularity but
+at `-u`, about the axis `u` that the boundary keeps farthest from it, and
+again about another: the kernel's closed forms are not used.
 
 It prints, per face, the references in `repr` form (the rows' constants)
 and the readings' errors and interval widths against them, relative to
@@ -46,7 +42,7 @@ import json
 import sys
 from multiprocessing import Pool
 
-from mpmath import atan2, cos, mp, mpf, pi, quad, sin, sqrt
+from mpmath import cos, mp, mpf, pi, quad, sin, sqrt
 
 mp.dps = 50
 
@@ -162,78 +158,58 @@ def clearest(pieces, c, hints):
     return max(axes, key=lambda u: min(dot(u, n) for n in away))
 
 
-def left_of(pieces, c, hints):
-    """The solid angle left of the boundary's rays, in `[0, 4 pi)`."""
-    u = clearest(pieces, c, hints)
-    return around(pieces, c, u, lambda z: 1 / (1 + z)) % (4 * pi)
-
-
-def turning(loop, c, radius):
-    """A loop's Gauss-Bonnet turning as the kernel reads it: each circle's
-    plane over the stored radius."""
-    total = mpf(0)
-    for i, arc in enumerate(loop):
-        total += dot(sub(arc.at(arc.a), c), arc.n) / radius * (arc.b - arc.a)
-        after = loop[(i + 1) % len(loop)]
-        way = 1 if arc.b > arc.a else -1
-        arrive = unit(scale(arc.rate(arc.b), way))
-        depart = unit(scale(after.rate(after.a), 1 if after.b > after.a else -1))
-        normal = scale(sub(arc.at(arc.b), c), 1 / radius)
-        total += atan2(dot(normal, cross(arrive, depart)), dot(arrive, depart))
-    return total
-
-
-def about_anchor(loops, a, c, radius):
-    """Whether the kernel reads the boundary about its anchor `a`
-    (`SphereShape::about_anchor`)."""
-    reach = mpf(0)
-    for arc in (arc for loop in loops for arc in loop):
-        third = (arc.b - arc.a) / 3
-        for i in range(4):
-            q = sub(arc.at(arc.a + third * i), a)
-            reach = max(reach, sqrt(dot(q, q)) + arc.rho * abs(third) / 2)
-    w = sub(a, c)
-    offset = abs(sqrt(dot(w, w)) - radius)
-    return (reach + offset) / radius <= 1
-
-
-def curvature(loops, a, c):
-    """`K` of the region its loops run about, signed by their traversal."""
-    pieces = [piece for loop in loops for piece in boundary(loop)]
-    e = unit(sub(a, c))
-    k = around(pieces, c, e, lambda z: (1 - z) / (1 + z) / 2)
-    # Met by the solid angle about another axis, less the rays' own
-    # vector area.
-    hints = [arc.n for loop in loops for arc in loop]
-    across = around(pieces, c, clearest(pieces, c, hints), lambda z: 1 / (1 + z))
-    other = across - around(pieces, c, e, lambda z: mpf(1) / 2)
-    turns = (k - other) / (4 * pi)
-    assert abs(turns - round(turns)) < mpf(10) ** -40, (k, other)
-    return k
-
-
-def region(loop, c, radius, left):
-    """The area on one side of a loop, about the loop's own anchor where it
-    lies about it (`loop_areas`)."""
+def solid(loop, c, left):
+    """The solid angle on one side of a loop's rays, in `(0, 4 pi)`, had about
+    two axes."""
     pieces = boundary(loop)
-    points = []
-    for arc in loop:
-        if arc.v0 not in points:
-            points.append(arc.v0)
-    a = scale([sum(x) for x in zip(*points, strict=True)], mpf(1) / len(points))
-    e = unit(sub(a, c))
-    omega = left_of(pieces, c, [e] + [arc.n for arc in loop])
-    omega = omega if left else 4 * pi - omega
-    if about_anchor([loop], a, c, radius):
-        own = radius**2 * curvature([loop], a, c) + dot(vector_area(pieces, a), e)
-        spheres = 1 if omega > 2 * pi else 0
-        return (own if left else -own) + spheres * 4 * pi * radius**2
-    bonnet = 2 * pi - (1 if left else -1) * turning(loop, c, radius)
-    # The fan reads the rays' own solid angle, and gives way to
-    # Gauss-Bonnet's where the two stand apart.
-    apart = abs(omega - bonnet)
-    assert apart < mpf(10) ** -12 or apart > 2 * mpf(10) ** -12, apart
-    return radius**2 * (omega if omega <= 1 and apart < mpf(10) ** -12 else bonnet)
+    points = [arc.v0 for arc in loop]
+    middle = scale([sum(x) for x in zip(*points, strict=True)], mpf(1) / len(points))
+    hints = [arc.n for arc in loop]
+    off = sub(middle, c)
+    if dot(off, off) > mpf(10) ** -12 * dot(sub(points[0], c), sub(points[0], c)):
+        hints.append(unit(off))
+    u = clearest(pieces, c, hints)
+    other = unit(add(u, scale(perpendicular(u), mpf(1) / 7)))
+    omega, met = (around(pieces, c, v, lambda z: 1 / (1 + z)) for v in (u, other))
+    turns = (omega - met) / (4 * pi)
+    assert abs(turns - round(turns)) < mpf(10) ** -35, (omega, met)
+    return (omega if left else -omega) % (4 * pi)
+
+
+def perpendicular(u):
+    least = min(range(3), key=lambda i: abs(u[i]))
+    return unit(cross(u, [mpf(int(i == least)) for i in range(3)]))
+
+
+def strip_flux(pieces, c, radius, a):
+    """The strip's flux about `a`, as the ruled surface `y = f + s (p - f)`
+    from each foot `f`, `0 <= s <= 1`: its integrand is a cubic in `s` at
+    most, which Simpson's rule holds."""
+    total = mpf(0)
+    for p, rate, t0, t1, _ in pieces:
+        if t0 == t1 or dot(rate(t0), rate(t0)) == 0:
+            continue
+
+        def across(t, p=p, rate=rate):
+            q, dq = sub(p(t), c), rate(t)
+            r = sqrt(dot(q, q))
+            foot = scale(q, radius / r)
+            # The foot's rate: the point's own across its ray, over `r/R`.
+            dfoot = scale(sub(dq, scale(q, dot(q, dq) / r**2)), radius / r)
+            rule = sub(q, foot)
+            out = mpf(0)
+            for s, weight in ((mpf(0), 1), (mpf(1) / 2, 4), (mpf(1), 1)):
+                y = add(foot, scale(rule, s))
+                dy = add(dfoot, scale(sub(dq, dfoot), s))
+                # Left of the traversal inside the boundary: along the
+                # boundary, then in to the foot.
+                normal = cross(rule, dy)
+                out += weight * dot(sub(add(c, y), a), normal)
+            return out / 6
+
+        cuts = [t0 + (t1 - t0) * k / 6 for k in range(7)]
+        total += quad(across, cuts, method="gauss-legendre", maxdegree=7)
+    return total
 
 
 def refer(row):
@@ -242,17 +218,25 @@ def refer(row):
     arcs = iter([Arc(r) for r in row["arcs"]])
     loops = [[next(arcs) for _ in range(n)] for n in row["loops"]]
     left = row["along"]
-    area = region(loops[0], c, radius, left)
+    omega = solid(loops[0], c, left)
     for ring in loops[1:]:
-        area -= region(ring, c, radius, not left)
-    va = vector_area([piece for loop in loops for piece in boundary(loop)], a)
+        omega -= solid(ring, c, not left)
+    area = radius**2 * omega
+    pieces = [piece for loop in loops for piece in boundary(loop)]
+    va = vector_area(pieces, a)
     w = sub(a, c)
-    if about_anchor(loops, a, c, radius) and area <= 2 * pi * radius**2:
-        k = curvature(loops, a, c)
-        shape = radius**3 * k - (sqrt(dot(w, w)) - radius) * dot(va, unit(w))
-    else:
-        shape = (1 if left else -1) * radius * area - dot(w, va)
+    signed = radius * area if left else -radius * area
+    shape = signed - dot(w, va)
+    # The region's vector area on the sphere, and the strip's own flux.
+    feet = [around(pieces, c, axis(i), lambda z: mpf(1) / 2) for i in range(3)]
+    within = signed - radius**2 * dot(w, feet)
+    strip = strip_flux(pieces, c, radius, a)
+    assert abs(within + strip - shape) < mpf(10) ** -30 * max(abs(signed), 1)
     return shape, dot(a, va) + shape, area
+
+
+def axis(i):
+    return [mpf(int(i == j)) for j in range(3)]
 
 
 def report(line):

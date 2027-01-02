@@ -46,13 +46,13 @@ some 40,000 does.
 It is older than PR 12425, whose reviews found it: main reads the same numbers
 for the parallel.
 
-**A sphere's own face has it otherwise.** It charges nothing for the strip, so
-there is no bound to leave out, and its *value* misses as well. The same cap on
-a `Surface::Sphere` has its area in [4.39822971188411, 4.39822971188413] and
-the truth is 4.39822971216686, 2.8e-10 outside. Its rate in the radius misses
-by 2.8e-10 and in the plane's `d` by 1.9e-9. Which real such a face reads is
-`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`'s,
-and a cure of this row alone leaves it.
+**A sphere's own face reads its strip**, exactly but for the second order in
+how far a circle's axis passes off the centre, and that order is what it
+leaves out. The same cap on a `Surface::Sphere`, its circle raised `5e-10`,
+has its area and both its rates, in the radius and in the plane's `d`, inside
+enclosures some 1e-14 wide. With its circle moved `5e-10` across its axis
+instead, its rate in that distance is `−1.3e-9` and the enclosure reads zero to
+`1e-25`.
 
 **No bound falls out of the callers today.** A bound on a remainder says
 nothing of its rate. The band bounds how far an edge stands off, and not how

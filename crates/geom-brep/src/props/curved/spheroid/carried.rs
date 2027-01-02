@@ -15,7 +15,7 @@
 //! measured point for point ([`Carried::strip`]), and an enclosure holds
 //! what that can move either by ([`Stretch::slack`]), to the first order as
 //! to the second. That stands in for the strip's reading. *Not yet* read:
-//! `work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`.
+//! `work/nearpoint/a-spheroid-face-holds-its-strip-and-does-not-read-it.md`.
 //! Along a meridian the strip's share of the area is `∫w·h dt`, an elliptic
 //! integral, so the closed form can hold it and not read it.
 
