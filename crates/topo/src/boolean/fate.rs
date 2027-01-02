@@ -54,13 +54,15 @@ use geom_core::{Band, Decide, Lever, Margin, NonzeroSign, Point3, Sign, Tol, Vec
 use super::sectors::reading_lever;
 use super::{BooleanError, BooleanReduction, NullCopies, Operand};
 use crate::body::Body;
+use crate::chord_join::InsideAsked;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::geometry::PointKey;
 use crate::lineage::FaceDivisions;
 use crate::loop_side::{
-    DivisionSide, ToCome, side_of_a_loop_the_division_does_not_cross, side_of_what_is_to_come,
+    DivisionSide, ToCome, asked_in_turn, side_of_a_loop_the_division_does_not_cross,
+    side_of_what_is_to_come,
 };
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::rows::FateRead;
@@ -1556,8 +1558,9 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
 struct Owed<T: geom_core::Real> {
     /// The vertices of the dropped face that may hold each end.
     ends: [Vec<VertexKey>; 2],
-    /// A point inside it: the middle of what it runs along.
-    middle: Point3<T>,
+    /// Points inside it: the middle of what it runs along, and one past that
+    /// ([`InsideAsked`]).
+    inside: [Point3<T>; 2],
 }
 
 /// A kept edge [`cut`] runs, or a stretch of one between two places where the
@@ -1593,7 +1596,8 @@ impl<T: Decide> Run<T> {
     fn owed(&self) -> Owed<T> {
         Owed {
             ends: self.ends.clone(),
-            middle: self.curve.carrier().mid_point(self.over.0, self.over.1),
+            inside: [InsideAsked::OtherMiddles, InsideAsked::PastTheMiddle]
+                .map(|asked| self.curve.carrier().eval(asked.of_span(self.over))),
         }
     }
 
@@ -1967,11 +1971,12 @@ fn lay<T: Decide>(
 /// into it (Mäntylä's `laringmv`): a lone vertex minted for a later cut,
 /// or a cut's dangling run; the division's own `remainder`, where it
 /// split a ring, stays. A ring is read at its
-/// vertices and then at the middles of its own edges
+/// vertices and then at points of its own edges
 /// ([`side_of_a_loop_the_division_does_not_cross`]), and one that is on the
 /// division all along at the middles of the chords the cut has still to draw
 /// from it (`owed`), which a lone vertex is there for
-/// ([`side_of_what_is_to_come`]). Two wedges may touch along a line and share no
+/// ([`side_of_what_is_to_come`]), and where those are on it too, at a point past
+/// each middle ([`asked_in_turn`]). Two wedges may touch along a line and share no
 /// vertex on it, so that a corner of the one stands inside an edge of the
 /// other, divided off first.
 ///
@@ -2021,23 +2026,28 @@ fn rehome<T: geom_brep::ScalarLanes>(
                     .ok_or_else(|| desync("a ring's vertex has no point"))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let middles = crate::chord_join::ring_middles(body, ring).map_err(BooleanError::from)?;
-        let its = points.into_iter().chain(middles);
+        let edges = crate::chord_join::ring_edge_points(body, ring).map_err(BooleanError::from)?;
+        let its = points.into_iter().chain(edges);
         let inside =
             match side_of_a_loop_the_division_does_not_cross(FateRead::RingSide, its, side)? {
                 DivisionSide::Inside => true,
                 DivisionSide::Outside => false,
                 DivisionSide::Unsaid => {
-                    let owed = owed
+                    let owed: Vec<_> = owed
                         .iter()
                         .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
-                        .map(|o| o.middle);
+                        .map(|o| o.inside)
+                        .collect();
                     let margin = |e: &BooleanError| match e {
                         BooleanError::Escalated(asked) => Some(asked.reading()),
                         _ => None,
                     };
-                    match side_of_what_is_to_come::<T, _, _>(FateRead::RingSide, owed, side, margin)
-                    {
+                    let questions = [0, 1].into_iter().map(|asked| {
+                        let inside = owed.iter().map(|inside| inside[asked]);
+                        let said = side_of_what_is_to_come::<T, _, _>;
+                        Ok::<_, CutError>(said(FateRead::RingSide, inside, side, margin))
+                    });
+                    match asked_in_turn(questions)? {
                         ToCome::Side(inside) => inside,
                         ToCome::OnDivision | ToCome::Parted => {
                             return Err(Limit::RingUnplaced.into());
@@ -3688,8 +3698,10 @@ mod owed_rows {
     enum Middle {
         /// Beside the diagonal, on the side of `(2, 0)` or of `(0, 2)`.
         Beside { low: bool },
-        /// On the diagonal.
+        /// On the diagonal, and the point past it beside.
         On,
+        /// On the diagonal, and the point past it too.
+        Along,
         /// Off it by half a band past the zero band.
         InBand,
     }
@@ -3723,9 +3735,13 @@ mod owed_rows {
                 let (x, y) = match m {
                     Middle::Beside { low: true } => (1.5, 0.5),
                     Middle::Beside { low: false } => (0.5, 1.5),
-                    Middle::On => (1.5, 1.5),
+                    Middle::On | Middle::Along => (1.5, 1.5),
                     Middle::InBand => (1.5 + 1.5 * band.zero() * 2f64.sqrt(), 1.5),
                 };
+                // The point past the middle is on the side of `(2, 0)`, but of one
+                // along the diagonal.
+                let along = matches!(m, Middle::Along);
+                let past = Point3::new(1.5, if along { 1.5 } else { 0.5 }, 1.0);
                 Owed {
                     ends: [
                         elsewhere.clone(),
@@ -3735,7 +3751,7 @@ mod owed_rows {
                             elsewhere.clone()
                         },
                     ],
-                    middle: Point3::new(x, y, 1.0),
+                    inside: [Point3::new(x, y, 1.0), past],
                 }
             })
             .collect();
@@ -3757,12 +3773,33 @@ mod owed_rows {
             let beside = Middle::Beside { low: side };
             for middles in [
                 vec![beside],
+                vec![Middle::Along, beside],
                 vec![Middle::On, beside],
                 vec![Middle::InBand, beside],
                 vec![beside, Middle::InBand, beside],
             ] {
                 assert!(matches!(low(&middles, true), Ok(l) if l == side));
             }
+        }
+    }
+
+    /// **The points past the middles are asked only where every middle is on the
+    /// division** ([`asked_in_turn`]): each lies on the side of `(2, 0)`, and a
+    /// middle on the other side is believed, one in band refuses.
+    ///
+    /// Red where they are asked beside the middles, in their place, or not at
+    /// all.
+    #[test]
+    fn a_lone_vertex_goes_by_points_past_the_middles_only_where_those_are_on_the_edge() {
+        let other = Middle::Beside { low: false };
+        assert!(matches!(low(&[Middle::On], true), Ok(true)));
+        assert!(matches!(low(&[Middle::On, other], true), Ok(false)));
+        for middles in [vec![Middle::InBand], vec![Middle::On, Middle::InBand]] {
+            let got = low(&middles, true);
+            assert!(
+                matches!(got, Err(CutError::Open(Limit::RingUnplaced, _))),
+                "{got:?}"
+            );
         }
     }
 
@@ -3839,10 +3876,10 @@ mod owed_rows {
     fn a_lone_vertex_no_chord_places_refuses() {
         let unplaced = |got| matches!(got, Err(CutError::Limit(Limit::RingUnplaced)));
         assert!(unplaced(low(&[], true)));
-        assert!(unplaced(low(&[Middle::On], true)));
+        assert!(unplaced(low(&[Middle::Along], true)));
         assert!(unplaced(low(&[Middle::Beside { low: true }], false)));
         assert!(matches!(
-            low(&[Middle::On, Middle::InBand], true),
+            low(&[Middle::Along, Middle::InBand], true),
             Err(CutError::Open(
                 Limit::RingUnplaced,
                 BooleanError::Escalated { .. }

@@ -2,10 +2,12 @@
 id: a-polygon-of-curved-segments-with-every-site-on-a-run-is-placed-by-nothing
 kind: issue
 title: A polygon of curved segments whose every site is on the run that divides its face is placed by nothing, and refuses
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-28
+pr: 11986
 ---
 
 `ChordJoiner::rehome_rings` (`crates/topo/src/chord_join.rs`) places a ring on

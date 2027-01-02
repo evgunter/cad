@@ -30,3 +30,10 @@ the fate cut's refusals, and 944 of 113,350 on a small grid of two and three wed
 **Not traced**: which contact it is, and why one order reads it.
 
 **Done when** the document builds in both orders.
+
+**A plainer document** (PR 11986 and its review). A frame, `|x|, |y| ≤ 2.5` less `|x|, |y| ≤ 1.2`, `z` in [1, 2].
+A round plug of radius 1.2 in the hole, its circle in 3, 5 or 6 arcs from azimuth 0
+(`sweep::test_support::cylinder_of_arcs_at`), `z` in [1, 2.5], united with the frame. A plate, `|x|, |y| ≤ 3`, `z` in
+[0, 2]. lump ∪ plate refuses `CarryRefused { row: Carried(A), refusal: Unread }`, in every turn of the join's list, both
+ways. plate ∪ lump builds, and so does the union with four arcs, of which every end is a touch. At `Interval` the four
+arcs refuse so too, by the review's run. With the plug as high as the frame none does.

@@ -47,3 +47,16 @@ lines.
 touches its outline: at the vertex where both have one, and at one put into
 the outer edge where it has none. The volumes are 41.75 and 48.25.
 
+## 2027-01-02: the unions build, and the differences are left
+
+On main at 08cc072b764 `lump ∪ plate` of the table builds, either way round, at 41.75. `plate ∖ lump` refuses still, whichever
+way the lump was united, and says
+
+    ResultInvalid: PinchCornerCrossed { .. }
+
+at the plug's corners. What is left to do is that one, at 48.25.
+
+**More of them, of plugs with curved sides:** P ∖ L of `arcplug` 48, 64, 124, 132, 136, 139 and 276, L the lump and P the
+plate, which they are flush with the top of (the generator is `crates/sweep/examples/ring_hunt.rs` on
+`review/ring-goes-with-its-partner`). They refused `RingHomingAmbiguous`, and refuse as here now that a segment on an arc places
+its ring.

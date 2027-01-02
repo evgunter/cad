@@ -301,7 +301,13 @@ fn island(
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
     ChordJoiner::new(band())
-        .rehome_rings(&mut body, (face, remainder), made.face, &[], tol())
+        .rehome_rings(
+            &mut body,
+            (face, remainder),
+            made.face,
+            &super::StillToJoin::none(),
+            tol(),
+        )
         .unwrap();
     let moved = rings
         .into_iter()
@@ -524,7 +530,13 @@ fn halved(cfg: Cfg, points: &[(f64, f64)], held: Held) -> Result<Vec<bool>, Join
     let right = cycle
         .iter()
         .any(|&he| body.half_edge_start_point(he).unwrap().x > 0.6);
-    ChordJoiner::new(band()).rehome_rings(&mut body, (face, outer), made.face, &[], tol())?;
+    ChordJoiner::new(band()).rehome_rings(
+        &mut body,
+        (face, outer),
+        made.face,
+        &super::StillToJoin::none(),
+        tol(),
+    )?;
     Ok(rings
         .into_iter()
         .map(|r| (body.get_loop(r).unwrap().face == made.face) == right)

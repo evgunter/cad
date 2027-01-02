@@ -17,7 +17,7 @@
 //!   premise, so every vertex that places reads the loop alike and a
 //!   touch switches no side. [`side_of_a_loop_the_division_does_not_cross`]
 //!   takes the first point of the loop that places, its vertices and then the
-//!   middles of its edges. A site that places its loop on
+//!   points of its edges. A site that places its loop on
 //!   a curved face reads the premise as well as the side
 //!   ([`side_every_vertex_agrees_on`]). Where the loop lies on the division
 //!   all along, what is still to be joined to it says its side
@@ -197,7 +197,7 @@ impl Answer for DivisionSide {
 
 /// **The side of a loop the operation's division does not cross**, read
 /// at the first of its `points` that places: its vertices, and after them, for
-/// a caller that hands them in, the middles of its edges, since a loop's every
+/// a caller that hands them in, points of its edges, since a loop's every
 /// vertex can stand on the division where an edge between two does not. `read`
 /// gives one point's rung (its placement through [`of_reading`] and [`sided`],
 /// answering `Ok(true)` inside). One question, `name`, each caller's own, whose answer
@@ -246,7 +246,7 @@ pub(crate) fn side_of_a_loop_the_division_does_not_cross<P, E>(
     ask(name, read, |_| AttemptEnd::Unread).map(|side| side.answer)
 }
 
-/// What the middles of segments still to be joined say of the loops they end
+/// What the points inside segments still to be joined say of the loops they end
 /// on ([`side_of_what_is_to_come`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ToCome<E> {
@@ -263,8 +263,25 @@ pub(crate) enum ToCome<E> {
     Refused(E),
 }
 
+/// **What `questions` of the segments still to be joined say, asked in turn**:
+/// the first that does not find each of its points on the division
+/// ([`ToCome::OnDivision`]). One that leaves a point open is that answer, and no
+/// later one is asked past it. A box finds a point on the division only where
+/// every member does, so no member stops at a question that its box went past.
+pub(crate) fn asked_in_turn<E, R>(
+    questions: impl IntoIterator<Item = Result<ToCome<E>, R>>,
+) -> Result<ToCome<E>, R> {
+    for said in questions {
+        let said = said?;
+        if !matches!(said, ToCome::OnDivision) {
+            return Ok(said);
+        }
+    }
+    Ok(ToCome::OnDivision)
+}
+
 /// **The side of a loop that lies on the division all along, by the segments
-/// still to be joined to it**: `middles` holds a point inside each, and `place`
+/// still to be joined to it**: `points` holds a point inside each, and `place`
 /// gives one's rung. The division crosses none of them.
 ///
 /// **They are all asked, and must agree.** They are no points of the loop, and
@@ -277,7 +294,7 @@ pub(crate) enum ToCome<E> {
 /// the margin of a refused reading, where it has one.
 pub(crate) fn side_of_what_is_to_come<T: geom_core::Decide, P, E>(
     name: impl geom_core::decision::Names,
-    middles: impl IntoIterator<Item = P>,
+    points: impl IntoIterator<Item = P>,
     place: impl Fn(P) -> Rung<Result<bool, E>, E>,
     margin: impl Fn(&E) -> Option<Indeterminate>,
 ) -> ToCome<E> {
@@ -297,10 +314,10 @@ pub(crate) fn side_of_what_is_to_come<T: geom_core::Decide, P, E>(
         },
         report: e,
     };
-    let read = read_in_turn(name, [middles], |middles| {
+    let read = read_in_turn(name, [points], |points| {
         // any-climb: pin — the_segments_to_come_must_agree_and_are_passed_over_only_in_band
         let read = ladder::climb_agreeing::<T, _, _, _>(
-            middles,
+            points,
             |p| match place(p) {
                 Rung::Answers(side) => Rung::Answers(said(side)),
                 Rung::Aborts(side) => Rung::Aborts(said(side)),
@@ -327,7 +344,7 @@ pub(crate) fn side_of_what_is_to_come<T: geom_core::Decide, P, E>(
     match read {
         Err(ends) => ends,
         Ok(Ok(sign)) => ToCome::Side(sign == Sign::Positive),
-        // reader_door: door — what no middle placed refuses on what was left open
+        // reader_door: door — what no point placed refuses on what was left open
         Ok(Err(unanswered)) => unanswered
             .into_attempts()
             .into_iter()
@@ -367,12 +384,12 @@ pub(crate) fn side_every_vertex_agrees_on<T: geom_core::Decide, X, E>(
 mod tests {
     use super::*;
 
-    /// **What a middle left in band says of the question, over a box and at a
+    /// **What a point left in band says of the question, over a box and at a
     /// point.** It is gone past where every member leaves it in band, and where
     /// one may decide it the question is open, as it is where one does not
-    /// settle. Two middles on two sides are said as that.
+    /// settle. Two points on two sides are said as that.
     ///
-    /// Red where a middle that a member may decide is gone past, where one is
+    /// Red where a point that a member may decide is gone past, where one is
     /// taken for all, or where one that does not settle is read as in band.
     #[test]
     fn the_segments_to_come_must_agree_and_are_passed_over_only_in_band() {
@@ -384,7 +401,7 @@ mod tests {
             By(T),
             Unsettled,
         }
-        fn said<T: Decide>(middles: &[At<T>]) -> Option<ToCome<()>> {
+        fn said<T: Decide>(points: &[At<T>]) -> Option<ToCome<()>> {
             let band = Band::linear(Tol::witness()).expect("a band");
             let place = |at: At<T>| {
                 let At::By(at) = at else {
@@ -397,7 +414,7 @@ mod tests {
                 }
             };
             let name = RingPathRead::Winds;
-            match side_of_what_is_to_come::<T, _, _>(name, middles.to_vec(), place, |e| *e) {
+            match side_of_what_is_to_come::<T, _, _>(name, points.to_vec(), place, |e| *e) {
                 ToCome::Side(side) => Some(ToCome::Side(side)),
                 ToCome::OnDivision => Some(ToCome::OnDivision),
                 ToCome::Parted => Some(ToCome::Parted),
@@ -412,8 +429,8 @@ mod tests {
             assert_eq!(at(&[0.0, near, by]), Some(ToCome::Side(side)));
             assert_eq!(at(&[by, near]), Some(ToCome::Side(side)));
             assert_eq!(at(&[by, -by]), Some(ToCome::Parted));
-            for middles in [[At::Unsettled, At::By(by)], [At::By(by), At::Unsettled]] {
-                assert_eq!(said(&middles), None, "{middles:?}");
+            for points in [[At::Unsettled, At::By(by)], [At::By(by), At::Unsettled]] {
+                assert_eq!(said(&points), None, "{points:?}");
             }
         }
         assert_eq!(at(&[]), Some(ToCome::OnDivision));
@@ -429,8 +446,8 @@ mod tests {
             ((-1.0, near), false),
         ] {
             let want = passed.then_some(ToCome::Side(true));
-            for middles in [vec![over(box_), inside], vec![on, inside, over(box_)]] {
-                assert_eq!(said(&middles), want, "{middles:?}");
+            for points in [vec![over(box_), inside], vec![on, inside, over(box_)]] {
+                assert_eq!(said(&points), want, "{points:?}");
             }
             assert_eq!(said(&[over(box_), on]), None);
         }
