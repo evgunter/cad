@@ -2,11 +2,12 @@
 id: the-speed-reference-misses-a-runner-that-runs-sweep-construction-rows-two-to-three-times-slower
 kind: issue
 title: The runner speed reference misses a runner that runs sweep construction rows two to three times slower
-status: open
+status: closed
 opened: 2026-12-15
 priority: P2
 cost: E
 refs: [8359]
+closed: 2027-01-02
 ---
 
 
@@ -61,3 +62,32 @@ chosen here:
 
 This is one sighting. Before anything is designed, the next step is
 to read how often a kernel job lands on the Xeon 8573C.
+
+## How often the Xeon 8573C comes up (GREEN, lane C, round 19)
+
+Read from the `fast_set_alone` line ("runner factor … on <CPU>") of the last 57
+hosted `test (kernel|sweep|app)` jobs of `ci.yml` (2026-12-31 to 2027-01-02); 43
+printed one, the rest re-timed nothing:
+
+| CPU | jobs | factors read |
+|---|---|---|
+| AMD EPYC 9V74 | 11 | 1.000 to 1.290 |
+| AMD EPYC 7763 | 11 | 1.225 to 1.240 |
+| Intel Xeon 6975P-C | 7 | 0.855 to 0.865 |
+| AMD EPYC 9V45 | 6 | 0.775 to 0.910 |
+| Intel Xeon Platinum 8573C | 4 | 0.980 to 1.155 |
+| Intel Xeon 6973P-C | 3 | 0.815 to 0.930 |
+| Intel Xeon Platinum 8370C | 1 | 1.095 |
+
+So about one job in ten lands on the 8573C, and the reference now reads it at or
+slower than the median, not faster (0.930 in the sighting above). The family's
+tail on that CPU was not measured again.
+
+## Closed (GREEN, lane C, round 19)
+
+Of the three answers above, the third is taken: every verdict of
+`scripts/check-fast-set-times.py` now names the runner's CPU beside its factor,
+in the annotation and in the step summary, so a red that a hardware tail makes
+shows its CPU at once. The second reference workload and a wider margin are not
+built; with the 8573C one job in ten and read slower than the median, one more
+sighting on it would be the reason to.

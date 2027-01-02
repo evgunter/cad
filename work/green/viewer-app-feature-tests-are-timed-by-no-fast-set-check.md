@@ -2,10 +2,11 @@
 id: viewer-app-feature-tests-are-timed-by-no-fast-set-check
 kind: issue
 title: The viewer's app-feature tests are timed by no fast-set check
-status: open
+status: closed
 opened: 2026-11-25
 priority: P2
 cost: E
+closed: 2027-01-02
 ---
 
 
@@ -42,3 +43,20 @@ More tests over the 1 s bar, read in parallel in PR 8180's app-feature job (2026
 - 1.1 to 1.3 s: `a_held_face_on_a_copy_a_feature_re_points_stays_held`, `an_open_tools_pick_on_a_taken_over_copy_follows`, `a_boss_combined_on_the_held_face_moves_the_selection_and_the_held_face`, and at least seven more.
 
 The check re-runs a slow row alone before it calls it over the bar, so these are candidates.
+
+## Closed (GREEN, lane C, PR 12456)
+
+`ci.yml`'s `viewer` job now times its app-feature pass with
+`scripts/check-fast-set-times.py`, as the test job's default-eps step does
+(label "viewer app", scope `-p viewer --features viewer/app`, so the re-runs alone
+can add the speed reference's package beside viewer). So that the bars mean what
+they mean in the test job, the job takes the test job's profile env (opt-level 1,
+no debuginfo) and its test steps build through `scripts/rustc-test-crates-opt0.sh`,
+as the speed reference's nominal reading assumes: without the wrapper the
+reference read a runner at 0.565 of the median and the check stopped.
+
+Its first passes on the PR's own runs read 114 fast-set tests over the 1 s bar
+(80 in `viewer`'s own unit tests, 34 in `viewer::all`, up to 13.6 s alone, scaled).
+They, and eleven more within a tenth of the bar on a second pass, are in the slow
+set with their hosted times. The fourth run passed: 2,751 tests timed, four re-run
+alone, none over its bar.

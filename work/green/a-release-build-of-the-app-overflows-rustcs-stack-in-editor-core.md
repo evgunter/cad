@@ -1,11 +1,12 @@
 ---
 id: a-release-build-of-the-app-overflows-rustcs-stack-in-editor-core
 kind: issue
-title: 'A release build of the viewer drive example dies in rustc: LLVM recurses without end on solve_bundled'
-status: open
+title: A release build of the viewer drive example dies in rustc: LLVM recurses without end on solve_bundled
+status: closed
 priority: P2
 cost: M
 opened: 2026-12-25
+closed: 2027-01-02
 ---
 
 **The app itself builds.** `cargo build --release -j 2 -p viewer --features
@@ -75,3 +76,15 @@ guess, untested.
 **Done when** the command above finishes on main, and something red says so
 the next time for `drive` and for the app: a scheduled job that builds both
 in release would do, since a build takes half an hour to an hour.
+
+## Closed (GREEN, lane C, PR 12456)
+
+**It builds on main now.** `cargo build --release -j 2 -p viewer --features app
+--example drive` finished on main `d3c6d7da385` (2027-01-02), in a fresh target
+directory for the release profile, at the default stack, in 107 minutes on a cloud
+session's box. rustc did not overflow. Which merge took the overflow away was not
+looked for.
+
+**Something red says so next time**: nightly.yml gains `viewer-release`, which builds
+the app's binary and `drive` in release at two jobs (under `scripts/capped-build.sh`,
+180 minutes), every night. A return of the overflow fails that job.

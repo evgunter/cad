@@ -2,10 +2,11 @@
 id: four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row
 kind: issue
 title: Two sweep slow rows are red at f80a820d87: the sliver family, and the pinched face's tessellation
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2027-01-02
 ---
 
 ## Finding
@@ -57,3 +58,15 @@ both pins are out of the row. The rows they cited have the readings:
 `work/germ/a-glued-tangencys-bisector-reads-its-curving-at-its-sectors-short-arm.md`
 and `work/heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded.md`.
 One test is left here, `a_face_through_two_vertices_on_one_point_tessellates`.
+
+## Closed (GREEN, lane C, round 19)
+
+The one test left, `pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates`,
+is still red on main of 2027-01-02 at 1e-9 and 1.37e-12, in release (it passes at
+1e-6): "Lbot cyl fib4 psi=0.9 seam cp S: tessellate refuses: Triangulation". Bisected
+in release at 1e-9 over main's first-parent merges from `235f45130d3` (2026-12-08,
+passes) to `a4cb221b49e`: it turned at **CONIC PR 9159** (merge `93632ed8468`,
+2026-12-14); the merge before passes. Pinned at 1e-9 and the least ε, with a P2 on
+CURVE, CONIC's successor:
+`work/curve/a-pinched-face-on-a-cylinders-section-refuses-to-triangulate-since-pr-9159.md`.
+Nothing traces to NEARPOINT.
