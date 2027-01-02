@@ -749,8 +749,8 @@ fn an_enclosure_holds_the_rate_of_an_edge_that_stands_off() {
 /// hundredth of the band, about the spheroid itself and about half the band off
 /// it, in the offset's own three numbers and in the plane's distance.
 ///
-/// Mutant: each slope of `Stretch::strip_rests` read at its least over the
-/// box.
+/// Mutant: the strip's rate left out. That a slope counts by its most over
+/// the box is geom-core's row (`a_remainder_is_known_only_to_its_bound`).
 #[test]
 fn an_enclosure_over_a_box_holds_each_members_rate() {
     for (ratio, lean, off) in [(0.1, 0.0, 0.0), (1.5, 0.7, 0.0), (1.5, 1.4, 4e-10)] {
