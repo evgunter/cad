@@ -80,6 +80,7 @@ impl TrimEdgeQ {
 
         // Which turn: the image's own name for the start, less the line's.
         let turn = turn * pt(one_way);
+        // period: angle — whole turns of an angle about the axis, counted at f64
         let whole = ((mid(ends[0].0) - angle - mid(turn * t0)) / core::f64::consts::TAU).round();
         if !(certified_hi(env) + whole).is_finite() {
             return None;

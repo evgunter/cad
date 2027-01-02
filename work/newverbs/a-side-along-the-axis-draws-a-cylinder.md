@@ -34,7 +34,9 @@ its cylinder, padded by how far the stored spline is from that line, which
 - A bolt drawn by its nominal size joins: a thread, a shank of the crest's
   radius on its end and a head on that. M3, M6, M8 x 1 and M12, either hand,
   on a leaning axis, at three tolerances, with its mesh and its STEP file.
-- No scene that is served before refuses after.
+- No scene that is served before refuses after, but for a plane or a tool's end
+  near a vertex of the edge, whose share by pitch is in
+  `work/finethread/a-thread-is-seldom-cut-at-a-loose-tolerance.md`.
 - At 20 turns the default volume of a document and of Python is met.
 
 What it leaves refused has rows of its own:

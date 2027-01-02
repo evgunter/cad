@@ -2262,12 +2262,12 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
         // the net at a knot only cuts that polygon's corners. An edge may be
         // a short stretch of a long carrier, as a thread's are.
         Curve3::Nurbs(c) => {
-            let knots = c.knots_f64_interim();
+            let knots = c.knot_values();
             // Each end is located by itself: a hull of two `f64`s is one.
-            let met = (t0.locate_spans(knots)).zip(t1.locate_spans(knots));
+            let met = (knots.locate(t0)).zip(knots.locate(t1));
             let controls = met.map_or(c.control(), |(a, b)| {
-                let first = a.first.index().min(b.first.index());
-                let last = a.last.index().max(b.last.index());
+                let first = a.0.span().index().min(b.0.span().index());
+                let last = a.1.span().index().max(b.1.span().index());
                 &c.control()[first - knots.degree()..=last]
             });
             let mut l = Interval::zero();

@@ -1577,9 +1577,14 @@ const FIRST_CUT: f64 = 0.902_427_4;
 /// whatever `rise` and `pitch` are known to: where the cut stands is a choice,
 /// and the vertex is put on the edge there.
 fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
-    let mid = |x: T| x.structure_ends().map_or(0.0, |e| 0.5 * (e.lo() + e.hi()));
+    let mid = |x: T| {
+        x.structure_ends()
+            .map_or(0.0, |e| geom_core::mid_param(e.lo(), e.hi()))
+    };
     let (each, top) = (0.5 * mid(pitch) / mid(rise), mid(top));
     let cuts = (0..).map(|k| (f64::from(k) + FIRST_CUT) * each);
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    // where on its edge a cut stands, chosen at f64
     cuts.take_while(|at| at + 0.5 * each <= 1.0)
         .map(|at| T::from_f64(at * top))
         .collect()
