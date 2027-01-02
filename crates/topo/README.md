@@ -910,9 +910,8 @@ promises. Here is how each is checked.
     fold, and is not asked.
   - Today's means: the reading that the loft takes before it cuts
     (`geom_brep::WedgeWalk::changes`, `turn_beside`, `stands_at`), between
-    two rows or a row and a plane, and at a vertex between two analytic
-    faces too. *Not yet*: a spline face beside a curved analytic one, and a
-    spline face with no certified image of the edge
+    any two faces, a spline one by its row. *Not yet*: an edge on a spiric or a
+    periodic spline, and a spline face with no certified image of the edge
     (`work/loftmatch/a-turned-vertex-beside-a-spline-face-with-no-row-is-not-read.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
