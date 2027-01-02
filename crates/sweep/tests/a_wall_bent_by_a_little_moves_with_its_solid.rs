@@ -256,3 +256,145 @@ fn a_draft_does_not_slide_a_corner_on_its_pivot_by_its_stand_off() {
         }
     }
 }
+
+/// A prism whose top is scooped by a round bar across the bent side, so that
+/// the bend's corner at the top is where two arcs meet.
+#[derive(Clone, Copy, Debug)]
+struct Scoop {
+    bent: Bent,
+    /// How far along the side the bar stands from the bend, which sets the
+    /// angle that the arcs leave the ridge at.
+    aside: f64,
+}
+
+impl Scoop {
+    /// The bar's radius and its height over the floor, in the prism's length.
+    const ROUND: f64 = 0.15;
+    const HEIGHT: f64 = 0.55;
+
+    fn body(self) -> topo::AtRestBody<f64> {
+        let (tol, l) = (Tol::witness(), self.bent.long);
+        let floor = self.bent.floor();
+        let at = Point3::new((0.5 + self.aside) * l, -0.1 * l, Self::HEIGHT * l);
+        let across = RigidMotion::from_aim_and_reference(
+            floor.transform_point(at),
+            UnitVec3::along(floor.transform_vec(Vec3::unit_y())),
+            floor.transform_vec(Vec3::unit_x()),
+            geom_core::test_support::StandIn::Reading,
+            Band::linear(tol).unwrap(),
+        )
+        .unwrap();
+        let ends = corners(&[(Self::ROUND * l, 0.0), (-Self::ROUND * l, 0.0)]).into_iter();
+        let bar = extruded(
+            profile::SketchPlane::from_frame(across),
+            vec![bulge_loop(ends.map(|(p, _)| (p, 1.0)).collect())],
+            0.8 * l,
+            tol,
+        );
+        topo::subtract(&self.bent.body(), &finished("the bar", bar, tol), tol)
+            .unwrap()
+            .body()
+            .unwrap()
+            .body
+            .clone()
+    }
+
+    /// The volume over `x` in `[from, to]` and `z` from `low` to `high`, less a
+    /// bar of radius `round`, of what is `deep(x, z)` across.
+    fn volume(
+        self,
+        (from, to): (f64, f64),
+        (low, high): (f64, f64),
+        round: f64,
+        deep: impl Fn(f64, f64) -> f64,
+    ) -> f64 {
+        let l = self.bent.long;
+        let (middle, top) = ((0.5 + self.aside) * l, Self::HEIGHT * l);
+        let simpson = |a: f64, b: f64, f: &dyn Fn(f64) -> f64| {
+            let (n, h) = (2000, (b - a) / 2000.0);
+            (0..=n)
+                .map(|k| {
+                    let weight = match k {
+                        0 | 2000 => 1.0,
+                        k if k % 2 == 1 => 4.0,
+                        _ => 2.0,
+                    };
+                    weight * f(a + h * f64::from(k))
+                })
+                .sum::<f64>()
+                * h
+                / 3.0
+        };
+        // `deep` is linear in `z`, and in `x` on either side of the bend.
+        let column = |x: f64, a: f64, b: f64| (b - a) * deep(x, a.midpoint(b));
+        let ridge = 0.5 * l;
+        let slab = [(from, ridge), (ridge, to)]
+            .map(|(a, b)| simpson(a, b, &|x| column(x, low, high)))
+            .iter()
+            .sum::<f64>();
+        let turn = ((top - high) / round).acos();
+        let bend = ((ridge - middle) / round).asin();
+        let scoop = [(-turn, bend), (bend, turn)]
+            .map(|(a, b)| {
+                simpson(a, b, &|phi| {
+                    let (sin, cos) = phi.sin_cos();
+                    column(middle + round * sin, top - round * cos, high) * round * cos
+                })
+            })
+            .iter()
+            .sum::<f64>();
+        slab - scoop
+    }
+}
+
+/// **Where the bend's corner ends two arcs, the shell is right or refuses**: the
+/// top is scooped across both walls, and the arcs leave the ridge at 90 and at
+/// 21 degrees. The corner also stands off one wall by 0.45 ε, and so beside the
+/// two planes' line by that over their sine. A shell that builds is at rest and
+/// of the volume that the walls moved leave. The square prisms on their corners
+/// build, but at the least ε.
+#[test]
+fn a_bent_prism_with_arcs_at_its_ridge_shells_right_or_refuses() {
+    let tol = Tol::witness();
+    let mut built = 0;
+    for off in [0.0, 0.45] {
+        // The walls of a wider bend meet the bar at a corner that the cut refuses.
+        for bent in every(off).filter(|bent| bent.long == 1.0 && bent.bands == 40.0) {
+            for aside in [0.0, 0.14] {
+                let scoop = Scoop { bent, aside };
+                let (l, slope, body) = (bent.long, bent.slope(), scoop.body());
+                let right = |got: &topo::AtRestBody<f64>, want: f64, what: &str| {
+                    topo::validate_geometric(got, tol)
+                        .unwrap_or_else(|e| panic!("{scoop:?}, {what}: {e:?}"));
+                    let got = volume(got);
+                    let allowed = 4.0 * l * l * tol.eps() + 1e-12 * l.powi(3);
+                    assert!(
+                        (got - want).abs() < allowed,
+                        "{scoop:?}, {what}: {got} for {want}"
+                    );
+                };
+                let near = |x: f64| x.min(l - x);
+                let whole = scoop.volume((0.0, l), (0.0, 0.5 * l), Scoop::ROUND * l, |x, _| {
+                    0.5 * l + slope * near(x)
+                });
+                right(&body, whole, "as cut");
+
+                let t = 0.02 * l;
+                let shelled = match topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE) {
+                    Ok(shelled) => shelled,
+                    Err(topo::ShellError::Face { .. }) => continue,
+                    Err(other) => panic!("{scoop:?}: {other:?}"),
+                };
+                let cavity = scoop.volume(
+                    (t, l - t),
+                    (t, 0.5 * l - t),
+                    Scoop::ROUND * l + t,
+                    |x, _| 0.5 * l - t + slope * near(x) - t * slope.hypot(1.0),
+                );
+                right(&shelled.body, whole - cavity, "shelled");
+                built += 1;
+            }
+        }
+    }
+    assert!(built >= 4 || tol.eps() < 1e-9, "{built} built");
+}
