@@ -2890,19 +2890,20 @@ Flagged, NOT fixed here (dispositions):
 
   **The escalations.** The scope is given "the search shows no foot"
   (`FootSearch::Unproved`, `FootSearch::Farthest`), and forwards there
-  any escalation the route left live. **None is left today**: on every
-  refusal path the route supersedes its own attempts' records first
-  (`k_stats::splice_superseded`, #9203's, on SCALAR's ground), so the
+  any escalation the route left live. **None is left today**: the route
+  supersedes the record of each attempt that proves no bracket
+  (`k_stats::splice_superseded`, #9203's, on SCALAR's ground), and the
+  one that a farthest point keeps, its bracket's, is decided. So the
   refusal clause is a guard for a future route that leaves one live
   (F54's lesson from PR 8751's review). Measured by PR 9322's review: 0
   escalations at the boundary over 476,487 searches, 4,442 of them
   refusals. Where it shows a foot or an end (`Root`, `End`), every
   record the route keeps is a decided `Ok` (a proved bracket, a proved
-  or band-decided held end, a band-decided end), and the one proof taken
-  outside a detached frame (`proved`'s `falls`) can raise nothing a
-  result rests on: at the first bracket it follows a proved negative
-  product, whose ends are decided; at the re-bracket a `falls` read
-  false abandons that bracket for the first one.
+  or band-decided held end, a band-decided end). Which way the residual
+  falls through a proved bracket (`falls`) is read into that bracket's
+  record. It follows a proved negative product, whose ends are decided,
+  and a bracket about the bisected root that is read not to fall is
+  superseded for the first one.
 
   An admission the band left undecided is dropped with the place it would
   have given. `Foot::on_carrier` ends undecided on it where the gap there is
