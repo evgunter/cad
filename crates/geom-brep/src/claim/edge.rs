@@ -1950,14 +1950,29 @@ enum Walked<V> {
 /// the part up to it is on that side or as far off the other way as the
 /// common point's own two places stand apart. Nothing is cut into pieces: an
 /// enclosure of the common point wider than the band would stop a walk at
-/// the point itself, where the caller has decided the two are one.
+/// the point itself, where the caller has decided the two are one, and so no
+/// farther than the zero apart. The gap is the rate times the length, and not
+/// a difference of two places: where a parameter moves the point or a length,
+/// the rate is known as closely as the directions are.
 fn two_lines<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeSideRefusal> {
     let (part, against, band) = (pair.part, pair.against, pair.band);
     let (from, (near, far)) = (against.start(), against.outward());
     let along = against.heading(near);
-    let length = (against.carrier.eval(far) - from).dot(along);
-    let place = |share| part.carrier.eval(part.param(share)) - from;
-    let runs = |share| at_least(length, place(share).dot(along));
+    let length = (far - near) * against.carrier.deriv(near).dot(along);
+    let zero = band.zero_width().at::<V>();
+    // How far apart the two stand at the point: as they are read, or, by an
+    // enclosure that does not show it, as the caller decided.
+    let met = |by: V| {
+        if at_least(zero, by.abs()) || at_least(by.abs(), zero) {
+            by
+        } else {
+            by.max(-zero).min(zero)
+        }
+    };
+    let (own, out) = (part.start() - from, part.outward().0);
+    let rate = part.carrier.deriv(out);
+    let (ahead, run) = (met(own.dot(along)), rate.dot(along));
+    let runs = |share| at_least(length, ahead + (part.param(share) - out) * run);
     let upto = if runs(SHARES) {
         SHARES
     } else {
@@ -1966,8 +1981,8 @@ fn two_lines<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, 
     if upto == 0 {
         return Err(Unread::NoRun.into());
     }
-    let off = |share| pair.n.dot(along.cross(place(share)));
-    let (start, end) = (off(0), off(upto));
+    let start = met(pair.n.dot(along.cross(own)));
+    let end = start + (part.param(upto) - out) * pair.n.dot(along.cross(rate));
     let margin = Margin::of(end * pair.told.unit::<V>());
     let stood = decide_reported(EdgeSideRead::StandsClear, margin, band).map_err(in_band)?;
     let Some(stands) = stood.sign.nonzero() else {

@@ -147,6 +147,10 @@ mod coplanar_ellipses_one_locus;
 mod corners_from_any_seat;
 #[path = "corners_of_conics.rs"]
 mod corners_of_conics;
+#[path = "corners_of_short_and_sliding_edges.rs"]
+mod corners_of_short_and_sliding_edges;
+#[path = "corners_that_touch_at_their_point.rs"]
+mod corners_that_touch_at_their_point;
 #[path = "cylinder_green_conditioning.rs"]
 mod cylinder_green_conditioning;
 #[path = "cylinder_pair_section.rs"]
