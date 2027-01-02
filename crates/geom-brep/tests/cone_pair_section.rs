@@ -1344,15 +1344,19 @@ fn a_cone_a_hair_off_its_partner_reads_the_loop_about_its_apex() {
 }
 
 /// **A witness stands on both surfaces to rounding where the two roots of its
-/// ruling part widely**: two cones whose apexes stand 1e-5 and 2e-5 of their
-/// size off a wall, as large as a building. A ruling meets the wall once beside
-/// the apex and once across the wall, and one of the two sums that give them
-/// cancels.
+/// ruling part widely**: two cones as large as a building, whose apexes stand a
+/// hair off a wall. A ruling meets the wall once beside the apex and once across
+/// the wall, and one of the two sums that give them cancels.
 ///
 /// Mutant, red: each root read as the meet of both its forms.
 #[test]
 fn a_witness_past_an_apex_beside_the_wall_stands_on_both_surfaces() {
-    for (half_angle, lean, r, gap) in [(1.13, 0.0, 273.0, 2e-5), (0.056, 0.9, 20.0, -5e-7)] {
+    // Each apex clear of the wall at the run's ε, or it is a node.
+    let clear = 50.0 * band().zero();
+    for (half_angle, lean, r, gap) in [
+        (1.13, 0.0, 273.0, clear.max(2e-5)),
+        (0.056, 0.9, 20.0, -clear.max(5e-7)),
+    ] {
         let apex = p(148.0, 193.0, 129.0);
         let axis = Vec3::new(0.79, 0.03, 0.62).normalize();
         let (e, f) = axis.orthonormal_basis();

@@ -173,7 +173,9 @@ fn last_decided(end: f64, blind: f64, decides: impl Fn(f64) -> bool) -> f64 {
 /// **Where the band about `cell`'s middle ends**, toward whichever of its ends
 /// `decides` and stands off it by [`EDGE_SHARE`] of the cell. Cut there, a cell
 /// whose reading crosses the band slowly comes down to the band's own width,
-/// between two ends that decide.
+/// between two ends that decide. The cut stands off the edge by that share of
+/// the way to the end: at the edge itself, the cell that decides would end where
+/// its reading only just does, and no cell there is as narrow as that reading.
 fn band_edge<T: Real>(cell: &Cell<T>, decides: impl Fn(f64) -> bool) -> Option<f64> {
     let (mid, least) = (cell.mid(), EDGE_SHARE * cell.width());
     [cell.hi, cell.lo]
@@ -181,7 +183,7 @@ fn band_edge<T: Real>(cell: &Cell<T>, decides: impl Fn(f64) -> bool) -> Option<f
         .filter(|&end| decides(end))
         .map(|end| (end, last_decided(end, mid, &decides)))
         .find(|&(end, edge)| (edge - end).abs() > least)
-        .map(|(_, edge)| edge)
+        .map(|(end, edge)| edge + EDGE_SHARE * (end - edge))
 }
 
 geom_core::decisions! {
