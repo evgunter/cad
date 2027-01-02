@@ -250,6 +250,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/ssi/node.rs
   crates/geom-brep/src/ssi/residual.rs
   crates/geom-brep/src/ssi/section.rs
+  crates/geom-core/src/homotopy/way.rs
   crates/geom-core/src/linalg/min_norm.rs
   crates/geom-core/src/spline/algebra.rs
   crates/geom-core/src/spline/blossom.rs

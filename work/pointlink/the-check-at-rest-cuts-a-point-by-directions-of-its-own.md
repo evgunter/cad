@@ -2,11 +2,10 @@
 id: the-check-at-rest-cuts-a-point-by-directions-of-its-own
 kind: issue
 title: The check of a body at rest cuts what a solid holds at a point by directions of its own
-status: parked
+status: open
 opened: 2026-12-27
 priority: P2
 cost: M
-blocked_on: [a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations]
 ---
 
 `link::corner_fan` draws rays at a quarter, a half and three quarters of a

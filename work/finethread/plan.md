@@ -1,24 +1,34 @@
 # FINETHREAD: the plan
 
-No orchestrator holds the track. Live state is the tail of `work/finethread/log.md` and the item files beside this plan.
+Live state is the tail of `work/finethread/log.md` and the item files beside this plan.
 
 The branch prefix is **`finethread/`**. The away-channel tag is `(FINETHREAD orchestrator)`.
 
 ## Slate
 
-1. `a-screw-wall-meets-a-cone-on-its-axis`: a chamfered end and a
-   countersunk mouth.
-2. `a-long-threads-column-is-certified-chord-by-chord` and
-   `a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader`.
-3. `a-thread-is-seldom-cut-at-a-loose-tolerance` and
-   `the-census-refuses-a-thread-of-ten-turns-and-any-at-a-coarse-tolerance`.
-4. `a-split-reads-a-screws-wall-by-its-box`, `a-face-beside-a-thread-refuses-by-the-threads-box`
-   and `a-line-that-skims-a-threads-crest-is-read-turn-by-turn`.
+Each lane below is one session, and its rows are `dispatched`.
 
-`a-screw-wall-meets-a-cylinder-or-cone-on-its-axis` lists most of them.
-NEWVERBS lands the cylinder as wide as the crest, the mesh along the flank
-(PR 11924), the axis by name (PR 11897) and the thread by its size.
+| Lane | Rows | Review |
+|---|---|---|
+| `finethread/wall-clear-of-a-face`, then `finethread/split-asks-the-wall` | `a-face-beside-a-thread-refuses-by-the-threads-box`, with `two-threads-in-one-cut-refuse-each-other`; then `a-split-reads-a-screws-wall-by-its-box` | single, full, for each |
+| `finethread/bend-at-a-point` | `a-thread-is-seldom-cut-at-a-loose-tolerance`, `a-cylinder-that-grazes-a-section-is-undecided`, `a-rim-that-meets-a-cylinder-nearly-square-refuses` | dual, letter M |
+| `finethread/long-thread-cuts` | `a-long-threads-column-is-certified-chord-by-chord`, `a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader`, with `a-square-cut-of-a-long-thread-costs-nearly-twice-what-it-did` | single, full |
+| `finethread/holed-wall` | `a-cut-that-leaves-a-hole-in-a-wall-is-not-measured` | single, full |
+| `finethread/cone` | `a-screw-wall-meets-a-cone-on-its-axis` | dual, letter H |
+
+**What waits on NEWVERBS PR 12428** (a crest and a root that run along the
+axis are true cylinders):
+
+- `a-line-that-skims-a-threads-crest-is-read-turn-by-turn`: a drawn crest is
+  then no fit, so what is left of the row is a rounded crest;
+- `at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide`,
+  which that PR closes;
+- the cone lane, which is stacked on it.
+
+**What waits on EMBEDGATE PR 12202**:
+`the-census-refuses-a-thread-of-ten-turns-and-any-at-a-coarse-tolerance`.
 
 ## Tail
 
-The rows at P2 and below. A lane takes them when it is idle.
+The rows at P2 and below that no lane above carries. A lane takes them when it
+is idle.
