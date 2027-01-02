@@ -8826,3 +8826,27 @@ Nothing new is begun. What the lanes hold lands, and then the track closes.
   `cut_apart.rs` and `one_cycle.rs`, HONEONE's PR 12311): 11960 shrinks to one case (a lump cut out of a plate), on a fresh branch; 11904 is counted again, and
   `held` probably goes; 11971's trigger was the name of a refusal, and the name has moved, so it gets a new trigger and a new review; 11970 loses none.
   11896's folds were timed over 743 documents: no certificate lost, 9 % less time. POINTLINK has an orchestrator, who stacks on 11970.
+
+## 2027-01-02 20:55Z — four landed, two closed unmerged, and what the reviews found
+
+- **Landed:** PR 11973, PR 11980 (a curved corner on a plane is read over a box as at its members), PR 12508, and PR 12533 (a turn about an axis keeps
+  what stands along it, exactly, over a range of angles). 12533 was the orchestrator's own read: three lines of `Mat3::from_angle_axis` and a proof. Its
+  gate had one red, four pinned placements of the corpus that main has had off their pins since 12-28 at the latest (GREEN's row has the table).
+- **Closed unmerged, since main took their ground:** PR 11960 (PR 12514 has the one case left), and **PR 11992**: one build of today's main, the identity
+  switched on and off, gives the same answer and the same splits over every body that the PR was for. PR 12089 cured them. Two rows and the tracker's part
+  land alone. What both show is that a lane that comes back to a moved main counts its cases on plain main first.
+- **PR 12440 (ONEROUND's) holds our PR 11982.** Our reviewer's shafts of slight taper ran on their head, and the results are on their PR. 11982 closes when it lands.
+- **PR 11971 cannot land as it stands**: its seven rows are red on today's main, where the refusal that triggered its second run has another name. It gets a
+  trigger that is a decided fact of the reduction, and a new review.
+- **PR 11970, a rule with a hole that its lane found:** the change of side along an edge held in the cutting plane can be read at neither of its ends, and then
+  the cut refuses (36 flat hills of 36, and most of 460 roofs; no wrong body). The README says so, the refusal gets its own name, and the cure is a row for POINTLINK.
+- **PR 12501 has a MAJOR**: two rims a few ε apart along the line were read as parted. Cured in the fix pass, over the reviewer's 480 scenes.
+- **PR 12000**: no MAJOR. A reason in a doc was false, and the geometry holds by another one, which the doc gives now.
+- **PR 11986's MAJOR is cured** by asking main's points first and alone: the reviewer's table goes from 1,260 refusals to 240, and none is lost.
+- **Opened, as single FULL: PR 12530** (an edge's pieces; whether an enclosure holds takes more than reading) and PR 12514. **Opened, as dual at H: PR 12549**: an
+  interval's sum steps outward only where it was rounded inward, under every certificate that the kernel gives. Two reviewers at once on one head.
+- **A pin on a red row goes red when a change cures it** (`test_utils::pinned_red::row`, 97 files, most of them slow). PR 12549's first reviewer found one that the
+  PR cures and that no fast set shows. Lanes run the pinned rows that are near their change, at the pinned ε.
+- **The switch's deletion, its battery so far:** 45, 450, 110 and 54 documents. Five are lost, and in all five main's certificate is false by PR 9588's rule (a proof claims only what is true of every
+  value that an enclosure holds). None is gained. 27 of 108 runs of the last set gave no result on either side, for time or memory. The times are equal where the machine was quiet.
+- PR 11974's fix pass runs as an agent of another lane, and so does the slit tip's unit: the account's limit keeps two sessions from starting.
