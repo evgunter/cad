@@ -288,7 +288,7 @@ impl Cutting<'_> {
         let (step, role, member) = (self.step(drawn, 3), editor_core::PieceRole::Leg, Vec::new());
         let rim = ProfileVertexRef::Piece {
             step,
-            role: role,
+            role,
             member: member.clone(),
         };
         let top = ProfileEdgeRef::Piece { step, role, member };

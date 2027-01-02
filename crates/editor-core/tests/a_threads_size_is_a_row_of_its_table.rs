@@ -487,7 +487,7 @@ fn a_fresh_size_past_the_expansion_bound_refuses() {
     .0;
     for k in 0..11 {
         let def = VarDecl::Defined(twice(&format!("h{k}")));
-        let name = VarName::new(&format!("h{}", k + 1)).expect("a name");
+        let name = VarName::new(format!("h{}", k + 1)).expect("a name");
         doc = step(doc, DocEdit::DeclareVar { name, def }).0;
     }
     let side = 4.0 * MM_M;
