@@ -104,7 +104,7 @@ geom_core::decisions! {
 
 /// A side of a NURBS wall's knot rectangle: the iso-line where `fixed`
 /// sits at its `end`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ChartSide {
     /// The parameter held fixed along the side.
     pub fixed: ChartAxis,
@@ -127,7 +127,7 @@ impl core::fmt::Display for ChartSide {
 }
 
 /// A corner of a NURBS wall's knot rectangle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ChartCorner {
     /// Which end of the `u` domain.
     pub u: ChartEnd,
@@ -152,7 +152,7 @@ impl core::fmt::Display for ChartCorner {
 
 /// Which operand's knot rectangle a [`BoundaryPoint`] lies on: the
 /// plane × NURBS lane's wall is the second operand.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BoundaryChart {
     /// The first operand's.
     First,
@@ -463,9 +463,14 @@ impl Partner for &ImplicitForm {
         door(curve, self, speed, floor, arm, band)
     }
 
-    /// Where `∇f` is constant (a plane), `∇f·S_d` on the derivative box
-    /// over the whole window ([`plane_partial`]): nothing turns with the
-    /// point, so no sub-window reads anything the whole one does not.
+    /// **A plane is seated as the other partners are**: its slope is read
+    /// with the wall written in a frame that has the plane's normal for an
+    /// axis ([`super::enclose::Seat`]), so it is one coordinate of the
+    /// derivative's box ([`plane_partial`]) however the pair is turned. On
+    /// the world's axes the box also holds what the wall's derivative does
+    /// along the plane, and where that varies over a strip a wall that
+    /// leaves the plane at one slope reads slopes of both signs. `∇f` is
+    /// constant, so no sub-window reads anything the whole one does not.
     /// Otherwise read piecewise, the hull over a grid of sub-windows
     /// ([`partial_grid`], and [`CURVED_PARTIAL_PIECES`] each way where those
     /// give it no sign): `∇f` turns with the wall's
@@ -476,8 +481,10 @@ impl Partner for &ImplicitForm {
     /// ([`super::enclose::ChartPhi::met`]).
     fn partial(&self, boxes: &NurbsBoxes<'_, f64>, w: UvWindow, along_u: bool) -> Interval {
         count_reading();
-        if let Some(g) = self.constant_gradient() {
-            return plane_partial([g.x, g.y, g.z], boxes, w, along_u);
+        if let Some(turns) = self.plane_turns() {
+            let (_, own) = boxes.seated_at(turns, w);
+            let normal = [0.0, 0.0, 1.0].map(Interval::point);
+            return plane_partial(normal, &own, w, along_u);
         }
         let n = CURVED_PARTIAL_PIECES;
         let grid = partial_grid(boxes, w);

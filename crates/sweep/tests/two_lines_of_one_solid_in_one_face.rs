@@ -15,7 +15,7 @@ use crate::a_join_builds_one_body_in_every_order::tol;
 use crate::a_kept_edge_is_laid_along_its_dropped_face::{
     CROSS, CROSS_AHEAD, FLUSH, Wedge, lump, makes, slab, volume,
 };
-use topo::{AtRestBody, BooleanError, BooleanOp, LineWedgeFault};
+use topo::{AtRestBody, BooleanError, BooleanOp, WedgeFault};
 
 /// The volume of the slab.
 const SLAB: f64 = 54.0;
@@ -106,8 +106,8 @@ fn an_operation_that_refuses_twice_says_its_first_refusal() {
     assert!(
         matches!(
             done,
-            Err(BooleanError::LineWedges {
-                fault: LineWedgeFault::Overlap { .. },
+            Err(BooleanError::CoincidentWedges {
+                fault: WedgeFault::Overlap { .. },
                 ..
             })
         ),

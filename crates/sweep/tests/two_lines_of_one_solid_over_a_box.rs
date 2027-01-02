@@ -13,7 +13,7 @@ use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, SymRules};
 use std::collections::BTreeSet;
 use topo::test_support as fixtures;
-use topo::{AtRestPolicy, Body, BooleanError, BooleanResult, LineWedgeFault};
+use topo::{AtRestPolicy, Body, BooleanError, BooleanResult, WedgeFault};
 
 /// A prism along `x`: its section in `(y, z)`, where it runs from and to, and by how
 /// much of the box's variable each of those moves.
@@ -159,8 +159,8 @@ fn a_box_whose_second_run_is_undecided_is_not_refused_for_its_members() {
         assert!(open.contains(&overlap), "{half:e}: {open:?}, {refusal:?}");
         let first = matches!(
             refusal,
-            BooleanError::LineWedges {
-                fault: LineWedgeFault::Overlap { .. },
+            BooleanError::CoincidentWedges {
+                fault: WedgeFault::Overlap { .. },
                 ..
             }
         );

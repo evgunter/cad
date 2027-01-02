@@ -21,10 +21,9 @@ test_utils::gated_to![
 
 use crate::shared::tol::band;
 use geom::Surface;
-use geom_brep::ssi::{self, SsiDomain, SsiError, TangentPair, TorusPair};
+use geom_brep::ssi::{self, SsiError, TangentPair};
 use geom_brep::{
-    ClassCarrier, CylinderTorusPose, PairPose, SectionRead, SsiLane, SsiOutcome, TorusGap,
-    TorusTorusPose,
+    ClassCarrier, CylinderTorusPose, SectionRead, SsiLane, SsiOutcome, TorusGap, TorusTorusPose,
 };
 use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
@@ -68,22 +67,11 @@ fn distance(s: &Surface<f64>, p: Point3<f64>) -> f64 {
     }
 }
 
-/// **The pair's door** over its decided pose's domain
-/// (`PairPose::domain`, the section value's own), in the order given.
+/// **The pair's door**, by its kinds, in the order given.
 fn door(a: &Surface<f64>, b: &Surface<f64>) -> Result<SsiOutcome, SsiError> {
     match (a, b) {
-        (Surface::Torus { .. }, Surface::Torus { .. }) => {
-            match TorusTorusPose::decide(a, b, band()).expect("two tori") {
-                Ok(pose) => ssi::torus_torus_ssi(a, b, PairPose::TorusTorus(pose).domain(), band()),
-                Err(e) => Err(SsiError::of_torus_pose(TorusPair::TorusTorus, e)),
-            }
-        }
-        _ => match CylinderTorusPose::decide(a, b, band()).expect("a cylinder and a torus") {
-            Ok(pose) => {
-                ssi::cylinder_torus_ssi(a, b, PairPose::CylinderTorus(pose).domain(), band())
-            }
-            Err(e) => Err(SsiError::of_torus_pose(TorusPair::CylinderTorus, e)),
-        },
+        (Surface::Torus { .. }, Surface::Torus { .. }) => ssi::torus_torus_ssi(a, b, band()),
+        _ => ssi::cylinder_torus_ssi(a, b, band()),
     }
 }
 
@@ -375,10 +363,8 @@ fn near_tangent_cost() {
         let pipe = cylinder(Point3::new(1.0 + delta, 0.0, 0.0), Vec3::unit_y(), 0.25);
         let clock = std::time::Instant::now();
         let got = match CylinderTorusPose::decide(&t, &pipe, band()).unwrap() {
-            Ok(pose) => {
-                ssi::cylinder_torus_ssi(&t, &pipe, PairPose::CylinderTorus(pose).domain(), band())
-                    .map(|o| (o.branches.len(), o.exhaustiveness.examined))
-            }
+            Ok(_) => ssi::cylinder_torus_ssi(&t, &pipe, band())
+                .map(|o| (o.branches.len(), o.exhaustiveness.examined)),
             Err(e) => {
                 eprintln!("δ = {delta:e}: the pose refuses {e:?}");
                 continue;
@@ -421,8 +407,8 @@ fn the_radial_hole_marches_the_square_walls_loops() {
                 .all(|c| matches!(c.carrier, ClassCarrier::General)),
             "{what}: every component is the general rung's"
         );
-        let out = ssi::cylinder_torus_ssi(&t, &rod, section.pose().domain(), band())
-            .unwrap_or_else(|e| panic!("{what}: {e}"));
+        let out =
+            ssi::cylinder_torus_ssi(&t, &rod, band()).unwrap_or_else(|e| panic!("{what}: {e}"));
         assert_eq!(
             out.branches.len(),
             section.counted().expect("a counted section").len(),
@@ -559,10 +545,7 @@ fn a_tube_circle_tangency_refuses_at_each_door() {
         ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let pipe = cylinder(Point3::new(1.0, 0.0, 0.0), Vec3::unit_y(), 0.25);
-    let pose = CylinderTorusPose::decide(&t, &pipe, band())
-        .unwrap()
-        .unwrap();
-    let got = ssi::cylinder_torus_ssi(&t, &pipe, PairPose::CylinderTorus(pose).domain(), band());
+    let got = ssi::cylinder_torus_ssi(&t, &pipe, band());
     assert!(
         matches!(
             got,
@@ -601,7 +584,7 @@ fn a_tube_circle_tangency_refuses_at_each_door() {
     let bend = torus(Point3::new(2.0, 0.0, 0.0), Vec3::unit_y(), 1.0, 0.25);
     let pose = TorusTorusPose::decide(&t, &bend, band()).unwrap().unwrap();
     assert!(matches!(pose.gap(), TorusGap::Tangent { .. }), "the bends");
-    let got = ssi::torus_torus_ssi(&t, &bend, PairPose::TorusTorus(pose).domain(), band());
+    let got = ssi::torus_torus_ssi(&t, &bend, band());
     assert!(
         matches!(
             got,
@@ -624,21 +607,15 @@ fn each_torus_door_refuses_any_other_pair() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let domain = SsiDomain {
-        center: Point3::origin(),
-        half_extent: 1.5,
-        extent: 2.5,
-        floor_scale: 1.0,
-    };
     for (a, b) in [(&t, &t), (&s, &t), (&c, &c)] {
-        let got = ssi::cylinder_torus_ssi(a, b, domain, band());
+        let got = ssi::cylinder_torus_ssi(a, b, band());
         assert!(matches!(got, Err(SsiError::WrongLane { .. })), "{got:?}");
     }
     for (a, b) in [(&c, &t), (&s, &t)] {
-        let got = ssi::torus_torus_ssi(a, b, domain, band());
+        let got = ssi::torus_torus_ssi(a, b, band());
         assert!(matches!(got, Err(SsiError::WrongLane { .. })), "{got:?}");
     }
-    let got = ssi::torus_torus_ssi(&t, &t.clone(), domain, band());
+    let got = ssi::torus_torus_ssi(&t, &t.clone(), band());
     assert!(
         matches!(got, Err(SsiError::CoincidentTori)),
         "one torus twice: {got:?}"
@@ -701,4 +678,32 @@ fn no_certified_point_leaves_either_surface() {
         "the search marched nothing ({})",
         fuzz::replay()
     );
+}
+
+/// **A cylinder grazing a torus is accounted for over the widest tube
+/// there is**: a pose near a tangency, whose section on few long spans has
+/// a tube half as wide as on many short ones, and spends the accounting's
+/// cells outside it. The widest tube limb 3 proves of each
+/// branch leaves the walk cells to spare. At a named ε, the pose's.
+///
+/// Red against the accounting's refusal standing over the certificates'
+/// own tubes (`CellBudget`).
+#[test]
+fn a_grazing_cylinder_is_accounted_for_over_the_widest_tube() {
+    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-6).unwrap();
+    let cylinder = cylinder(
+        Point3::new(-0.173_778_042_6, 1.049_965_602_6, -0.115_574_768_2),
+        Vec3::new(0.933_446_032_3, -0.335_364_564_0, 0.127_315_018_7).normalize(),
+        0.172_136_413_3,
+    );
+    let torus = torus(
+        Point3::origin(),
+        Vec3::unit_z(),
+        1.094_422_514_7,
+        0.293_193_556_0,
+    );
+    let out = ssi::cylinder_torus_ssi(&cylinder, &torus, band)
+        .unwrap_or_else(|e| panic!("the section is accounted for: {e:?}"));
+    assert_eq!(out.branches.len(), 3);
+    assert!(out.branches.iter().all(|b| b.end == ssi::BranchEnd::Closed));
 }

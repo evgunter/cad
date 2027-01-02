@@ -2,8 +2,9 @@
 id: adding-one-members-image-to-a-placed-group-swaps-all-its-originals
 kind: issue
 title: "Adding one member's image to a placed group takes in every image and drops every original, and the button does not say so"
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -23,6 +24,27 @@ The rule in force (DOORS log) is that an add of one member adds that one.
 
 The probes are on `analysis/doors/pattern-of-any-family-probes` (`fxprobe` in
 `crates/viewer/tests/pattern_of_a_pattern.rs`), which is not for main.
+
+**Cured, with its twin.** Two causes, both in `crates/viewer/src/group.rs`. `takers` counted a mirror among the features that take a body, so an image stood in for its original, on an add of the pattern itself too; it does not count now. And with the group in the product, an add of one body that a feature made of each member swapped the whole family: one shell of three brought all three (1.848 boxes, now 2.616). Now that one takes its own member's place. `rows_in_lists::an_add_of_one_made_body_is_of_its_own_member`, `an_image_comes_alone_and_takes_no_place`.
+
+## The same cause, with features and no mirror
+
+Found by the reviews of PR 11262 (`review/pr-11262/report-3.md` on
+`doors/one-member-of-a-listed-family-review`). An add of one member of what was
+*made* brings all that the listed family has become. Since that PR the control
+advises such adds, so following it can put a body in twice.
+
+1. A pattern of three; a shell of box 1; a row of that shell; a shell of each.
+   Add the shell of box 1, then box 1 by itself (1.616 boxes). The add of the
+   pattern says "member 0 and member 2 are used by member 0 of Shell and
+   member 2 of Shell …: add those instead". The add of member 0 of that Shell
+   brings the row and every shell of each (3.696), and that of member 2 then
+   gives 2.464, with one body twice.
+Cured by the same change: each shell comes alone, and the advice followed to its
+end gives a shell of each (`rows_in_lists::an_advised_shell_comes_without_the_others`).
+
+The same words over a group that is not in the product yet have another cause:
+`a-group-that-comes-in-brings-both-shells-of-one-box`.
 
 ## Read 2026-12-26 (nothing run)
 

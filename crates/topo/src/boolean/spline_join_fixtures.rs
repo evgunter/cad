@@ -33,7 +33,7 @@ impl JoinedOperands {
         red.enter_join_surgery();
         let band = Band::linear(tol)?;
         let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
-        let joined = join::bool_connect(&mut red, a, b, band, tol);
+        let joined = join::bool_connect(&mut red, a, b, join::UncutLoops::Possible, band, tol);
         red.leave_join_surgery(joined.is_ok());
         Ok(SplineJoin {
             restated,

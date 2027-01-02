@@ -263,7 +263,15 @@ pub fn floor(
             moved.bundle(),
         ),
     );
-    let top = fname(slab, RoleSeg::Cap(editor_core::CapEnd::End));
+    let top = fname(
+        slab,
+        editor_core::test_support::cap_role(
+            &doc,
+            slab,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
+    );
     let plane = plane(editor_core::Operand::select(
         editor_core::Operand::output(outer, 0),
         vec![top],
@@ -276,6 +284,7 @@ pub fn floor(
 /// split's tool at a height the document can drive (`by` a named
 /// variable).
 pub fn start_cap_at(
+    doc: &editor_core::ProfileDoc,
     extrude: RecipeNodeId,
     by: Formula,
 ) -> editor_core::pose::RoleRead<editor_core::Operand> {
@@ -284,7 +293,15 @@ pub fn start_cap_at(
         editor_core::Operand::Pose(Box::new(PoseDef::Flip {
             pose: RoleRead::plain(plane(editor_core::Operand::select(
                 extrude,
-                vec![fname(extrude, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    extrude,
+                    editor_core::test_support::cap_role(
+                        doc,
+                        extrude,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
+                )],
             ))),
         }))
     };
@@ -901,6 +918,12 @@ pub fn head_at(at: RecipeNodeId, name: impl Into<StableName>) -> editor_core::Si
     editor_core::SitedFace::new(at, face(name))
 }
 
+/// **A part's face `name`, as its instance `at` holds it**: a mate side
+/// that reads the instance's copy.
+pub fn worn_at(at: RecipeNodeId, name: impl Into<StableName>) -> editor_core::SitedFace {
+    head_at(at, marked(at, name.into()))
+}
+
 /// **`name`'s product name**, read where it is read ([`Sited`]): the
 /// name itself where the product is the copy that carries it, else the
 /// product `⊔`'s name keyed by the copy it came from (`From { read }`),
@@ -968,8 +991,8 @@ pub fn assemble_world_copies(doc: ProfileDoc) -> ProfileDoc {
 }
 
 /// **A name and where it is read**: a name this document minted, at
-/// its mint; a part's name ([`resolver::PartName`]), at the instance whose
-/// copy carries it.
+/// its mint; a part's name ([`resolver::PartName`]), at the instance that
+/// marks it.
 pub trait Sited {
     /// The node the name is read at.
     fn site(&self) -> RecipeNodeId;
@@ -1045,7 +1068,7 @@ impl Sited for resolver::PartName {
         self.at
     }
     fn name(self) -> StableName {
-        self.name
+        self.marked()
     }
 }
 
@@ -2002,15 +2025,13 @@ pub fn copy(instance: RecipeNodeId, _body: RecipeNodeId) -> editor_core::BodyRea
     editor_core::BodyRead::plain(editor_core::Operand::Node(instance))
 }
 
-/// **The body read a placement of `body` names**: a revolve named
-/// alone reads its `body` port (Q5 refuses a several-output node named
-/// alone, and a revolve's other port is its axis); any other operand as
-/// it is, so a split named alone still refuses.
+/// **The body read a placement of `body` names**: a revolve or a screw
+/// named alone reads its `body` port (Q5 refuses a several-output node
+/// named alone, and the other port of these is the axis); any other
+/// operand as it is, so a split named alone still refuses.
 pub fn body_read(doc: &ProfileDoc, body: editor_core::Operand) -> editor_core::Operand {
     match body {
-        editor_core::Operand::Node(id) if matches!(doc.node(id), Some(Node::Revolve { .. })) => {
-            editor_core::Operand::output(id, 0)
-        }
+        editor_core::Operand::Node(id) => editor_core::test_support::body_of(doc, id),
         other => other,
     }
 }
@@ -2613,10 +2634,16 @@ impl Recorder {
         });
         // The copy slid `param` along the cube's own x: a plane mate of
         // its start cap to the cube's, the slide a value.
+        let start = editor_core::test_support::cap_role(
+            &self.doc,
+            cube,
+            CapEnd::Start,
+            geom_core::Tol::witness(),
+        );
         let cap = || {
             plane(editor_core::Operand::select(
                 cube,
-                vec![fname(cube, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(cube, start.clone())],
             ))
         };
         let copy = self.insert(stood(editor_core::BodyRead::plain(
@@ -3399,8 +3426,18 @@ pub fn fname(node: RecipeNodeId, seg: RoleSeg) -> StableName {
 }
 
 /// An extrude's cap, read at the extrude (authoring shorthand).
-pub fn cap_ref(node: RecipeNodeId, end: editor_core::CapEnd) -> editor_core::SitedRef {
-    editor_core::SitedRef::new(node, fname(node, editor_core::RoleSeg::Cap(end)))
+pub fn cap_ref(
+    doc: &editor_core::ProfileDoc,
+    node: RecipeNodeId,
+    end: editor_core::CapEnd,
+) -> editor_core::SitedRef {
+    editor_core::SitedRef::new(
+        node,
+        fname(
+            node,
+            editor_core::test_support::cap_role(doc, node, end, geom_core::Tol::witness()),
+        ),
+    )
 }
 
 /// One vertex name at a node (authoring shorthand).
@@ -3986,8 +4023,8 @@ pub fn flush_segs(doc: &editor_core::ProfileDoc, ext: RecipeNodeId) -> [RoleSeg;
     [
         wall(doc, ext, 0),
         wall(doc, ext, 2),
-        RoleSeg::Cap(CapEnd::Start),
-        RoleSeg::Cap(CapEnd::End),
+        editor_core::test_support::cap_role(doc, ext, CapEnd::Start, geom_core::Tol::witness()),
+        editor_core::test_support::cap_role(doc, ext, CapEnd::End, geom_core::Tol::witness()),
     ]
 }
 
@@ -4172,7 +4209,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
         | RoleSeg::ConventionalVertex(x)
-        | RoleSeg::Copy(x) => vec![x.as_ref()],
+        | RoleSeg::OfPart(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {
             edge: x,
@@ -4183,13 +4220,18 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
             support: y,
         }
         | RoleSeg::EndArc { vertex: x, edge: y }
-        | RoleSeg::HostFoot { vertex: x, edge: y } => vec![x.as_ref(), y.as_ref()],
+        | RoleSeg::HostFoot { vertex: x, edge: y }
+        | RoleSeg::RimCrossing {
+            edge: x, hollow: y, ..
+        } => vec![x.as_ref(), y.as_ref()],
         RoleSeg::EdgeCrossing(run) => run
             .iter()
             .flat_map(|l| std::iter::once(l.line.as_ref()).chain(sensed(&l.sense)))
             .collect(),
-        RoleSeg::Merged(v) | RoleSeg::BandFace(v) => v.iter().collect(),
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimStrip(v) | RoleSeg::WallEnd(v) => {
+            v.iter().collect()
+        }
+        RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
             std::iter::once(edge.as_ref()).chain(band).collect()
         }
         RoleSeg::Fragment(Qualifier::Borders(v) | Qualifier::Keeps(v) | Qualifier::Ends(v)) => {
@@ -4201,7 +4243,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Turn(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
-        | RoleSeg::Cap(_)
+        | RoleSeg::Cap(..)
         | RoleSeg::Lateral(_)
         | RoleSeg::RimEdge(..)
         | RoleSeg::LateralEdge(_)
@@ -4210,7 +4252,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::BandRim(_)
         | RoleSeg::Meridian(..)
         | RoleSeg::MeridianVertex(..)
-        | RoleSeg::RevolveCap(_)
+        | RoleSeg::RevolveCap(..)
         | RoleSeg::Pole(_)
         | RoleSeg::AxisEdge(_)
         | RoleSeg::SplitBody
@@ -4721,3 +4763,26 @@ pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
         _ => None,
     }
 }
+
+/// `name`, a part's in the part's ids, as the copy `instance` holds it.
+pub fn marked(instance: RecipeNodeId, name: StableName) -> StableName {
+    editor_core::PlacedPart { instance }.marked(name)
+}
+
+/// `name` without the marks of the placed parts it was copied out of: the
+/// innermost part's own name, in that part's ids.
+pub fn unmarked(name: &StableName) -> &StableName {
+    match name.copied() {
+        Some((_, of)) if name.path.len() == 1 => unmarked(of),
+        _ => name,
+    }
+}
+
+/// `name` in its part's ids, where `instance` marked it.
+pub fn in_the_part(instance: RecipeNodeId, name: &StableName) -> Option<&StableName> {
+    let (at, of) = name.copied()?;
+    (at == instance && name.path.len() == 1).then_some(of)
+}
+
+/// Faces opened flat, as [`Node::shell`] takes them.
+pub use topo::test_support::flat;
