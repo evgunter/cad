@@ -1,0 +1,110 @@
+diff --git a/crates/geom-brep/src/props/curved/spheroid.rs b/crates/geom-brep/src/props/curved/spheroid.rs
+index 0ac65c157a0..fac62687d32 100644
+--- a/crates/geom-brep/src/props/curved/spheroid.rs
++++ b/crates/geom-brep/src/props/curved/spheroid.rs
+@@ -780,14 +780,16 @@ impl<T: Decide> IsoFace<T> {
+         // A closed form reads each edge as the iso circle it is at the
+         // parameters' values, and not beside them.
+         let mut refused = None;
++        let plain = [flux, area];
+         let [flux, area] = T::read_exactly([flux, area], || {
++            if rule::m(13) { return plain; }
+             let by = self.on.by;
+             let read = by.sections(loops).and_then(|sections| {
+                 let on = OnSphere {
+                     held: self.on.held.clone(),
+                     ..by.on_sphere(sections, &[])
+                 };
+-                let [bulk, area] = on.by_the_rule(&on.region(sense, band)?, sense);
++                let [bulk, area] = on.by_the_rule(&(if rule::m(16) { &self.on } else { &on }).region(sense, band)?, sense);
+                 Ok([about + bulk, area])
+             });
+             read.unwrap_or_else(|e| {
+diff --git a/crates/geom-brep/src/props/curved/spheroid/rule.rs b/crates/geom-brep/src/props/curved/spheroid/rule.rs
+index 56ab199bc97..f547446b72c 100644
+--- a/crates/geom-brep/src/props/curved/spheroid/rule.rs
++++ b/crates/geom-brep/src/props/curved/spheroid/rule.rs
+@@ -30,6 +30,13 @@
+ //! Its value holds the strip ([`Stretch::slack`])
+ //! (`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`).
+ 
++/// Review mutants, chosen by `B5_MUT`.
++pub(super) fn m(n: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("B5_MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) == n
++}
++fn still<T: Decide>(x: T) -> T { T::from_f64(place(x)) }
++
+ use geom::{Curve3, Surface};
+ use geom_core::scalar_map::Reads as _;
+ use geom_core::{Band, Decide, Point3, Vec3};
+@@ -120,7 +127,7 @@ impl Branches {
+         h <= LONGEST
+             && !self.at.iter().any(|&(re, im)| {
+                 let off = (x - re) - turn * ((x - re) / turn).round();
+-                libm::hypot(off, im) < CLEAR * h
++                libm::hypot(off, im) < (if m(6) { 2.0 } else if m(60) { 1.0 } else { CLEAR }) * h
+             })
+     }
+ }
+@@ -141,6 +148,7 @@ fn along<T: Decide>(
+         round.frame.u_ref() * round.radius,
+         round.frame.v_ref() * round.radius,
+     );
++    let axis = if m(1) { Vec3::new(still(axis.x), still(axis.y), still(axis.z)) } else { axis };
+     let half = T::lit(geom_core::lit!(0.5));
+     let form = |t: T| {
+         let (sin, cos) = t.sin_cos();
+@@ -184,15 +192,20 @@ impl<T: Decide> Stretch<T> {
+         self,
+         loops: &[&[LoopEdge<T>]],
+     ) -> Result<Vec<Vec<Carried<T>>>, PropsError> {
++        let this = if m(2) { Self { center: Point3::new(still(self.center.x), still(self.center.y), still(self.center.z)), ..self } } else { self };
++        let me = self;
++        let _ = me;
++        let self_ = this;
+         let section = |e: &LoopEdge<T>| {
+-            let image = self.image(e.carrier.conic().ok_or_else(unbuilt)?);
++            let image = self_.image(e.carrier.conic().ok_or_else(unbuilt)?);
+             // A circle that leans is no section, and its image's radius
+             // falls by the ratio's square times what its plane leans.
+             let radius = match &e.carrier {
+-                Curve3::Circle(circle) => circle.radius() / self.radius.get(),
++                Curve3::Circle(circle) if !m(8) => circle.radius() / self.radius.get(),
+                 _ => image.radius(),
+             };
+-            let round = Round::of(&image, self.center, radius);
++            let mut round = Round::of(&image, self_.center, radius);
++            if m(9) { let f = e.carrier.conic().ok_or_else(unbuilt)?.frame(); if f.axis().dot(self.axis.get()).middle().unwrap_or(1.0).abs() < 1e-8 { round = Round::great(&image, geom::Frame::new(self.center, f.axis(), image.p)); } }
+             self.read_as(e, &round, T::zero())
+         };
+         let each = |lp: &&[LoopEdge<T>]| with_vertices(lp).iter().map(section).collect();
+@@ -211,12 +224,15 @@ impl<T: Decide> OnSphere<T> {
+         let by = self.by;
+         let ratio = by.ratio();
+         let whole = whole_mean(ratio);
+-        let edges = self.loops.iter().flatten().zip(&self.rounds);
+-        let sum = edges.fold(self.joins(region).sum, |sum, (e, round)| {
++        let edges = self.loops.iter().take(if m(15) { 1 } else { 99 }).flatten().zip(&self.rounds);
++        let sum = edges.fold(if m(7) { T::zero() } else { self.joins(region).sum }, |sum, (e, round)| {
+             let read = along((ratio, whole), by.axis.get(), round, (e.t0, e.t1));
+-            if e.forward { sum + read } else { sum - read }
++            if e.forward || m(4) { sum + read } else { sum - read }
+         });
+-        let slack = by.slack(self.strips);
++        let mut slack = by.slack(self.strips);
++        if m(5) { slack.area = T::zero(); }
++        if m(51) { slack.flux = T::zero(); }
++        let sense = if m(3) { crate::FaceSense::ALONG } else { sense };
+         let area = self.area_less(region, (whole, sum), &slack, sense);
+         [ratio * region.shape_term + slack.flux, area]
+     }
+@@ -250,7 +266,7 @@ pub(super) fn face<T: Decide>(
+     }
+     let on = by.on_sphere(by.sections(loops)?, held);
+     let region = on.region(sense, band)?;
+-    on.held_apart(&region, None, band)?;
++    if !m(10) { on.held_apart(&region, None, band)?; }
+     let [bulk, area] = on.by_the_rule(&region, sense);
+     Ok(FaceContribution {
+         flux: about_the_origin(loops)? + bulk,

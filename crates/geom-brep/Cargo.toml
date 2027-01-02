@@ -80,3 +80,19 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "b5_probe"
+path = "tests/b5_probe.rs"
+
+[[test]]
+name = "b5_rates"
+path = "tests/a_spheroid_face_carries_its_rates.rs"
+
+[[test]]
+name = "b5_older"
+path = "tests/b5_older.rs"
+
+[[test]]
+name = "b5_sym"
+path = "tests/b5_sym.rs"
