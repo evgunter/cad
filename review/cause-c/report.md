@@ -72,7 +72,14 @@ surfaces, or on one (the cone's apex). None is even on three.
 
 - `a-corner-of-four-faces-printed-coarser-than-eps-has-no-point` should lose its
   paragraph on cause C. Its own ten wedges are another matter, and I did not run them.
-- Cause C wants a row of its own. By reading, nothing in it is special to a cone: any
+- Cause C is the row `a-loop-cut-at-a-knot-ends-past-eps-of-a-vertex-its-seam-carries-over`, reached
+  with no knot: all 53 refusals, and the exhibit. A cut at a knot is at most ε/16 (6e-11 m) from the foot, and
+  each of these starts more than 1e-9 m from its vertex. So the row is wider than its
+  title and its "three things at once": a coarse print needs only the seam. Of
+  its two closings, opening the loop after its vertex is built is what the probe does, and all 56 read.
+  Cutting at the loop's own start would not close these, since that is the cut they have.
+  The probe has no rule for a knot beside the cut, which the row's short spans need, and I did not run the row's 8 files.
+- By reading, nothing in it is special to a cone: any
   closed rim that is marched, on a wall with a seam that ends at the rim, goes the same way.
   I did not draw another pair.
 
