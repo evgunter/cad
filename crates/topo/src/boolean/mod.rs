@@ -9001,7 +9001,7 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                "a cut the Boolean made across face {face} closes into a face with two \
                  boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),

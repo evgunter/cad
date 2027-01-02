@@ -367,6 +367,19 @@ pub(super) fn turns_left<T: Real>(cut: &SphereCutIn<T>) -> usize {
 /// ([`turns_left`]); `None` where it decidedly misses the circle, or lies in a
 /// plane the cut stands clear of ([`meridian_reads`]).
 ///
+/// **On a spheroid the circle is its image's** ([`geom::ToSphere`]), and a turn
+/// found there is the body's own at every ratio:
+/// - The map scales along the axis by one factor and square to it by another,
+///   alike in every direction, so it takes each meridian half-plane to itself
+///   and a normal `k`, which is square to the axis, along itself. The plane
+///   turned to on the image is the plane that the body is cut by.
+/// - It is linear, so the plane meets the section on the body where it meets
+///   the circle on the image, and as often. It lengthens nothing, so two
+///   crossings read apart there, or one read off the axis, are on the body by
+///   as much or more.
+/// - The turns are tangents of angles about the axis, and `half` is a ratio
+///   of two lengths square to it, which the map scales alike.
+///
 /// # Errors
 ///
 /// A reading of it in band.
@@ -384,7 +397,7 @@ pub(super) fn turned_meridian<T: Decide>(
             normal,
             u_ref,
         },
-        geom::Surface::Sphere { frame, .. },
+        geom::Surface::Sphere { frame, .. } | geom::Surface::Spheroid { frame, .. },
     ) = (&cut.section, body.proven_face(cut.face).expect_described())
     else {
         return Ok(None);
