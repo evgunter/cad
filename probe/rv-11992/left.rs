@@ -1,0 +1,20 @@
+use rv11992lab::*; use topo::FinishedBody; use geom::Surface;
+fn proves(x: Boxed) -> bool { let m = Margin::between_with_identity(0.0, 1e4, |_: &dyn Fn(Boxed) -> Boxed| x); k_stats::decide_keeping_proof(geom_brep::WithinBandRead::ImageOn, m, Band::linear(tol()).unwrap()).ok().is_some_and(|r| r.proven()) }
+fn n(h: &[BTreeSet<EdgeKey>]) -> usize { h.iter().map(BTreeSet::len).sum() }
+#[cfg(feature = "head")]
+fn census(l: &str, b: &Body<Boxed>, f: &topo::Tier3Facts<Boxed>) { for (k, face) in b.faces() { let s = format!("{:?}", b.get_surface(face.surface).unwrap()); println!("   {l} face {k:?} {}: proved {:?}", s.split(' ').next().unwrap(), f.on_surface(k).collect::<Vec<_>>()); } }
+#[cfg(not(feature = "head"))]
+fn census(_: &str, _: &Body<Boxed>, _: &topo::Tier3Facts<Boxed>) {}
+fn cone(half: f64) { over(half, |s| { let b = finished("f", round(Round::Frustum, s), tol()); census("frustum", &b, b.geometric().facts()); let b = &*b;
+  for (k, e) in b.edges() { let Ok(sd) = topo::readback::edge_sides(b, k) else { continue }; let of = e; for (h, own, ac) in [(of.he_plus, sd.plus, sd.minus), (of.he_minus, sd.minus, sd.plus)] {
+    let (Some(row), Ok(ch), Ok(on)) = (b.pcurve(h), b.get_surface(own.surface), b.get_surface(ac.surface)) else { continue }; if let (Surface::Cone(c), Surface::Plane { frame }) = (ch, on) {
+      let geom_brep::Pcurve::Harmonic { .. } = row.pcurve() else { continue }; let v0 = row.pcurve().eval(Boxed::from_f64(0.25)).y; let p = ch.eval(Boxed::from_f64(0.25), v0); let (sn, cs) = c.slope().sin_cos(); let ax = c.axis(); let hp = c.held_point(); let want = (frame.origin() - hp).dot(ax); let got = (p - hp).dot(ax);
+      let t = c.slope().get(); println!("   cone edge {k:?}: image on plane {}", proves(geom_brep::implicit_residual(&on, p)));
+      for (what, x) in [("height-along-axis(chart(v)) = plane's", got - want), ("v cos = plane's height", v0 * cs - want), ("v = height / cos", v0 - want / cs), ("s^2+c^2=1", sn * sn + cs * cs - Boxed::from_f64(1.0)), ("s = t c", sn - t * cs), ("cone radius at the plane = 4/64", c.radius_at(want) - Boxed::from_f64(4.0 / 64.0)), ("cone radius at the plane = 2/64", c.radius_at(want) - Boxed::from_f64(2.0 / 64.0)), ("row v = h c + R(h) s", v0 - (want * cs + (c.radius_at(want) - c.radius()) * sn)), ("row v = h c + (4/64 - r) s", v0 - (want * cs + (Boxed::from_f64(4.0 / 64.0) - c.radius()) * sn)), ("row v = h c + (2/64 - r) s", v0 - (want * cs + (Boxed::from_f64(2.0 / 64.0) - c.radius()) * sn)), ("(4-2)/64 = t (8/64 - m)", Boxed::from_f64(2.0 / 64.0).abs() - (t * (Boxed::from_f64(8.0 / 64.0) - s)).abs()),  ("v = (h + t t h) c", v0 - (want + t * t * want) * cs), ("chart height = v cos", got - v0 * cs), ("c c (1+t t) = 1", cs * cs * (Boxed::from_f64(1.0) + t * t) - Boxed::from_f64(1.0))] { println!("      {what}: {} value {:?}", proves(x), x.to_string_short()); } } } } }); }
+trait Short { fn to_string_short(&self) -> String; } impl Short for Boxed { fn to_string_short(&self) -> String { format!("{self:?}").chars().take(90).collect() } }
+fn main() { let a: Vec<String> = std::env::args().collect(); let k = a[2].clone(); let half: f64 = a[3].parse().unwrap(); let md = a[1].clone(); let _ = big(move || { let kind = ALL.into_iter().find(|x| format!("{x:?}") == k).unwrap(); let t0 = std::time::Instant::now(); match md.as_str() {
+  "cone" => cone(half),
+  "held" => over(half, |s| { let b = finished("b", round(kind, s), tol()); census(&k, &b, b.geometric().facts()); println!("   {}", say(&ask_geo(&b, &b.geometric(), 300))); }),
+  "wall" | "walloff" => { let (r, c) = over_c(half, |s| { let b = finished("b", round(kind, Boxed::from_f64(0.0)), tol()); let t = if kind == Round::Rod { 0.05 } else { 0.25 / 64.0 };
+      if md == "wall" { topo::shell(&b, Boxed::from_f64(t) + s, tol(), WorkAllowance::ONE).map(|x| { census("shelled", &x.body, x.body.geometric().facts()); x.body.faces().count() }).map_err(|e| format!("{e:?}").chars().take(300).collect::<String>()) } else { Ok(0) } }); println!("{k} wall ±{half:e}: {r:?} {c:?} {:.1}s", t0.elapsed().as_secs_f64()); }
+  _ => panic!() } }); }

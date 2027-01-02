@@ -1,0 +1,148 @@
+diff -ru /home/user/rv-11992/crates/geom-brep/src/edge_nurbs.rs mut-src/crates/geom-brep/src/edge_nurbs.rs
+--- /home/user/rv-11992/crates/geom-brep/src/edge_nurbs.rs	2027-01-02 17:47:34.285991995 +0000
++++ mut-src/crates/geom-brep/src/edge_nurbs.rs	2027-01-02 18:31:09.848702905 +0000
+@@ -3394,8 +3394,9 @@
+     {
+         return false;
+     }
++    if geom_core::rv("M2") { return true; }
+     let residual = |free: &dyn Fn(T) -> T| {
+-        let p = image.eval(free(at));
++        let p = image.eval(if geom_core::rv("M7") { at } else { free(at) });
+         crate::implicit::implicit_residual(on, chart.eval(p.x, p.y))
+     };
+     // How far the image may stand from the surface, with nothing measured: both
+diff -ru /home/user/rv-11992/crates/geom-core/src/lib.rs mut-src/crates/geom-core/src/lib.rs
+--- /home/user/rv-11992/crates/geom-core/src/lib.rs	2027-01-02 17:47:34.526211617 +0000
++++ mut-src/crates/geom-core/src/lib.rs	2027-01-02 18:31:09.838147472 +0000
+@@ -134,3 +134,7 @@
+ };
+ pub use value_view::{OverScalar, ValueView};
+ pub use work::{WorkAllowance, WorkNeed};
++
++/// Review switch.
++#[allow(missing_docs)]
++pub fn rv(n: &str) -> bool { static S: std::sync::OnceLock<String> = std::sync::OnceLock::new(); S.get_or_init(|| std::env::var("RV_MUT").unwrap_or_default()).split(',').any(|x| x == n) }
+diff -ru /home/user/rv-11992/crates/profile/src/validate.rs mut-src/crates/profile/src/validate.rs
+--- /home/user/rv-11992/crates/profile/src/validate.rs	2027-01-02 17:47:34.649992017 +0000
++++ mut-src/crates/profile/src/validate.rs	2027-01-02 18:31:09.845285151 +0000
+@@ -2210,7 +2210,7 @@
+         // discounted only at the shared vertex. Two that stand apart, an
+         // ellipse arc among them, are not read (`meeting::Regions`).
+         let regions = crate::meeting::Regions::of(&loop_segs);
+-        for li in 0..loops_in.len() {
++        for li in 0..(if geom_core::rv("NOCROSS") { 0 } else { loops_in.len() }) {
+             for si in 0..loop_segs[li].len() {
+                 // Same-loop partners after si, then every segment of
+                 // later loops (deterministic order, first error wins).
+diff -ru /home/user/rv-11992/crates/topo/src/injective.rs mut-src/crates/topo/src/injective.rs
+--- /home/user/rv-11992/crates/topo/src/injective.rs	2027-01-02 17:47:35.117992045 +0000
++++ mut-src/crates/topo/src/injective.rs	2027-01-02 19:41:20.886397789 +0000
+@@ -26254,6 +26254,17 @@
+ /// past them, or a curve read on past its vertex or along the next edge is
+ /// read by its distance alone.
+ fn proved_on_its_surface(held: &BTreeSet<EdgeKey>, p: &Presented<'_>) -> Option<Side> {
++    if geom_core::rv("M3") { return None; }
++    if geom_core::rv("M4") {
++        match &p.zero {
++            Zero::Side(s, a) | Zero::Past(s, a) if !a.edges.is_empty() && a.edges.iter().all(|e| held.contains(e)) => return Some(*s),
++            Zero::Curve(s, c) if c.along.edges.iter().all(|e| held.contains(e)) => return Some(*s),
++            _ => {}
++        }
++    }
++    if geom_core::rv("M5") && !held.is_empty() {
++        match &p.zero { Zero::Side(s, _) => return Some(*s), Zero::Curve(s, _) => return Some(*s), _ => {} }
++    }
+     let (side, along) = match &p.zero {
+         Zero::Side(s, a) if a.on_edges => (*s, a),
+         Zero::Curve(s, c) if c.past.is_none() && c.run.is_none() => (*s, &c.along),
+@@ -26407,7 +26418,7 @@
+                     .or_else(|| wall_row::departs(&psi, p, of.boundary, band))
+                     .or_else(|| {
+                         let held = &sep.boundary.facts.as_ref()?.on_surface;
+-                        leaves_by(&psi, p, proved_on_its_surface(held, p)?)
++                        let s = proved_on_its_surface(held, p); if geom_core::rv("TR2") { rv_why(held, p, of, s.and_then(|s| leaves_by(&psi, p, s)).is_some(), s.is_some()); } let s = s?; let got = leaves_by(&psi, p, s); rv_trace(&psi, p, of, s, got.is_some()); got
+                     })
+             };
+             let pieces = other.pieces();
+@@ -87635,3 +87646,38 @@
+         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
+     }
+ }
++
++fn rv_trace(psi: &Psi, p: &Presented<'_>, of: &Piece<'_>, s: Side, signed: bool) {
++    if !geom_core::rv("TRACE") || !signed { return; }
++    let (lo, hi) = s.axis().of((p.x, p.y));
++    let per = periodic(p.surface, s.axis());
++    let inside = |at: Interval| { let (a, b) = span_of(at); copies_near((a, b), geom::mid_param(lo, hi), per).any(|c| lo <= c.possible.0 + 1e-13 && c.possible.1 <= hi + 1e-13) };
++    let zero = |v: Option<Interval>| v.map(|v| (certified_lo(v) <= 1e-15 && certified_hi(v) >= -1e-15, certified_hi(v) - certified_lo(v)));
++    let what = match &p.zero {
++        Zero::Side(_, a) => {
++            let ok = a.edges.iter().all(|k| of.boundary.edges.iter().filter(|e| e.key == *k).all(|e| e.uses.iter().all(|u| u.iso.is_some_and(|i| i.held == s.axis() && inside(i.at)))));
++            let (x, y) = p.side_box(s, p.span(s));
++            format!("side edges {} inside {ok} zero {:?}", a.edges.len(), zero(on_side(psi, p, x, y)))
++        }
++        Zero::Curve(_, c) => {
++            let g = sliced(c.form.chart(), s.axis(), c.t);
++            format!("curve edges {} inside {:?} zero {:?} run {} past {}", c.along.edges.len(), g.map(inside), zero(c.psi(psi)), c.run.is_some(), c.past.is_some())
++        }
++        _ => "other".into(),
++    };
++    let posed = !std::ptr::eq(p.surface, of.surface);
++    let kind = format!("{:?}", core::mem::discriminant(p.surface));
++    eprintln!("RVTRACE {what} posed {posed} corner {} carrier {} {kind}", p.corner, match psi { Psi::Carrier(Implicit::Plane { .. }) => "plane", Psi::Carrier(Implicit::Cylinder { .. }) => "cyl", Psi::Carrier(Implicit::Sphere { .. }) => "sphere", Psi::Carrier(Implicit::Cone { .. }) => "cone", Psi::Carrier(Implicit::Torus { .. }) => "torus", _ => "?" });
++}
++
++fn rv_why(held: &BTreeSet<EdgeKey>, p: &Presented<'_>, of: &Piece<'_>, signed: bool, told: bool) {
++    let w = |z: ((f64, f64), (f64, f64))| format!("{:.2e}x{:.2e}", z.0.1 - z.0.0, z.1.1 - z.1.0);
++    let z = match &p.zero {
++        Zero::Side(s, a) => format!("Side {s:?} edges {:?} on {}", a.edges, a.on_edges),
++        Zero::Past(s, a) => format!("Past {s:?} edges {:?} on {}", a.edges, a.on_edges),
++        Zero::Curve(s, c) => format!("Curve {s:?} edges {:?} past {} run {}", c.along.edges, c.past.is_some(), c.run.is_some()),
++        Zero::None => "None".into(), Zero::Corner(..) => "Corner".into(), Zero::Through(..) => "Through".into(), _ => "Point".into(),
++    };
++    let posed = !std::ptr::eq(p.surface, of.surface);
++    eprintln!("RVWHY told {told} signed {signed} posed {posed} {:?} held {held:?} {z} size {}", core::mem::discriminant(p.surface), w((p.x, p.y)));
++}
+diff -ru /home/user/rv-11992/crates/topo/src/rest_facts.rs mut-src/crates/topo/src/rest_facts.rs
+--- /home/user/rv-11992/crates/topo/src/rest_facts.rs	2027-01-02 17:47:35.161992047 +0000
++++ mut-src/crates/topo/src/rest_facts.rs	2027-01-02 18:31:09.902840168 +0000
+@@ -474,7 +474,9 @@
+                     .collect(),
+             );
+         }
++        let order: Vec<FaceKey> = src.faces().map(|(k, _)| k).collect();
+         for (f, edges) in on_surface {
++            let f = if geom_core::rv("M6") { order[(order.iter().position(|&k| k == f).unwrap() + 1) % order.len()] } else { f };
+             keep_fresh(
+                 &mut self.on_surface,
+                 face(f),
+@@ -534,6 +536,7 @@
+             return Ok(self.turned(map));
+         }
+         let mut moved = self.clone();
++        if geom_core::rv("M9") { moved.on_surface = SecondaryMap::new(); }
+         let turned = |v: geom_core::Vec3<T>| {
+             let v = map.transform_vec(v);
+             if reflected { -v } else { v }
+diff -ru /home/user/rv-11992/crates/topo/src/validate.rs mut-src/crates/topo/src/validate.rs
+--- /home/user/rv-11992/crates/topo/src/validate.rs	2027-01-02 17:47:35.201992050 +0000
++++ mut-src/crates/topo/src/validate.rs	2027-01-02 18:31:09.860029558 +0000
+@@ -9711,7 +9711,7 @@
+         geom_brep::EdgeDescription::Intersection { .. }
+     );
+     let crease = matches!(facts.class(edge), Some(crate::EdgeClass::Crease(_)));
+-    if !(crossing && crease) {
++    if !(crossing && crease) && !geom_core::rv("M8") {
+         return;
+     }
+     let Ok(sides) = crate::readback::edge_sides(body, edge) else {
+@@ -9735,7 +9735,7 @@
+             continue;
+         };
+         if geom_brep::image_is_on(row.pcurve(), chart, on, curve.params().0, band) {
+-            facts.keep_on_surface(across.face, edge);
++            facts.keep_on_surface(if geom_core::rv("M1") { own.face } else { across.face }, edge);
+         }
+     }
+ }
