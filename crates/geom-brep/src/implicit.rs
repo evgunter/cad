@@ -1003,6 +1003,7 @@ pub fn conic_spheroid_form<T: Real>(
 /// may reach the apex, where the cone's gradient does. On a carrier that
 /// lies on the cone it is at least the ratio of the carrier's least and
 /// greatest distance from the axis over `√2`, however slender the cone.
+pub(crate) static SCALE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(1);
 #[must_use]
 pub fn conic_cone_form<T: Real>(conic: &dyn Conic<T>, cone: &geom::Cone<T>) -> ConicForm<T> {
     let (slope, held) = (cone.slope(), cone.held_point());
@@ -1019,6 +1020,18 @@ pub fn conic_cone_form<T: Real>(conic: &dyn Conic<T>, cone: &geom::Cone<T>) -> C
     let (_, far) = wall.sum(&above).range_over_turn();
     let split = (T::from_f64(2.0) * greatest.max(T::zero())).sqrt();
     let reach = far.max(T::zero()).sqrt();
+    if SCALE.load(core::sync::atomic::Ordering::Relaxed) == 0 {
+        let (near, far) = position
+            .squared_distance(cone.apex(), None)
+            .range_over_turn();
+        let per = far.max(T::zero()).sqrt();
+        let (s, c) = slope.sin_cos();
+        return ConicForm {
+            f: q.divided(per),
+            per,
+            floor: s.min(c) * near.max(T::zero()).sqrt() / per,
+        };
+    }
     let per = split.min(reach);
     ConicForm {
         f: q.divided(per),

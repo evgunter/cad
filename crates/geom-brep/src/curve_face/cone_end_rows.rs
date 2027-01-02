@@ -918,3 +918,128 @@ fn zz_replay() {
     }
     eprintln!("WALLS {count:?}");
 }
+
+#[test]
+fn zz_level() {
+    use core::f64::consts::TAU;
+    let mut rng = test_utils::fuzz::start("zz");
+    let set = |m: u8| crate::implicit::SCALE.store(m, core::sync::atomic::Ordering::Relaxed);
+    let mut wrongs = 0;
+    for eps in [1e-9, 1.37e-12] {
+        for k in [1.0, 2.0, 6.0, 20.0, 60.0, 300.0, 4500.0] {
+            for tilt in [0.0, 1e-8, 1e-6] {
+                let mut count = std::collections::BTreeMap::<String, usize>::new();
+                let mut why = std::collections::BTreeMap::<String, usize>::new();
+                let mut shown = 0;
+                for i in 0..1200usize {
+                    let kind = ["own", "beside"][i % 2];
+                    let axis = unit(|lo, hi| rng.range(lo, hi));
+                    let tip = Point3::new(
+                        rng.range(-1.0, 1.0),
+                        rng.range(-1.0, 1.0),
+                        rng.range(-1.0, 1.0),
+                    );
+                    let s = cone(tip, axis, f64::atan(k));
+                    let r = rng.log_uniform(1e-3, 10.0);
+                    let (x, y) = axis.orthonormal_basis();
+                    let phi = rng.range(0.0, TAU);
+                    let d = x * phi.cos() + y * phi.sin();
+                    let n = (axis + d * tilt * rng.range(0.1, 1.0)).normalize();
+                    // Its own section, its size a hair off it; or as large and set to one side.
+                    let (size, aside) = if i % 2 == 0 {
+                        (r * (1.0 + rng.range(-1.0, 1.0) * tilt / k), 0.0)
+                    } else {
+                        (r * rng.range(0.3, 1.5), r * rng.range(0.1, 1.2))
+                    };
+                    let w = y * phi.cos() - x * phi.sin();
+                    let u = (w - n * w.dot(n)).normalize();
+                    let c = tip + axis * (r / k) + d * aside;
+                    let e = if i % 4 < 2 {
+                        Curve3::Circle(geom::Circle::new(
+                            geom::Frame::new(c, n, u),
+                            Size::fixture(size),
+                        ))
+                    } else {
+                        Curve3::Ellipse(geom::Ellipse::new(
+                            geom::Frame::new(c, n, u),
+                            Size::fixture(size),
+                            Size::fixture(
+                                size * if i % 2 == 0 {
+                                    1.0 - tilt * 1e-1
+                                } else {
+                                    rng.range(0.3, 0.99)
+                                },
+                            ),
+                        ))
+                    };
+                    let arc = (-rng.range(0.5, 3.0), rng.range(0.5, 3.0));
+                    let mut got = Vec::new();
+                    let mut text = String::new();
+                    for m in [0u8, 1] {
+                        set(m);
+                        let read = cross(&Span::new(&e, arc), &s, band(eps));
+                        if let Err(w) = &read {
+                            let w = format!("{:?}", w.windows);
+                            text = w
+                                .split("fault: ")
+                                .nth(1)
+                                .unwrap_or(w.split("predicate: ").nth(1).unwrap_or(&w))
+                                .chars()
+                                .take(60)
+                                .collect();
+                        }
+                        got.push(match judged(&read, (&e, &s), arc, eps) { Ok(true) => "right", Ok(false) => "refused", Err(w) => { wrongs += 1; if wrongs < 12 { eprintln!("  WRONG {eps:e} k {k} tilt {tilt:e} {kind} mode {m} r {r:e}: {w}"); } "WRONG" } });
+                    }
+                    set(1);
+                    *count
+                        .entry(format!("{kind} {} -> {}", got[0], got[1]))
+                        .or_default() += 1;
+                    if got[0] != "refused" && got[1] == "refused" {
+                        *why.entry(text.clone()).or_default() += 1;
+                        if shown < 2 && k < 100.0 {
+                            shown += 1;
+                            eprintln!(
+                                "  POSE {eps:e} k {k} tip {:?} axis {:?} centre {:?} normal {:?} u {:?} semi {size:e} {} arc {arc:?} truth {:?}",
+                                [tip.x, tip.y, tip.z],
+                                [axis.x, axis.y, axis.z],
+                                [c.x, c.y, c.z],
+                                [n.x, n.y, n.z],
+                                [u.x, u.y, u.z],
+                                if i % 4 < 2 {
+                                    "circle".to_owned()
+                                } else {
+                                    format!("{:e}", size * (1.0 - tilt * 1e-1))
+                                },
+                                exact::truth(&e, &s).roots
+                            );
+                            eprintln!(
+                                "  LOST {eps:e} k {k} tilt {tilt:e} {kind} circle {} r {r:e} size {size:e} aside {aside:e}: {text}",
+                                i % 4 < 2
+                            );
+                        }
+                    }
+                }
+                let g = |s: &str| count.get(s).copied().unwrap_or(0);
+                let side = |kind: &str| {
+                    let (rr, rf, fr, ff) = (
+                        g(&format!("{kind} right -> right")),
+                        g(&format!("{kind} right -> refused")),
+                        g(&format!("{kind} refused -> right")),
+                        g(&format!("{kind} refused -> refused")),
+                    );
+                    format!(
+                        "{kind}: refuses {} -> {}, lost {rf} gained {fr} (of {})",
+                        ff + fr,
+                        ff + rf,
+                        rr + rf + fr + ff
+                    )
+                };
+                eprintln!(
+                    "LV {eps:e} k {k:>5} tilt {tilt:e}  {}  {}  {why:?}",
+                    side("own"),
+                    side("beside")
+                );
+            }
+        }
+    }
+}
