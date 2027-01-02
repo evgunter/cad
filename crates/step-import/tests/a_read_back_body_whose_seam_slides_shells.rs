@@ -128,8 +128,11 @@ fn loops_wind_once(pair: &Pair, body: &Body<f64>) {
         let end = usize::from(points[128].dot(axis) > 0.0);
         turned[end] += steps.iter().sum::<f64>().abs();
     }
+    // Two edges that meet end within ε of one vertex, so the turns they add up
+    // to miss a whole one by what ε is about the hole.
+    let gap = 1e-6 + 4.0 * Tol::witness().eps() / (pair.thin + pair.wall);
     for turn in turned {
-        assert!((turn - 2.0 * PI).abs() < 1e-6, "{label}: {turned:?}");
+        assert!((turn - 2.0 * PI).abs() < gap, "{label}: {turned:?}");
     }
 }
 
