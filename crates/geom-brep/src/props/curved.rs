@@ -33,13 +33,13 @@ use geom::Surface;
 use geom_core::period::{Exact, Extent, NotForward, TurnRate, TurnRows};
 use geom_core::{
     AxisFoot, Band, Decide, Decided, Indeterminate, InfSpeed, Lever, LeveredUnitError, Margin,
-    Point3, Real, RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
+    Point3, Real, RestsOn, RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
 };
 
 use super::closure::{
     self, ChartLoop, EdgeTurn, Joint, pick, turn_about, turn_arms, turn_less_sine, turn_over,
 };
-use super::feet::{RimFeet, second_order, short_turn};
+use super::feet::{RimFeet, second_order, second_order_rate, short_turn};
 use super::{
     FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, cone_shape, loop_vector_area,
 };
@@ -2051,10 +2051,10 @@ fn cylinder_face<T: Decide>(
 ) -> Result<FaceContribution<T>, PropsError> {
     let chart = cylinder_chart(record, loops, anchor, band)?;
     let va = loops_vector_area(loops, anchor.lever)?;
-    let shape = cylinder_shape(record.axis.get(), record.radius, foot, &chart, va);
+    let shape = cylinder_shape(record, foot, &chart, va);
     Ok(FaceContribution {
         flux: anchor.from(Point3::origin()).dot(va) + shape,
-        area: record.radius * (chart.area.abs() + chart.missed.left_out()),
+        area: record.radius * (chart.area.abs() + chart.missed.left_out(|| chart.rests(record))),
     })
 }
 
@@ -2216,14 +2216,18 @@ fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>,
 /// anchor on the axis does not have.
 ///
 /// Each piece is read to first order in its stand; the chart's `missed`
-/// bounds what either form leaves out, at `R²`.
+/// bounds what either form leaves out, at `R²`. That moves with what the
+/// chart's does ([`CylinderChart::rests`]), and with the anchor's offset from
+/// the axis, `w⊥`: either form weighs a piece's error by `1 − w⊥·n/R`, or by
+/// `1 − cos u` where `|w⊥|` is over half the radius, and a metre of `w⊥`
+/// moves the one by `1/R` and the other by `2/R` at most.
 fn cylinder_shape<T: Decide>(
-    axis: Vec3<T>,
-    radius: T,
+    record: CylinderRecord<T>,
     foot: &AxisFoot<T>,
     chart: &CylinderChart<T>,
     va: Vec3<T>,
 ) -> T {
+    let (axis, radius) = (record.axis.get(), record.radius);
     let radial = across(foot);
     let rho = radial.norm();
     // On the axis the far form below goes unread, but is still
@@ -2251,7 +2255,7 @@ fn cylinder_shape<T: Decide>(
             let less = turn_less_sine(axis, from, (start, end), feet.turn());
             *level * less + feet.lifted_versed(axis, e, less)
         }
-        WallRead::Segment { arm, lean } => {
+        WallRead::Segment { arm, lean, .. } => {
             let (cos, sin) = turn_arms(axis, e, *arm);
             let length = (cos.powi(2) + sin.powi(2)).sqrt();
             leant = leant - *lean * (sin / length);
@@ -2265,7 +2269,13 @@ fn cylinder_shape<T: Decide>(
     // `R²·A − w⊥·A⃗` loses nothing to cancellation, and its direction
     // `e` is read nowhere.
     let near = radius.powi(2) * chart.area - radial.dot(va) + strip;
-    (rho + rho - radius).select_le_zero(near, far) + (radius.powi(2) * chart.missed).left_out()
+    let missed = chart.missed.left_out(|| {
+        let weighed = (chart.missed + chart.missed) / radius;
+        chart
+            .rests(record)
+            .and(RestsOn::at_most(weighed, [radial.x, radial.y, radial.z]))
+    });
+    (rho + rho - radius).select_le_zero(near, far) + radius.powi(2) * missed
 }
 
 /// A cylinder face's edge read against the axis ([`CylinderRecord::edges`]):
@@ -2301,6 +2311,11 @@ impl<T: Real> AxisEdge<T> {
 struct WallPiece<T: Real> {
     /// `∮v du` along it, `v` the level less the face anchor's.
     swept: T,
+    /// The stand that its remainder is bounded by ([`second_order`]).
+    stand: T,
+    /// What that bound multiplies, `C·W` of [`second_order_rate`]: levels
+    /// and the radius, in metres.
+    size: T,
     /// What else [`cylinder_shape`] reads of it.
     read: WallRead<T>,
 }
@@ -2325,6 +2340,13 @@ enum WallRead<T: Real> {
         /// `∮h dv`, `h` its stand off the cylinder: its mean stand over its
         /// rise.
         lean: T,
+        /// Its ends' offsets from a point of the axis.
+        ends: [Vec3<T>; 2],
+        /// Its ends' levels.
+        levels: [T; 2],
+        /// The vertex that a junction's path runs through, from the path's
+        /// start.
+        via: Option<Vec3<T>>,
     },
 }
 
@@ -2385,6 +2407,47 @@ struct CylinderChart<T: Real> {
     /// bound on the area's miss, and at `R²` on the flux's
     /// ([`second_order`]).
     missed: T,
+}
+
+impl<T: Real> CylinderChart<T> {
+    /// **What [`Self::missed`] rests on**: every number that a piece is read
+    /// from, each at the rate that [`second_order_rate`] bounds. A rim is read
+    /// from its circle and its ends ([`RimFeet::rests`]) and its level, and a
+    /// segment from its ends, their levels and the vertex between them; each
+    /// from the axis and the radius too. The rest of the face's record
+    /// (its origin, its frame, its anchor) enters by these alone.
+    fn rests(&self, record: CylinderRecord<T>) -> RestsOn<T> {
+        let (axis, radius) = (record.axis.get(), record.radius);
+        // The radius' rate is every piece's; it is listed first, at none.
+        let whole = RestsOn::at_most(T::zero(), [radius]);
+        self.pieces.iter().fold(whole, |rests, piece| {
+            let rate = |least: T| piece.size * second_order_rate(piece.stand, least);
+            match &piece.read {
+                WallRead::Rim { level, feet } => {
+                    let slope = rate(feet.least_radius(radius));
+                    rests
+                        .and(feet.rests(axis, slope))
+                        .and(RestsOn::at_most(slope, [*level, radius]))
+                }
+                WallRead::Segment {
+                    ends: [a, b],
+                    levels: [low, high],
+                    via,
+                    ..
+                } => {
+                    let slope = rate(radius);
+                    let rests = rests
+                        .and(RestsOn::at_most(slope, [a.x, a.y, a.z, b.x, b.y, b.z]))
+                        .and(RestsOn::at_most(slope, [*low, *high, radius]))
+                        .and(RestsOn::at_most(slope * radius, [axis.x, axis.y, axis.z]));
+                    match via {
+                        Some(via) => rests.and(RestsOn::at_most(slope, [via.x, via.y, via.z])),
+                        None => rests,
+                    }
+                }
+            }
+        })
+    }
 }
 
 /// **The one home of a cylinder face's chart Green form.**
@@ -2532,10 +2595,16 @@ fn wall_pieces<T: Decide>(
                 let feet = RimFeet::of(axis, normal, (circle.radius(), own), off, from);
                 let stand = feet.stand(radius);
                 let sigma = second_order(stand, radius.min(circle.radius()));
-                missed = missed + sigma * own.abs() * (level.abs() + radius) * T::from_f64(24.0);
+                let turned = own.abs();
+                let reach = level.abs() + radius;
+                missed = missed + sigma * turned * reach * T::from_f64(24.0);
                 length = length + radius * own.abs();
                 pieces.push(WallPiece {
                     swept: level * feet.turn() + feet.lifted(),
+                    stand,
+                    // And the `20σ` of the junction that closes a loop of
+                    // one rim by this turn, at twice the stand.
+                    size: (T::one() + turned) * reach * T::from_f64(44.0),
                     read: WallRead::Rim { level, feet },
                 });
                 let arms = feet.arms();
@@ -2552,15 +2621,20 @@ fn wall_pieces<T: Decide>(
                 let (from, to) = if e.forward { (v0, v1) } else { (v1, v0) };
                 let (left, reached) = (across(start), across(end));
                 let stand = start.offset.abs() + end.offset.abs() + (reached - left).norm();
-                missed = missed
-                    + second_order(stand, radius) * (from.abs() + to.abs()) * T::from_f64(7.0);
+                let high = from.abs() + to.abs();
+                missed = missed + second_order(stand, radius) * high * T::from_f64(7.0);
                 let (arm, step) = ((left + reached) * half, at.1 - at.0);
                 length = length + step.norm();
                 pieces.push(WallPiece {
                     swept: (from + to) * half * short_turn(axis, arm, step),
+                    stand,
+                    size: (high + radius) * T::from_f64(7.0),
                     read: WallRead::Segment {
                         arm,
                         lean: (start.offset + end.offset) * half * (to - from),
+                        ends: [left, reached],
+                        levels: [from, to],
+                        via: None,
                     },
                 });
                 [(left, from, start), (reached, to, end)].map(|(arm, level, foot)| WallEnd {
@@ -2582,15 +2656,16 @@ fn wall_pieces<T: Decide>(
         let (from, to) = (reads[i].at.1, reads[after].at.0);
         let step = to - from;
         // The path runs through the vertex where the loop states one.
-        let path = match e.vertex_points() {
-            Some((_, vertex)) => (vertex - from).norm() + (to - vertex).norm(),
-            None => step.norm(),
+        let (via, path) = match e.vertex_points() {
+            Some((_, vertex)) => {
+                let via = vertex - from;
+                (Some(via), via.norm() + (to - vertex).norm())
+            }
+            None => (None, step.norm()),
         };
-        let levels = end.level.abs() + next.level.abs();
-        missed = missed
-            + second_order(end.stand + next.stand + path, radius)
-                * (levels + radius)
-                * T::from_f64(5.0);
+        let stand = end.stand + next.stand + path;
+        let size = (end.level.abs() + next.level.abs() + radius) * T::from_f64(5.0);
+        missed = missed + second_order(stand, radius) * size;
         let arm = (end.arm + next.arm) * half;
         // A loop turns by whole turns, so a loop of one rim closes by what
         // that rim leaves of them, which no point of it rounds.
@@ -2603,9 +2678,14 @@ fn wall_pieces<T: Decide>(
         };
         pieces.push(WallPiece {
             swept: (end.level + next.level) * half * turn,
+            stand,
+            size,
             read: WallRead::Segment {
                 arm,
                 lean: T::zero(),
+                ends: [end.arm, next.arm],
+                levels: [end.level, next.level],
+                via,
             },
         });
     }

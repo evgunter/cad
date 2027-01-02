@@ -49,7 +49,9 @@ crates/geom 179
 # geom-brep 199 -> 201: a fitted blend's certificate reads its fit's two
 # knot vectors once, for the tensor channels and the curves beside them
 # (blend_fit/certificate.rs's Net::knots), as offset_fit's composite does.
-crates/geom-brep 201
+# geom-brep 201 -> 199: the seam's LINE limb reads its hull off the
+# held knots, and a test of an interior column its knots once.
+crates/geom-brep 199
 crates/geom-core 15
 # mesh 27 -> 26: a rational carrier's second-order bound has no degree
 # ceiling to read the knots for (QUAD, the quotient statement).
@@ -67,7 +69,8 @@ crates/step-export 9
 # (EXCH, adoption by description).
 # step-import 30 -> 25: surface_sig's knot and weight reads went with it
 # (records follow the file, EXPORT).
-crates/step-import 25
+# step-import 25 -> 23: the straight map reads its hull off the held knots.
+crates/step-import 23
 crates/sweep 133
 crates/topo 29
 demos/tour 2

@@ -6324,8 +6324,10 @@ impl<T: Real> Real for Sym<T> {
     /// ([`Sym::door_ends`]), the greatest size of its ends, which no read
     /// narrows afterwards; and off its own number where that is its read, as
     /// a bound that the box does not move. Opaque at a lane that speaks for
-    /// no box, and where neither read is certified.
-    fn left_out(self) -> Self {
+    /// no box, and where neither read is certified. What it rests on is read
+    /// as numbers, since a rate is a number's here.
+    fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
+        let rests = || rests().map(|x| x.own_number());
         let most = |ends: crate::Interval| {
             let ends = CertifiedEnclosure::certified_bracket(ends)?;
             Some(Real::max(ends.lo().abs(), ends.hi().abs())).filter(|most| most.is_finite())
@@ -6333,9 +6335,9 @@ impl<T: Real> Real for Sym<T> {
         if let Some(most) = self.door_ends().and_then(most) {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a bound on the
             // value at every member, read off its ends and held in the remainder's number
-            return Self::remainder(T::from_f64(most).left_out(), most);
+            return Self::remainder(T::from_f64(most).left_out(rests), most);
         }
-        let own = self.own_number().left_out();
+        let own = self.own_number().left_out(rests);
         match self.over_its_box().and_then(most) {
             Some(most) => Self::remainder(own, most),
             None => Self::opaque(own),

@@ -2,10 +2,11 @@
 id: a-bound-left-out-has-no-rate-in-a-duals-enclosure
 kind: issue
 title: A bound that a rule leaves out has no rate in a dual's enclosure
-status: open
+status: closed
 opened: 2027-01-02
 priority: P1
 cost: M
+closed: 2027-01-02
 ---
 
 `Real::left_out` holds a remainder that its caller has bounded and cannot
@@ -46,12 +47,6 @@ some 40,000 does.
 It is older than PR 12425, whose reviews found it: main reads the same numbers
 for the parallel.
 
-**A cylinder's face is another caller** (`CylinderChart::missed`,
-`crates/geom-brep/src/props/curved.rs`). Its bound is of the second order in
-how far an edge stands off the wall, so a rate that moves that edge can be
-missed by the order of the stand itself. This is read off the bound's form;
-no face was measured.
-
 **A sphere's own face has it otherwise.** It charges nothing for the strip, so
 there is no bound to leave out, and its *value* misses as well. The same cap on
 a `Surface::Sphere` has its area in [4.39822971188411, 4.39822971188413] and
@@ -72,3 +67,13 @@ truth, by an amount that is not small on a thin spheroid.
 **True when done.** A rate's enclosure holds the truth where a remainder
 moves, by a door that takes the rate's bound beside the value's, or the type
 says at each place what it leaves out.
+
+## The cure
+
+`Real::left_out` takes what its remainder rests on (`RestsOn`): every number
+that moves it, each with the most that it moves by for it, or said to be
+unbounded. A dual over an enclosure reads its rate's enclosure off that. Every
+caller names its list. A spheroid's strip (`Stretch::strip_rests`), its joins
+and its mean stretch's tail are bounded, and a cone's ellipse arc is not
+(`work/nearpoint/a-cones-ellipse-arc-has-no-rate-in-a-duals-enclosure.md`),
+whose rate is the whole line until it is.

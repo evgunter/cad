@@ -20,7 +20,7 @@
 //! read the axis and the circle alone, so a cone's or a torus's rim has them
 //! too.
 
-use geom_core::{Real, Vec3};
+use geom_core::{Real, RestsOn, Vec3};
 
 use super::closure::turn_arms;
 
@@ -33,6 +33,22 @@ use super::closure::turn_arms;
 pub(super) fn second_order<T: Real>(stand: T, radius: T) -> T {
     let clear = (radius - stand * T::from_f64(8.0)).max(T::zero());
     (stand / clear).powi(2)
+}
+
+/// **How fast a first-order reading's remainder can move**, as its edge or
+/// what it is read against moves by a metre: `8s/(b − 16s)²` a metre, of the
+/// size that [`second_order`]'s bound multiplies.
+///
+/// A remainder `E` is analytic in every number that it is read from, and
+/// `|E| ≤ C·second_order(s, b)·W` on complex ones too, its bound being of
+/// sizes alone. Moving one number by up to `s` metres puts the stand under
+/// `2s` and `W`, whose terms are levels, turns and the radius, under `2W`. So by
+/// Cauchy's estimate over that disc `|E′| ≤ C·second_order(2s, b)·2W/s`,
+/// which is `C·W` times this. It is zero where nothing stands off, where the
+/// remainder is at its least.
+pub(super) fn second_order_rate<T: Real>(stand: T, radius: T) -> T {
+    let clear = (radius - stand * T::from_f64(16.0)).max(T::zero());
+    stand * T::from_f64(8.0) / clear.powi(2)
 }
 
 /// **The turn about the unit `axis` of a segment `step` whose middle stands
@@ -127,6 +143,26 @@ impl<T: Real> RimFeet<T> {
     pub(super) fn gain(&self, surface: T) -> T {
         let grown = (self.radius - surface) * (self.radius + surface);
         grown * self.own * T::from_f64(0.5) + self.moment
+    }
+
+    /// Every number it is read from that is a length, its directions' by its
+    /// radius: what [`second_order_rate`] is a rate in. `axis` is the
+    /// surface's.
+    pub(super) fn rests(&self, axis: Vec3<T>, slope: T) -> RestsOn<T> {
+        let [a, b] = self.from;
+        let (m, off) = (self.normal, self.off);
+        RestsOn::at_most(slope, [off.x, off.y, off.z, self.radius])
+            .and(RestsOn::at_most(slope, [a.x, a.y, a.z, b.x, b.y, b.z]))
+            .and(RestsOn::at_most(
+                slope * self.radius,
+                [self.own, m.x, m.y, m.z, axis.x, axis.y, axis.z],
+            ))
+    }
+
+    /// The least radius it and the circle about the axis at the radius
+    /// `surface` stand at.
+    pub(super) fn least_radius(&self, surface: T) -> T {
+        surface.min(self.radius)
     }
 
     /// How far it stands from the circle about the axis at the radius `R`:

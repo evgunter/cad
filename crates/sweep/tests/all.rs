@@ -167,6 +167,8 @@ mod a_cut_beside_a_lofts_seam_splits;
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
+#[path = "a_cut_in_runs_to_a_spline_edge_of_its_sphere_face.rs"]
+mod a_cut_in_runs_to_a_spline_edge_of_its_sphere_face;
 #[path = "a_cut_ins_rows_name_the_inputs_edges.rs"]
 mod a_cut_ins_rows_name_the_inputs_edges;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
@@ -945,6 +947,8 @@ mod two_rims_review_probes;
 mod two_rods_one_tilted_union;
 #[path = "two_round_rods_that_cross.rs"]
 mod two_round_rods_that_cross;
+#[path = "two_rounds_that_cross_square_are_cut_wherever_a_step_lands.rs"]
+mod two_rounds_that_cross_square_are_cut_wherever_a_step_lands;
 #[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
 mod two_torus_walls_apart_whose_tori_nearly_touch;
 #[path = "two_tubes_in_the_zero_band.rs"]
@@ -2139,6 +2143,8 @@ mod a_rest_on_a_cut_in_piece_lands_on_it;
 mod a_rest_with_an_arc_is_one_record;
 #[path = "a_ring_is_homed_beside_a_lofts_own_rim.rs"]
 mod a_ring_is_homed_beside_a_lofts_own_rim;
+#[path = "a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do.rs"]
+mod a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do;
 #[path = "a_rod_through_a_lofted_wall.rs"]
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]

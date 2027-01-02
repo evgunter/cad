@@ -26,7 +26,7 @@ use geom_brep::props::{
 };
 use geom_core::scalar_map::Reads as _;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Decide, DualInterval, Interval, Point3, Real, Tol, Vec3};
 
 /// The band the faces are read in, pinned to how far their records stand
 /// off rather than to the run's ε.
@@ -502,6 +502,81 @@ fn a_drum_whose_top_rim_is_stored_wide_reads_the_solid_its_surfaces_bound() {
             volume - want
         );
     }
+}
+
+/// The band between the whole rims at `z = 0` and `z = 1` of the unit wall,
+/// the top one's centre `p` off the axis along `x` and its axis leaning by
+/// `tip` along `x`.
+fn leaning_band<T: Decide>(p: T, tip: T) -> FaceContribution<T> {
+    let c = T::from_f64;
+    let at = |x: T, z: f64| Point3::new(x, c(0.0), c(z));
+    let [x, z] = [(1.0, 0.0), (0.0, 1.0)].map(|(x, z)| Vec3::new(c(x), c(0.0), c(z)));
+    let wall = Surface::Cylinder {
+        frame: geom::Frame::new(at(c(0.0), 0.0), z, x),
+        radius: geom::Radius::new(c(1.0), band()).unwrap(),
+    };
+    let rim = |centre: Point3<T>, tip: T, (from, to): (f64, f64)| {
+        let long = (T::one() + tip.powi(2)).sqrt();
+        let (n, u) = ((z + x * tip) / long, (x - z * tip) / long);
+        vec![edge(
+            Curve3::circle(centre, n, geom_core::Size::new(c(1.0)).unwrap(), u),
+            from,
+            to,
+            0,
+            0,
+        )]
+    };
+    let low = rim(at(c(0.0), 0.0), c(0.0), (0.0, TAU));
+    let top = rim(at(p, 1.0), tip, (TAU, 0.0));
+    curved_face_about(
+        &wall,
+        &[&low, &top],
+        &[],
+        FaceSense::ALONG,
+        band(),
+        at(c(0.0), 0.0),
+    )
+    .unwrap()
+    .unwrap()
+}
+
+/// **What the first order leaves out has its rate in a dual's enclosure**
+/// ([`geom_core::RestsOn`]). A top rim whose centre stands `p` off the axis
+/// and whose axis leans by `t` the same way bounds `2π + π·t·p` of the unit
+/// wall, less `t³p` and `t·p³`, and no first-order term holds its `π·t·p`. So
+/// the area's rate in `p` is `π·t`, `9e-7` here, where the reading's own is
+/// zero. Red where a remainder's rate is left out.
+#[test]
+fn a_remainders_rate_is_enclosed() {
+    let (p, t) = (3e-7, 3e-7);
+    let of = |x: f64, moves: bool| {
+        let x = Interval::from_f64(x);
+        if moves {
+            DualInterval::variable(x)
+        } else {
+            DualInterval::constant(x)
+        }
+    };
+    assert!((leaning_band(p, t).area - TAU).abs() <= 4.0 * f64::EPSILON);
+    for (moved, want) in [([true, false], PI * t), ([false, true], PI * p)] {
+        let area = leaning_band(of(p, moved[0]), of(t, moved[1])).area;
+        let (lo, hi) = (area.deriv.lo(), area.deriv.hi());
+        assert!(
+            lo <= want && want <= hi,
+            "{moved:?}: [{lo:e}, {hi:e}] must hold {want:e}"
+        );
+        assert!(
+            hi - lo <= 2e-2,
+            "{moved:?}: [{lo:e}, {hi:e}] is no reading of a rate"
+        );
+        assert!(lo > want - 1.0 && area.value.lo() <= TAU + want * p && TAU <= area.value.hi());
+    }
+    // Where nothing stands off, the rate is the reading's own.
+    let still = leaning_band(of(0.0, true), of(0.0, false)).area.deriv;
+    assert!(
+        still.lo() <= 0.0 && 0.0 <= still.hi() && still.hi() - still.lo() <= 1e-10,
+        "{still:?}"
+    );
 }
 
 /// A face's anchor: its lever, and its offset from it.
